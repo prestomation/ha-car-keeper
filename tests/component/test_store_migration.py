@@ -13,7 +13,10 @@ async def test_a_version_1_1_file_loads_with_the_new_ids(hass, hass_storage) -> 
         "key": const.STORAGE_KEY,
         "data": {
             "cars": {"a": {"id": "a", "fuel": "petrol"}},
-            "items": {"i": {"id": "i", "template_id": "tyre_rotation"}},
+            "items": {
+                "i": {"id": "i", "template_id": "tyre_rotation"},
+                "j": {"id": "j", "template_id": "tyre_check"},
+            },
             "settings": {"unit": "km", "templates": {"gearbox_oil": {"months": 6}}},
         },
     }
@@ -21,6 +24,7 @@ async def test_a_version_1_1_file_loads_with_the_new_ids(hass, hass_storage) -> 
     await store.load()
     assert store.state["cars"]["a"]["fuel"] == "gasoline"
     assert store.state["items"]["i"]["template_id"] == "tire_rotation"
+    assert store.state["items"]["j"]["template_id"] == "tire_check"
     assert store.state["settings"]["templates"] == {"transmission_oil": {"months": 6}}
 
 
