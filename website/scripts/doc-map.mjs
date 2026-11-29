@@ -15,13 +15,19 @@ import {posix} from 'node:path';
 export const USER_SECTIONS = [
   {slug: 'overview', title: 'Overview', group: 'start'},
   {slug: 'installation', title: 'Installation', group: 'start'},
+  {slug: 'cars-tab', title: 'The Cars tab', group: 'start'},
   {slug: 'garage', title: 'Garage and cars', group: 'cars'},
   {slug: 'odometer', title: 'Odometer', group: 'cars'},
   {slug: 'jobs', title: 'Jobs and service log', group: 'cars'},
   {slug: 'home-keeper', title: 'Home Keeper tasks and parts', group: 'cars'},
   {slug: 'presets', title: 'Home Keeper presets', group: 'cars'},
+  {slug: 'entities', title: 'Car entities', group: 'cars'},
   {slug: 'cards', title: 'Dashboard cards', group: 'views'},
-  {slug: 'services', title: 'Services and events', group: 'automation'},
+  {slug: 'settings', title: 'Settings', group: 'views'},
+  {slug: 'services', title: 'Services', group: 'automation'},
+  {slug: 'events', title: 'Events', group: 'automation'},
+  {slug: 'import-export', title: 'Import and export', group: 'automation'},
+  {slug: 'localization', title: 'Localization', group: 'reference'},
 ];
 
 // Sidebar categories for the User Guide, in order. Each USER_SECTIONS entry names
@@ -32,6 +38,7 @@ export const GUIDE_GROUPS = [
   {dir: 'cars', label: 'Cars'},
   {dir: 'views', label: 'Views'},
   {dir: 'automation', label: 'Automate and extend'},
+  {dir: 'reference', label: 'Reference'},
 ];
 
 // Where a User Guide page is authored, relative to the repository root.
