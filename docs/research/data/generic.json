@@ -36,7 +36,7 @@
      }
     ],
     "brakes": [],
-    "tyres": [
+    "tires": [
      {
       "platform": "sensor",
       "key": "tire_pressure_front_left",
@@ -226,7 +226,7 @@
       "note": "state only, no wear"
      }
     ],
-    "tyres": [
+    "tires": [
      {
       "platform": "sensor",
       "key": "chassisAxleRow1WheelLeftTirePressure",
@@ -366,7 +366,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [
@@ -416,7 +416,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -496,7 +496,7 @@
      }
     ],
     "brakes": [],
-    "tyres": [
+    "tires": [
      {
       "platform": "sensor",
       "key": "TYRE_P_FL / TYRE_P_FR / TYRE_P_RL / TYRE_P_RR",
@@ -509,7 +509,7 @@
       "key": "TYRE_T_FL / _FR / _RL / _RR",
       "translation_key": null,
       "unit": null,
-      "note": "tyre temperature"
+      "note": "tire temperature"
      }
     ],
     "battery_12v": [],
@@ -592,7 +592,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [
+    "tires": [
      {
       "platform": "sensor",
       "key": "v.tp.* (fl/fr/rl/rr pressure, temp, health, alert)",
@@ -710,7 +710,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -754,7 +754,7 @@
      }
     ],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -843,7 +843,7 @@
      }
     ],
     "brakes": [],
-    "tyres": [
+    "tires": [
      {
       "platform": "sensor",
       "key": "tyre_pressure_{wheel}",
@@ -983,7 +983,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1019,7 +1019,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor (MQTT)",
@@ -1070,7 +1070,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1098,7 +1098,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1134,7 +1134,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [
@@ -1199,7 +1199,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [
@@ -1271,7 +1271,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1307,7 +1307,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -1351,7 +1351,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1379,7 +1379,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1423,7 +1423,7 @@
       "note": "state only"
      }
     ],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -1490,7 +1490,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -1526,7 +1526,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1554,7 +1554,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1642,7 +1642,7 @@
     ],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1723,7 +1723,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1766,7 +1766,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [],
     "fluids": [],
     "ev_battery": [],
@@ -1775,7 +1775,7 @@
    }
   },
   {
-   "name": "TPMS BLE (aftermarket Bluetooth tyre sensors)",
+   "name": "TPMS BLE (aftermarket Bluetooth tire sensors)",
    "domain": "tpms_ble",
    "kind": "hacs",
    "repo": "https://github.com/bkbilly/tpms_ble",
@@ -1794,7 +1794,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [
+    "tires": [
      {
       "platform": "sensor",
       "key": "pressure",
@@ -1865,7 +1865,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -1915,7 +1915,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -2036,7 +2036,7 @@
     "service_flag": [],
     "oil": [],
     "brakes": [],
-    "tyres": [],
+    "tires": [],
     "battery_12v": [
      {
       "platform": "sensor",
@@ -2095,7 +2095,7 @@
    "name": "Vehicle Service Manager",
    "repo": "https://github.com/toxictody1337/vehicle-service-manager (ref 5e6be5b, 2 stars, last commit 2026-05-30; card: toxictody1337/vehicle-service-card)",
    "status": "small, German-only UI strings, HACS custom repo",
-   "what": "Per-vehicle service intervals by km and months with preset defaults, first-registration date as baseline until a service is logged, tyre tread-depth tracking, service log via service add_service_entry(vehicle_id, entry_date, km, services). Odometer is fed by an automation calling a service from e.g. sensor.obd_odometer (README) or typed manually.",
+   "what": "Per-vehicle service intervals by km and months with preset defaults, first-registration date as baseline until a service is logged, tire tread-depth tracking, service log via service add_service_entry(vehicle_id, entry_date, km, services). Odometer is fed by an automation calling a service from e.g. sensor.obd_odometer (README) or typed manually.",
    "entities": "per service: sensor '{vehicle_id}_{svc}_status' (attributes last_service_km, km_left, months_left, interval_km, interval_months) and binary_sensor '{vehicle_id}_{svc}_due' (device_class problem); binary_sensor '{vehicle_id}_any_due'; sensor '{vehicle_id}_km' (Kilometerstand, km); sensor '{vehicle_id}_tire_{position}' (mm tread depth)",
    "lesson": "Per-task due binary_sensor + one 'any due' roll-up + registration date as initial baseline are good patterns; avoid km-only units, hard-coded German names and needing a user automation to feed the odometer (link the source entity directly)."
   },

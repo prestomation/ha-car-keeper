@@ -26,7 +26,7 @@ from .units import (
 # The sections of the document that hold records by id.
 RECORD_SECTIONS = ("cars", "items", "services")
 
-FUELS = ("petrol", "diesel", "hybrid", "plug_in_hybrid", "electric", "other")
+FUELS = ("gasoline", "diesel", "hybrid", "plug_in_hybrid", "electric", "other")
 ITEM_KINDS = ("job", "date")
 MAX_NAME = 100
 MAX_TEXT = 200
@@ -103,6 +103,39 @@ def empty_sync() -> dict[str, list[dict[str, Any]]]:
     removes each entry when Home Keeper accepts it.
     """
     return {"undo": [], "stock": []}
+
+
+#: The ids of storage minor version 1 that have a new, American English id.
+OLD_FUEL_IDS = {"petrol": "gasoline"}
+OLD_TEMPLATE_IDS = {
+    "tyre_rotation": "tire_rotation",
+    "tyre_check": "tire_check",
+    "gearbox_oil": "transmission_oil",
+}
+
+
+def migrate_ids(data: Any) -> Any:
+    """The document *data* with the old British ids changed to the new ids.
+
+    This is the migration of storage minor version 1 to 2. It changes the fuel of each
+    car, the ``template_id`` of each item and the keys of the ``templates`` setting.
+    It changes a document in place, and a second run changes nothing. Preset duty ids
+    such as ``check_tires`` are not stored in the document, so they need no step.
+    """
+    if not isinstance(data, dict):
+        return data
+    for car in (data.get("cars") or {}).values():
+        if isinstance(car, dict) and car.get("fuel") in OLD_FUEL_IDS:
+            car["fuel"] = OLD_FUEL_IDS[car["fuel"]]
+    for item in (data.get("items") or {}).values():
+        if isinstance(item, dict) and item.get("template_id") in OLD_TEMPLATE_IDS:
+            item["template_id"] = OLD_TEMPLATE_IDS[item["template_id"]]
+    settings = data.get("settings")
+    if isinstance(settings, dict) and isinstance(settings.get("templates"), dict):
+        settings["templates"] = {
+            OLD_TEMPLATE_IDS.get(k, k): v for k, v in settings["templates"].items()
+        }
+    return data
 
 
 def normalize_state(data: Any) -> dict[str, Any]:
@@ -256,7 +289,7 @@ def _car_values(data: dict[str, Any], unit: str) -> dict[str, Any]:
         "model": text(data, "model", MAX_NAME),
         "year": year,
         "trim": text(data, "trim", MAX_NAME),
-        "fuel": choice(data, "fuel", FUELS, "petrol"),
+        "fuel": choice(data, "fuel", FUELS, "gasoline"),
         "vin": text(data, "vin", 32).upper(),
         "plate": text(data, "plate", 32),
         "engine_code": text(data, "engine_code", 32),

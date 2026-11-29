@@ -22,7 +22,7 @@ async def _car(call, **data):
             "vin": "1HGCM82633A004352",
             "plate": "ABC-123",
             "odometer": 20000,
-            "fuel": "petrol",
+            "fuel": "gasoline",
             **data,
         },
     )

@@ -191,6 +191,10 @@ sources. `tests/unit/test_translations_parity.py`, `tests/unit/test_backend_i18n
 - for the frontend, that every `t()` and `tn()` key exists, that each `tn()` base has an
   `.other` form, and that no key is unused.
 
+`en-GB` is the one partial locale (`const.PARTIAL_LANGUAGES`): only the keys with a British
+spelling. The gates let it miss keys and repeat English, but fail an extra key or a changed
+placeholder. Home Keeper takes no `en-GB` text, so a tab title or a preset has no row for it.
+
 Add a string to a locale only as a translation or as a reviewed cognate.
 `python3 ci/i18n-coverage.py` prints coverage for information only. The 17 languages are
 `const.LANGUAGES`, the same as Home Keeper.

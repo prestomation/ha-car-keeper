@@ -18,6 +18,20 @@ function withKeys(keys, body, locale = DEFAULT_LOCALE) {
   }
 }
 
+describe('en-GB', () => {
+  it('has British words and falls back to English for the other keys', () => {
+    setLanguage('en-GB');
+    expect(getLanguage()).toBe('en-GB');
+    expect(t('fuel.gasoline')).toBe('Petrol');
+    expect(t('duty.check_tires')).toBe('Check the tyres');
+    expect(t('fuel.diesel')).toBe('Diesel');
+    setLanguage('en');
+    expect(t('fuel.gasoline')).toBe('Gasoline');
+    setLanguage('en-US');
+    expect(getLanguage()).toBe('en');
+  });
+});
+
 describe('setLanguage', () => {
   it('finds an exact tag, also a regional one', () => {
     setLanguage('pt-BR');

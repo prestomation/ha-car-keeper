@@ -32,7 +32,7 @@ API of the panel tab.
 
 - A Home Keeper version range. Each version from the minimum on is supported.
 - Reminders of Car Keeper's own, and a copy of the parts stock.
-- Rules on live readings, such as a tyre pressure ([IDEAS.md](../../IDEAS.md)).
+- Rules on live readings, such as a tire pressure ([IDEAS.md](../../IDEAS.md)).
 
 ## Design
 

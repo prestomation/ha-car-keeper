@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Gasolina",
+        "gasoline": "Gasolina",
         "diesel": "Dièsel",
         "hybrid": "Híbrid",
         "plug_in_hybrid": "Híbrid endollable",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Oli i filtre del motor",
-        "tyre_rotation": "Rotació de pneumàtics",
-        "tyre_check": "Pressió i dibuix dels pneumàtics",
+        "tire_rotation": "Rotació de pneumàtics",
+        "tire_check": "Pressió i dibuix dels pneumàtics",
         "brake_fluid": "Líquid de frens",
         "cabin_filter": "Filtre d'habitacle",
         "engine_air_filter": "Filtre d'aire del motor",

@@ -59,7 +59,7 @@ SIGNAL_STORE_CHANGED = f"{DOMAIN}_store_changed"
 # The storage document, ``.storage/car_keeper``.
 STORAGE_KEY = DOMAIN
 STORAGE_VERSION = 1
-STORAGE_MINOR_VERSION = 1
+STORAGE_MINOR_VERSION = 2
 
 # The config entry option: the distance unit of a new car.
 CONF_UNIT = "unit"
@@ -118,3 +118,8 @@ LANGUAGES = (
     "uk",
     "zh-Hans",
 )
+# Regional tables that hold only the keys whose text differs from the base language.
+# British English (``en-GB``) has the words that American English spells in another way.
+# A lookup falls back to ``en`` for each other key. Home Keeper takes no ``en-GB`` text
+# in a tab title or a preset, so these tables are only in the 3 string tables.
+PARTIAL_LANGUAGES = ("en-GB",)

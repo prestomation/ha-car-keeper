@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Benzine",
+        "gasoline": "Benzine",
         "diesel": "Diesel",
         "hybrid": "Hybride",
         "plug_in_hybrid": "Plug-in hybride",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Motorolie en filter",
-        "tyre_rotation": "Banden wisselen",
-        "tyre_check": "Bandenspanning en profiel",
+        "tire_rotation": "Banden wisselen",
+        "tire_check": "Bandenspanning en profiel",
         "brake_fluid": "Remvloeistof",
         "cabin_filter": "Interieurfilter",
         "engine_air_filter": "Motorluchtfilter",

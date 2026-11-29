@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
  *    lies outside the rounded corner of the clip box. A selected segment of a pill group
  *    was cut this way: its square box and inset ring sat under the round end of the group.
  *  - **open**: the control has a border on most sides, and on another side the border
- *    has width but a transparent colour, so the outline has a gap there. A list row with
+ *    has width but a transparent color, so the outline has a gap there. A list row with
  *    no status was open on its left side.
  *
  * The audit walks every element of the panel and the card, shadow roots included. It
@@ -230,7 +230,7 @@ export async function auditOutlines(page: Page): Promise<OutlineFinding[]> {
           const shift = own * (1 - Math.SQRT1_2);
           const px0 = cx + dx * shift;
           const py0 = cy + dy * shift;
-          // The centre of the clip's corner arc.
+          // The center of the clip's corner arc.
           const ccx = dx === 1 ? box.left + rc : box.right - rc;
           const ccy = dy === 1 ? box.top + rc : box.bottom - rc;
           const inZone = dx === 1 ? px0 < ccx : px0 > ccx;

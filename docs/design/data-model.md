@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/store.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 0c28347071ac
+source_hash: aee769eb67cf
 ---
 
 # Data model
@@ -41,7 +41,9 @@ Car Keeper keeps 1 JSON document, `.storage/car_keeper`, which only `CarStore` c
 | `sync` | The work that waits for Home Keeper: `undo` (`{task_id, ts}`) and `stock` (`{asset_id, part_id, delta}`) |
 
 `models.normalize_state` runs on each load. It adds each missing section, and replaces a
-value of the wrong type with the empty value.
+value of the wrong type with the empty value. Storage minor version 2 runs
+`models.migrate_ids` once: it changes the old fuel `petrol` and the old job ids `tyre_*` and
+`gearbox_oil` to `gasoline`, `tire_*` and `transmission_oil`.
 
 ### Records
 

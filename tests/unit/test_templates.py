@@ -12,8 +12,8 @@ def test_ids_are_unique_and_stable() -> None:
     assert len(ids) == len(set(ids))
     assert ids == [
         "engine_oil",
-        "tyre_rotation",
-        "tyre_check",
+        "tire_rotation",
+        "tire_check",
         "brake_fluid",
         "cabin_filter",
         "engine_air_filter",
@@ -23,7 +23,7 @@ def test_ids_are_unique_and_stable() -> None:
         "spark_plugs",
         "adblue",
         "timing_belt",
-        "gearbox_oil",
+        "transmission_oil",
         "registration",
         "insurance",
         "inspection",
@@ -40,7 +40,7 @@ def test_each_template_has_an_interval() -> None:
 def test_for_fuel() -> None:
     electric = [x["id"] for x in t.for_fuel("electric", {})]
     assert "engine_oil" not in electric and "spark_plugs" not in electric
-    assert "tyre_rotation" in electric and "registration" in electric
+    assert "tire_rotation" in electric and "registration" in electric
     diesel = [x["id"] for x in t.for_fuel("diesel", {})]
     assert "adblue" in diesel and "spark_plugs" not in diesel
     off = t.for_fuel("diesel", {"adblue": {"enabled": False}})
@@ -49,7 +49,7 @@ def test_for_fuel() -> None:
 
 def test_items_for_converts_and_rounds() -> None:
     rows = t.items_for(
-        ["engine_oil", "insurance", "tyre_check"],
+        ["engine_oil", "insurance", "tire_check"],
         unit="mi",
         overrides={"engine_oil": {"km": 16000}},
         names={"engine_oil": "Oil"},
@@ -77,9 +77,9 @@ def test_items_for_converts_and_rounds() -> None:
             },
         },
         {
-            "template_id": "tyre_check",
+            "template_id": "tire_check",
             "data": {
-                "name": "tyre_check",
+                "name": "tire_check",
                 "kind": "job",
                 "interval_distance": None,
                 "interval_months": 1,

@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Gasolina",
+        "gasoline": "Gasolina",
         "diesel": "Diésel",
         "hybrid": "Híbrido",
         "plug_in_hybrid": "Híbrido enchufable",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Aceite y filtro del motor",
-        "tyre_rotation": "Rotación de neumáticos",
-        "tyre_check": "Presión y dibujo de neumáticos",
+        "tire_rotation": "Rotación de neumáticos",
+        "tire_check": "Presión y dibujo de neumáticos",
         "brake_fluid": "Líquido de frenos",
         "cabin_filter": "Filtro de habitáculo",
         "engine_air_filter": "Filtro de aire del motor",

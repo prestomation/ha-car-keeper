@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 072edc25c995
+source_hash: 6680ee96d64c
 ---
 
 # Odometer and due rule
@@ -36,7 +36,7 @@ date of today, so the unit tier and the mutation gate check it with no Home Assi
 
 ### Units
 
-`units.convert` converts between km, miles and metres. The rounding is half up with the
+`units.convert` converts between km, miles and meters. The rounding is half up with the
 same float operations as `units.ts`: a reading to 1 decimal, an interval to a whole unit, a
 starter interval to 100. `units.group_digits` writes `15,000`.
 

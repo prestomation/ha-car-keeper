@@ -5,7 +5,7 @@ implements:
   - custom_components/car_keeper/presets.py
   - custom_components/car_keeper/hk_presets.py
 related: [home-keeper-link, frontend, services-events]
-source_hash: 629a54243dcd
+source_hash: 6c56168fca1d
 ---
 
 # Car presets in Home Keeper
@@ -30,7 +30,7 @@ preset in Home Keeper, in Settings, Companions, Declarative companions, Add from
 - The preset nudge: a dialog in the Cars tab that offers the presets for the device of a
   car ([IDEAS.md](../../IDEAS.md)).
 - Rules that no preset shape can hold, such as a distance to service in the unit of the
-  car or a tyre pressure limit. These are the live readings of `IDEAS.md`.
+  car or a tire pressure limit. These are the live readings of `IDEAS.md`.
 
 ## Design
 
@@ -43,15 +43,15 @@ except the Rivian brake fluid sensor in the state `active`.
 
 | Integration | Duties |
 |---|---|
-| `volvo`, `polestar_api`, `uconnect` | Annual service. Volvo and Uconnect also have fluids, brakes and tyres. |
-| `fordpass`, `mazda_cs` | Oil service. Mazda also has fluids, brakes and tyres. |
-| `kia_uvo`, `mbapi2020`, `rivian` | Fluids, brake fluid, tyres, 12 V battery, warning lamps. |
+| `volvo`, `polestar_api`, `uconnect` | Annual service. Volvo and Uconnect also have fluids, brakes and tires. |
+| `fordpass`, `mazda_cs` | Oil service. Mazda also has fluids, brakes and tires. |
+| `kia_uvo`, `mbapi2020`, `rivian` | Fluids, brake fluid, tires, 12 V battery, warning lamps. |
 | `subaru` | Warning lamps. Upstream turns them off by default. |
 | `bm6_ha` | 12 V battery. |
-| `tesla_fleet`, `teslemetry` | Tyres. Upstream turns them off by default. |
+| `tesla_fleet`, `teslemetry` | Tires. Upstream turns them off by default. |
 
 `annual_service` and `oil_service` are duties of Home Keeper. The 5 other duties
-(`check_fluid_levels`, `check_brake_fluid`, `check_tyres`, `check_warning_lamps`,
+(`check_fluid_levels`, `check_brake_fluid`, `check_tires`, `check_warning_lamps`,
 `check_12v_battery`) go in `duty_names`, in the 17 languages. The tab shows the same
 names, and `tests/unit/test_presets.py` checks that they agree.
 

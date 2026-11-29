@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Petrol",
+        "gasoline": "Gasoline",
         "diesel": "Diesel",
         "hybrid": "Hybrid",
         "plug_in_hybrid": "Plug-in hybrid",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Engine oil and filter",
-        "tyre_rotation": "Tyre rotation",
-        "tyre_check": "Tyre pressure and tread",
+        "tire_rotation": "Tire rotation",
+        "tire_check": "Tire pressure and tread",
         "brake_fluid": "Brake fluid",
         "cabin_filter": "Cabin air filter",
         "engine_air_filter": "Engine air filter",
@@ -142,7 +142,7 @@
         },
         "transmission_code": {
           "name": "Transmission code",
-          "description": "The gearbox code of the maker."
+          "description": "The transmission code of the maker."
         },
         "first_registered": {
           "name": "First registration",
@@ -236,7 +236,7 @@
         },
         "transmission_code": {
           "name": "Transmission code",
-          "description": "The gearbox code of the maker."
+          "description": "The transmission code of the maker."
         },
         "first_registered": {
           "name": "First registration",

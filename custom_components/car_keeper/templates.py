@@ -27,7 +27,7 @@ from typing import Any
 from . import units
 from .models import FUELS, CarKeeperError
 
-ICE = ("petrol", "diesel", "hybrid", "plug_in_hybrid", "other")
+ICE = ("gasoline", "diesel", "hybrid", "plug_in_hybrid", "other")
 ALL = FUELS
 
 
@@ -46,20 +46,20 @@ class Template:
 #: that job out. The names are ``template.<id>`` in backend_strings.
 TEMPLATES: tuple[Template, ...] = (
     Template("engine_oil", ICE, 15000, 12),
-    Template("tyre_rotation", ALL, 10000, 12),
-    Template("tyre_check", ALL, None, 1),
+    Template("tire_rotation", ALL, 10000, 12),
+    Template("tire_check", ALL, None, 1),
     Template("brake_fluid", ALL, None, 24),
     Template("cabin_filter", ALL, 20000, 12),
     Template("engine_air_filter", ICE, 30000, 24),
     Template("wipers", ALL, None, 12),
     Template("battery_12v", ALL, None, 12),
     Template("coolant", ALL, 100000, 60),
-    Template("spark_plugs", ("petrol", "hybrid", "plug_in_hybrid"), 60000, 60),
+    Template("spark_plugs", ("gasoline", "hybrid", "plug_in_hybrid"), 60000, 60),
     Template("adblue", ("diesel",), 10000, None),
     Template(
-        "timing_belt", ("petrol", "diesel", "hybrid", "plug_in_hybrid"), 100000, 72
+        "timing_belt", ("gasoline", "diesel", "hybrid", "plug_in_hybrid"), 100000, 72
     ),
-    Template("gearbox_oil", ICE, 60000, 48),
+    Template("transmission_oil", ICE, 60000, 48),
     Template("registration", ALL, None, 12, "date"),
     Template("insurance", ALL, None, 12, "date"),
     Template("inspection", ALL, None, 12, "date"),

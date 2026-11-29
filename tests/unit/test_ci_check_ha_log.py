@@ -231,7 +231,7 @@ def test_cli_bad_allowlist_exits_2(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Realistic log text: compose prefix, colour codes, tracebacks
+# Realistic log text: compose prefix, color codes, tracebacks
 # ---------------------------------------------------------------------------
 
 PREFIX = "homeassistant-1  | "

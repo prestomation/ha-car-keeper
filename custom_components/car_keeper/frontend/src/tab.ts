@@ -397,7 +397,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
       if (!this._add) {
         this._add = addStart(
           state.settings.unit,
-          starterJobs(state, 'petrol').map((j) => j.id),
+          starterJobs(state, 'gasoline').map((j) => j.id),
         );
       }
       return addView(state, this._add, this._addError);

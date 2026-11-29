@@ -164,7 +164,7 @@ export function addStart(unit: string, jobs: string[]): AddForm {
     make: '',
     model: '',
     year: '',
-    fuel: 'petrol',
+    fuel: 'gasoline',
     unit,
     vin: '',
     plate: '',

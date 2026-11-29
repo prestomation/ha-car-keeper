@@ -32,9 +32,9 @@ with no setup.
    Spritmonitor. Kia and Hyundai give only the distance. Mercedes and Jaguar Land Rover give it
    only as attributes of another entity.
 3. **Tesla gives almost nothing for service.** The 3 core integrations (`tesla_fleet`,
-   `teslemetry`, `tessie`) give the odometer, 4 tyre pressures and tyre warning sensors. They give
+   `teslemetry`, `tessie`) give the odometer, 4 tire pressures and tire warning sensors. They give
    no service date, no battery state of health and no 12 V value.
-4. **Many popular integrations give only the odometer.** Renault adds tyre pressures. Core Skoda,
+4. **Many popular integrations give only the odometer.** Renault adds tire pressures. Core Skoda,
    Toyota (Europe), NissanConnect and Cupra give the odometer and no service data.
 5. **Oil life as a percentage is rare.** Ford (`oil`), General Motors through onstar2mqtt (`OIL
    LIFE`), Smartcar (`engine_oil`), Mazda (`dr_oil_deteriorate_level`) and WiCAN (`OIL_LIFE`) have
@@ -43,14 +43,14 @@ with no setup.
    issue, because BMW stopped third-party access. `volvooncall` and `mazda` are gone. A new core
    `skoda` integration and a new core `volvo` integration exist.
 7. **Units and names are not consistent.** Polestar reports the odometer in metres. Renault
-   reports tyre pressure in mbar. Tesla reports miles. MySkoda spells its key `milage`. So Car
+   reports tire pressure in mbar. Tesla reports miles. MySkoda spells its key `milage`. So Car
    Keeper must read the unit of each entity and never assume km.
 8. **Some integrations have no translation key.** BMW CarData, Volkswagen Carnet, Toyota North
    America, Smartcar and WiCAN name entities in other ways. A match by translation key does not
    work for them. They need an entity pattern, or the user selects the entity.
 9. **Brand-neutral sources fill the gaps.** An OBD-II adapter (WiCAN, an ELM327 Bluetooth dongle)
    gives an odometer for many cars with no cloud service. Smartcar, DIMO and Enode give a fixed
-   odometer key for many brands. A Bluetooth 12 V monitor (BM6) and Bluetooth tyre sensors add the
+   odometer key for many brands. A Bluetooth 12 V monitor (BM6) and Bluetooth tire sensors add the
    values that most car clouds do not give.
 10. **The Android Auto sensor is not reliable.** The companion app documents `car_odometer`, but
     only some cars report it. Apple CarPlay gives no car sensor.
@@ -96,8 +96,8 @@ Keeper does. A duty with "(new)" needs a new task name in 17 languages.
 | `audiconnect` | `annual_service`, `oil_service` | `life_low` | `service_inspection_time`, `oil_change_time` | 336 h |
 | `volkswagen_we_connect_id` | `annual_service`, `oil_service` | `life_low` | `inspectionDue`, `oilInspectionDue` | 336 h |
 | `fordpass` | `oil_service` | `percent_low` | `oil` | 10% |
-| `mazda_cs` | `oil_service`, tyres (new) | `alert` | `mnt_oil_at_flg`, `mnt_tyre_at_flg` | on |
-| `kia_uvo` | fluid levels (new), tyres (new) | `alert` | the `*_warning_is_on` binary sensors | on |
+| `mazda_cs` | `oil_service`, tires (new) | `alert` | `mnt_oil_at_flg`, `mnt_tyre_at_flg` | on |
+| `kia_uvo` | fluid levels (new), tires (new) | `alert` | the `*_warning_is_on` binary sensors | on |
 | `rivian` | brake fluid (new) | `alert` | `brake_fluid_low` | on |
 | `subaru` | warning lamps (new) | `alert` | the warning lamp binary sensors | on |
 | `mbapi2020` | fluid levels (new) | `alert` | `warningbrakefluid`, `warningwashwater`, `warningcoolantlevellow` | on |
@@ -113,7 +113,7 @@ did not confirm that they are days. The Subaru lamps are off by default upstream
   Car Keeper knows the unit of each car and can compare correctly.
 - **An odometer only.** The interval lives in the car record: "every 8,000 km or 6 months". This
   is the main case, and no preset can hold it.
-- **A tyre pressure number.** The right limit depends on the car, and the unit is bar, psi, kPa or
+- **A tire pressure number.** The right limit depends on the car, and the unit is bar, psi, kPa or
   mbar.
 - **An attribute.** Mercedes and Jaguar Land Rover put the countdown in attributes. A preset
   selects entities, not attributes of a named entity.
@@ -138,7 +138,7 @@ class from the section above.
 
 ### European brands
 
-| Integration | Domain | Type | Odo | Service | Oil | Tyres | 12 V | Fluids | EV | Preset |
+| Integration | Domain | Type | Odo | Service | Oil | Tires | 12 V | Fluids | EV | Preset |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Audi Connect | `audiconnect` | hacs | yes | yes | yes | – | – | yes | – | feasible |
 | BMW CarData | `cardata` | hacs | yes | yes | yes | yes | yes | yes | yes | Car Keeper rule |
@@ -166,7 +166,7 @@ class from the section above.
 
 ### American and Asian brands
 
-| Integration | Domain | Type | Odo | Service | Oil | Tyres | 12 V | Fluids | EV | Preset |
+| Integration | Domain | Type | Odo | Service | Oil | Tires | 12 V | Fluids | EV | Preset |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Ford Connect Query (marq24) | `fordconnect_query` | hacs | yes | – | yes | yes | yes | yes | – | exists |
 | FordPass (itchannel, original) | `fordpass` | hacs | yes | – | yes | yes | yes | yes | – | feasible |
@@ -197,7 +197,7 @@ class from the section above.
 
 ### Brand-neutral sources
 
-| Integration | Domain | Type | Odo | Service | Oil | Tyres | 12 V | Fluids | EV | Preset |
+| Integration | Domain | Type | Odo | Service | Oil | Tires | 12 V | Fluids | EV | Preset |
 |---|---|---|---|---|---|---|---|---|---|---|
 | A Better Routeplanner (ABRP) | `abrp` | core | yes | – | – | – | – | – | yes | Car Keeper rule |
 | Apple CarPlay (HA iOS app) | `mobile_app` | core | – | – | – | – | – | – | – | none |
@@ -224,7 +224,7 @@ class from the section above.
 | StarLine | `starline` | core | yes | – | – | – | yes | yes | – | Car Keeper rule |
 | Torque (core, legacy) | `torque` | core | yes | – | – | – | – | – | – | Car Keeper rule |
 | Torque OBD-II (updated, HACS) | `torque_obd` | hacs | yes | – | yes | – | yes | – | – | Car Keeper rule |
-| TPMS BLE (aftermarket Bluetooth tyre sensors) | `tpms_ble` | hacs | – | – | – | yes | – | – | – | Car Keeper rule |
+| TPMS BLE (aftermarket Bluetooth tire sensors) | `tpms_ble` | hacs | – | – | – | yes | – | – | – | Car Keeper rule |
 | Traccar Client (legacy webhook) | `traccar` | core | – | – | – | – | – | – | – | none |
 | Traccar Server | `traccar_server` | core | yes | – | – | – | yes | – | – | Car Keeper rule |
 | Victron BLE (SmartShunt / BMV / Smart Battery Sense / Orion) | `victron_ble` | core | – | – | – | – | yes | – | – | Car Keeper rule |
@@ -236,7 +236,7 @@ class from the section above.
    manifests.
 2. Region limits and paid subscriptions. Most notes are from memory or a README.
 3. Lucid, Honda, Lexus, Mitsubishi, NIO and XPeng: I found no integration to read.
-4. The exact key strings of Subaru sensors, the Victron and BM2 enum values and the OVMS tyre
+4. The exact key strings of Subaru sensors, the Victron and BM2 enum values and the OVMS tire
    keys.
 5. JLR InControl on its v3 beta tags: I read the old default branch.
 6. The units of some countdown entities, as the table of proposed rows says.

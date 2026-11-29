@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Bensin",
+        "gasoline": "Bensin",
         "diesel": "Diesel",
         "hybrid": "Hybrid",
         "plug_in_hybrid": "Ladbar hybrid",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Motorolje og filter",
-        "tyre_rotation": "Dekkrotasjon",
-        "tyre_check": "Dekktrykk og mønster",
+        "tire_rotation": "Dekkrotasjon",
+        "tire_check": "Dekktrykk og mønster",
         "brake_fluid": "Bremsevæske",
         "cabin_filter": "Kupéfilter",
         "engine_air_filter": "Motorluftfilter",

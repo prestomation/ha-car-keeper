@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Benzín",
+        "gasoline": "Benzín",
         "diesel": "Nafta",
         "hybrid": "Hybrid",
         "plug_in_hybrid": "Plug-in hybrid",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Motorový olej a filtr",
-        "tyre_rotation": "Přehození pneumatik",
-        "tyre_check": "Tlak a dezén pneumatik",
+        "tire_rotation": "Přehození pneumatik",
+        "tire_check": "Tlak a dezén pneumatik",
         "brake_fluid": "Brzdová kapalina",
         "cabin_filter": "Kabinový filtr",
         "engine_air_filter": "Vzduchový filtr motoru",

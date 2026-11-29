@@ -1,6 +1,6 @@
 # Odometer
 
-Each car has 1 odometer, in the unit of the car: kilometres or miles. Every job with a
+Each car has 1 odometer, in the unit of the car: kilometers or miles. Every job with a
 distance counts from it.
 
 ## Type a reading

@@ -1,0 +1,39 @@
+{
+  "selector": {
+    "fuel": {
+      "options": {
+        "gasoline": "Petrol"
+      }
+    },
+    "template": {
+      "options": {
+        "tire_rotation": "Tyre rotation",
+        "tire_check": "Tyre pressure and tread"
+      }
+    }
+  },
+  "services": {
+    "add_car": {
+      "fields": {
+        "plate": {
+          "description": "The number plate."
+        },
+        "transmission_code": {
+          "name": "Gearbox code",
+          "description": "The gearbox code of the maker."
+        }
+      }
+    },
+    "update_car": {
+      "fields": {
+        "plate": {
+          "description": "The number plate."
+        },
+        "transmission_code": {
+          "name": "Gearbox code",
+          "description": "The gearbox code of the maker."
+        }
+      }
+    }
+  }
+}

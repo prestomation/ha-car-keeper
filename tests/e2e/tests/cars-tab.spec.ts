@@ -42,7 +42,7 @@ test.describe('Cars tab', () => {
 
   test('logs a service with 2 jobs, and the delete asks first', async ({ page }) => {
     const tab = await openTab(page, '/car/civic');
-    await tab.locator('[data-k="done-civic-tyre_rotation"]').click();
+    await tab.locator('[data-k="done-civic-tire_rotation"]').click();
     await expect(page).toHaveURL(/\/car\/civic\/log$/);
     await tab.locator('[data-k="log-item-civic-engine_oil"]').check();
     await tab.locator('[data-k="log-cost"]').fill('61');
@@ -52,7 +52,7 @@ test.describe('Cars tab', () => {
     await expect(tab.locator('[data-section="history"]')).toContainText('E2E Shop');
     const state = await adminState();
     const logged = Object.values<Record<string, any>>(state.services).find((s) => s.shop === 'E2E Shop')!;
-    expect(logged.items.sort()).toEqual(['civic-engine_oil', 'civic-tyre_rotation']);
+    expect(logged.items.sort()).toEqual(['civic-engine_oil', 'civic-tire_rotation']);
     await tab.locator(`[data-k="delete-service-${logged.id}"]`).click();
     await expect(tab.locator('[data-confirm]')).toBeVisible();
     await tab.locator('[data-confirm-act="ok"]').click();

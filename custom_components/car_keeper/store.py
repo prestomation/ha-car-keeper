@@ -73,8 +73,12 @@ class _CarStorage(Store[dict[str, Any]]):
         """Return the document in the current version.
 
         Version 1.1 is the first version. ``models.normalize_state`` adds each
-        missing section, so a new section needs no migration step.
+        missing section, so a new section needs no migration step. Version 1.2
+        changes the British ids (``petrol``, ``tyre_*``, ``gearbox_oil``) to
+        American English ids.
         """
+        if old_major_version == 1 and old_minor_version < 2:
+            old_data = models.migrate_ids(old_data)
         return models.normalize_state(old_data)
 
 
