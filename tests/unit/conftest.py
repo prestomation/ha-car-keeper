@@ -32,6 +32,8 @@ import sys
 import types
 from pathlib import Path
 
+import hypothesis_profiles
+
 _ROOT = Path(__file__).resolve().parent.parent.parent
 _CUSTOM_COMPONENTS_DIR = _ROOT / "custom_components"
 _COMPONENT_DIR = _CUSTOM_COMPONENTS_DIR / "car_keeper"
@@ -95,3 +97,7 @@ def _load_pure_modules() -> None:
 
 
 _load_pure_modules()
+
+
+# Load the Hypothesis profile before a test module builds its `settings` objects.
+hypothesis_profiles.load()

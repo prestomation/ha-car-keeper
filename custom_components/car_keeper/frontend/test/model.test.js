@@ -23,7 +23,7 @@ import {
 } from '../src/model.ts';
 import GARAGE from './fixtures/garage.json';
 
-const RUNS = Number(process.env.CK_STATEFUL_EXAMPLES || 200);
+// The seed and the run count come from tests/frontend/fc-profile.js (`CK_FC_PROFILE`).
 
 describe('rows', () => {
   it('orders the cars by name', () => {
@@ -152,7 +152,6 @@ describe('Log service form', () => {
           if (!logError(form)) expect(logData(form, 'c').items).toEqual(form.items);
         }
       }),
-      { numRuns: RUNS },
     );
   });
 });
@@ -229,7 +228,6 @@ describe('Add car form', () => {
           expect(new Set(form.jobs).size).toBe(form.jobs.length);
         }
       }),
-      { numRuns: RUNS },
     );
   });
 });
