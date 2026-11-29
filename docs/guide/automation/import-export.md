@@ -18,6 +18,7 @@ gives the steps for each kind of file.
 The export does not include these fields:
 
 - the ids of the Home Keeper tasks and appliances
+- the Home Keeper completions of a service record
 - the photo of a car
 - the date when a job was last done, because the service history gives it again
 

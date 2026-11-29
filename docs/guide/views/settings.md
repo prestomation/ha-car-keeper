@@ -7,9 +7,9 @@ jobs. Only an admin can change the settings. Open the Cars tab, then select **Se
 
 ## Distance unit of a new car
 
-Select kilometers or miles, then select **Save**. A new car gets this unit. A car that you added keeps its own
-unit. To change the unit of 1 car, edit the car. Car Keeper then converts each distance
-of that car.
+Select kilometers or miles, then select **Save**. A new car gets this unit. An existing
+car keeps its own unit. To change the unit of 1 car, edit the car. Car Keeper then
+converts each distance of that car.
 
 The config entry has the same option. Open **Settings → Devices & services → Car Keeper**
 and select **Configure**.

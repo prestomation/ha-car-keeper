@@ -12,7 +12,7 @@ device. Use them on a dashboard, in an automation or in a voice assistant.
 | `sensor` | Next due date | The nearest date limit. |
 | `sensor` | Maintenance status | `ok`, `soon` or `overdue`. |
 | `binary_sensor` | Maintenance overdue | On when a job of the car is overdue. |
-| `todo` | Maintenance jobs | The count of the jobs that are due. |
+| `todo` | Maintenance jobs | The count of the jobs that are due soon or overdue. |
 
 Each entity keeps its entity id when you rename the car. When you delete a car, Car Keeper
 removes its device and its entities.
@@ -36,7 +36,7 @@ uses it to compare a distance limit with a date limit.
 
 The **Maintenance jobs** list of a car shows each job that is due soon or overdue. Check a
 job on the list to log a service for that job, with the date of today and the odometer
-reading of now. A new item or a rename on the list is refused.
+reading of now. The list accepts only a check of a job.
 
 ## Example automation
 
