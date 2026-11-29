@@ -75,7 +75,7 @@ test.describe('Cars tab', () => {
     // gives the keyboard to Cancel.
     await expect(tab.locator('[data-confirm-act="ok"]')).toHaveText('Delete car');
     await expect(tab.locator('#ck-confirm-detail')).toHaveText(
-      `Deleted with the car: ${jobs} jobs and 0 service records.`,
+      `This also deletes ${jobs} jobs and 0 service records.`,
     );
     await expect(tab.locator('[data-confirm-act="cancel"]')).toBeFocused();
     await page.keyboard.press('Tab');

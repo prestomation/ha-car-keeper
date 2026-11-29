@@ -15,11 +15,16 @@ export interface ConfirmOptions {
   onConfirm: () => void | Promise<void>;
 }
 
+/** The close function of the open question of each root, so a new question can end it. */
+const openQuestion = new WeakMap<ShadowRoot, () => void>();
+
 /**
  * Show a modal question in *root*. The confirm button runs `onConfirm` and closes
  * the dialog. Cancel, Escape and a click on the backdrop close it with no call.
  */
 export function confirmDestructive(root: ShadowRoot, opts: ConfirmOptions): HTMLElement {
+  // A new question ends the open one, with its keydown listener.
+  openQuestion.get(root)?.();
   root.querySelector('.ck-modal[data-confirm]')?.remove();
   const wrap = document.createElement('div');
   wrap.className = 'ck-modal';
@@ -40,6 +45,7 @@ export function confirmDestructive(root: ShadowRoot, opts: ConfirmOptions): HTML
   const close = (): void => {
     wrap.remove();
     document.removeEventListener('keydown', onKey);
+    if (openQuestion.get(root) === close) openQuestion.delete(root);
   };
   const onKey = (ev: KeyboardEvent): void => {
     // A tab that the panel removed takes its dialog with it: stop listening.
@@ -71,6 +77,7 @@ export function confirmDestructive(root: ShadowRoot, opts: ConfirmOptions): HTML
     }
   });
   document.addEventListener('keydown', onKey);
+  openQuestion.set(root, close);
   root.appendChild(wrap);
   buttons[0].focus();
   return wrap;

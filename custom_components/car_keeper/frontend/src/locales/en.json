@@ -111,7 +111,7 @@
   "confirm.service_text": "This deletes the record and its Home Keeper completions, and gives the parts back to the stock.",
   "action.delete_job": "Delete job",
   "action.delete_service": "Delete service record",
-  "confirm.car_counts": "Deleted with the car: {jobs} and {services}.",
+  "confirm.car_counts": "This also deletes {jobs} and {services}.",
   "confirm.count_jobs.one": "{n} job",
   "confirm.count_jobs.other": "{n} jobs",
   "confirm.count_services.one": "{n} service record",

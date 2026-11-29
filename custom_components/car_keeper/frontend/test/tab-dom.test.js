@@ -237,7 +237,7 @@ describe('Cars tab', () => {
     await click('[data-confirm-act="cancel"]');
     await click('[data-k="delete-car"]');
     expect($('[data-confirm-act="ok"]').textContent).toBe('Delete car');
-    expect($('#ck-confirm-detail').textContent).toBe('Deleted with the car: 3 jobs and 1 service record.');
+    expect($('#ck-confirm-detail').textContent).toBe('This also deletes 3 jobs and 1 service record.');
     const dialog = $('[role="alertdialog"]');
     expect(dialog.getAttribute('aria-describedby')).toBe('ck-confirm-text ck-confirm-detail');
     for (const id of dialog.getAttribute('aria-describedby').split(' ')) expect($(`#${id}`)).not.toBeNull();
@@ -278,6 +278,35 @@ describe('Cars tab', () => {
     document.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(false);
     expect(focused()).toBe(ok);
+  });
+
+  it('ends the listener of a question that a new question replaces', async () => {
+    document.body.replaceChildren();
+    const { $, click } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    const added = [];
+    const removed = [];
+    const add = document.addEventListener;
+    const remove = document.removeEventListener;
+    document.addEventListener = function (type, fn, ...rest) {
+      if (type === 'keydown') added.push(fn);
+      return add.call(this, type, fn, ...rest);
+    };
+    document.removeEventListener = function (type, fn, ...rest) {
+      if (type === 'keydown') removed.push(fn);
+      return remove.call(this, type, fn, ...rest);
+    };
+    try {
+      await click('[data-k="delete-car"]');
+      await click('[data-k="delete-civic-engine_oil"]');
+      // The first question's listener is gone before the second one listens.
+      expect(added).toHaveLength(2);
+      expect(removed).toEqual([added[0]]);
+      expect($('[data-confirm-act="ok"]').textContent).toBe('Delete job');
+    } finally {
+      document.addEventListener = add;
+      document.removeEventListener = remove;
+    }
   });
 
   it('stops the Escape that closes a question', async () => {

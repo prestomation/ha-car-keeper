@@ -9,8 +9,11 @@
 // turn), or has an entry in the allowlist with a written reason.
 //
 // It is a text scan, not a type check. It cannot see a call that goes through a
-// variable, and it ignores code inside template literals. Its job is the common slip:
-// a new delete button that calls the action at once.
+// variable, and it ignores code inside template literals. A service string that a
+// template builds, such as `delete_${kind}`, is not found. A string that only looks like
+// a service, such as an object key `'delete_car'`, is found: give it an allowlist entry
+// with a reason. Its job is the common slip: a new delete button that calls the action
+// at once.
 
 /** A function that deletes or removes something is named like one. */
 export const DESTRUCTIVE_NAME = /^_?(delete|remove|clear|purge|discard)(?=[A-Z0-9_]|$)/;
