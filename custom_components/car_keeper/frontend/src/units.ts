@@ -1,7 +1,7 @@
-// Distance units: km, miles and metres. The same rule as `units.py`. The golden
+// Distance units: km, miles and meters. The same rule as `units.py`. The golden
 // corpus `tests/fixtures/shared/units.json` holds the 2 copies together.
 
-/** The length of 1 unit, in metres. */
+/** The length of 1 unit, in meters. */
 export const METRES: Record<string, number> = { km: 1000, mi: 1609.344, m: 1 };
 
 /** Whether Car Keeper can read a distance in *unit*. */

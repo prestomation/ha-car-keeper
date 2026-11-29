@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Benzin",
+        "gasoline": "Benzin",
         "diesel": "Diesel",
         "hybrid": "Hybrid",
         "plug_in_hybrid": "Plug-in-Hybrid",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Motoröl und Filter",
-        "tyre_rotation": "Reifenwechsel der Achsen",
-        "tyre_check": "Reifendruck und Profil",
+        "tire_rotation": "Reifenwechsel der Achsen",
+        "tire_check": "Reifendruck und Profil",
         "brake_fluid": "Bremsflüssigkeit",
         "cabin_filter": "Innenraumfilter",
         "engine_air_filter": "Motorluftfilter",

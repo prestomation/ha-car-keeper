@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Bensiini",
+        "gasoline": "Bensiini",
         "diesel": "Diesel",
         "hybrid": "Hybridi",
         "plug_in_hybrid": "Ladattava hybridi",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Moottoriöljy ja suodatin",
-        "tyre_rotation": "Renkaiden kierrätys",
-        "tyre_check": "Rengaspaineet ja kulutuspinta",
+        "tire_rotation": "Renkaiden kierrätys",
+        "tire_check": "Rengaspaineet ja kulutuspinta",
         "brake_fluid": "Jarruneste",
         "cabin_filter": "Raitisilmasuodatin",
         "engine_air_filter": "Moottorin ilmansuodatin",

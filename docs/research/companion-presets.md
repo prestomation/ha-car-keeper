@@ -58,7 +58,7 @@ and Car Keeper can use both.
   Keeper writes the task names in the Home Assistant language itself.
 - **A2: Car Keeper rules.** Car Keeper watches the entity and arms a managed triggered task
   (`add_task`, `trigger_task`, `complete_task` with its origin). This is the Battery Notes glue
-  pattern. It can do what no shape can: a distance countdown in the unit of the car, and a tyre
+  pattern. It can do what no shape can: a distance countdown in the unit of the car, and a tire
   pressure limit for each car.
 
 One-way doors: the rule ids of Car Keeper, the `preset_id` values it writes (I propose the prefix
@@ -114,7 +114,7 @@ panel. An open service lets any user fill the picker. Bound each list and each s
 |---|---|---|---|
 | Home Keeper change | none | data only | new service and contract |
 | Works without Car Keeper | no | yes | no |
-| Distance countdown, tyre limits | yes (A2) | no | only with a new shape |
+| Distance countdown, tire limits | yes (A2) | no | only with a new shape |
 | Key upkeep | Car Keeper | Home Keeper tools | the companion |
 | New one-way doors | in Car Keeper only | none | row format becomes public |
 
@@ -125,7 +125,7 @@ panel. An open service lets any user fill the picker. Bound each list and each s
 1. Send the car rows that fit the 6 shapes to the Home Keeper catalog (B). They help every user,
    and they cost no new contract.
 2. In Car Keeper, build rules (A2) only for what a shape cannot do: the odometer intervals, a
-   distance countdown and tyre pressure limits.
+   distance countdown and tire pressure limits.
 3. Use A1 only to add a catalog preset for 1 car from the Cars tab.
 4. Do not build C for 1 companion. It freezes the row format, and Car Keeper does not need it.
 

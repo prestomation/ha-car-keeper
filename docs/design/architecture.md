@@ -10,7 +10,7 @@ implements:
   - custom_components/car_keeper/coordinator.py
   - custom_components/car_keeper/manifest.json
 related: [data-model, home-keeper-link, services-events, frontend]
-source_hash: 54193a351fd0
+source_hash: b2b33e7eb731
 ---
 
 # Architecture
@@ -102,6 +102,9 @@ Car Keeper has no credential.
 17 languages, the set of Home Keeper: `const.LANGUAGES`. Exceptions are in `strings.json`.
 Text that is not an exception, such as the tab title, is in `backend_strings/<lang>.json`.
 `backend_i18n.preload` reads every table in an executor job at setup.
+`en-GB` is a partial table in `const.PARTIAL_LANGUAGES`. It holds only the keys with a
+British spelling, and a lookup falls back to `en` for the rest. Home Keeper takes no `en-GB`
+text in a tab title or a preset, so these have no `en-GB` row.
 
 ### Diagnostics
 

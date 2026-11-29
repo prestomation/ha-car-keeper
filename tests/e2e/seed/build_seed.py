@@ -77,12 +77,12 @@ def garage() -> dict[str, Any]:
                 "make": "Honda",
                 "model": "Civic",
                 "year": 2018,
-                "fuel": "petrol",
+                "fuel": "gasoline",
                 "vin": "1HGFC2F59JA000000",
                 "plate": "CK 101",
                 "odometer": 41800,
             },
-            ["engine_oil", "tyre_rotation", "registration"],
+            ["engine_oil", "tire_rotation", "registration"],
         ),
         (
             "model3",
@@ -95,7 +95,7 @@ def garage() -> dict[str, Any]:
                 "unit": "mi",
                 "odometer": 18250,
             },
-            ["tyre_rotation", "cabin_filter"],
+            ["tire_rotation", "cabin_filter"],
         ),
     ]
     for car_id, data, jobs in cars:
@@ -152,7 +152,7 @@ def main() -> None:
     # The browser tests start from the sample garage, so each view has data.
     STORE_OUT.write_text(
         json.dumps(
-            {"version": 1, "minor_version": 1, "key": "car_keeper", "data": garage()},
+            {"version": 1, "minor_version": 2, "key": "car_keeper", "data": garage()},
             indent=2,
         )
         + "\n"

@@ -138,7 +138,38 @@ def _load(path: Path) -> dict[str, str]:
 
 _SOURCE = _load(_STRINGS)
 _LOCALE_FILES = sorted(p for p in _TRANSLATIONS.glob("*.json"))
-_NON_EN = [p for p in _LOCALE_FILES if p.stem != "en"]
+_PARTIAL = {"en-GB"}  # Only the keys whose text differs from English.
+_NON_EN = [p for p in _LOCALE_FILES if p.stem != "en" and p.stem not in _PARTIAL]
+_PARTIAL_FILES = [p for p in _LOCALE_FILES if p.stem in _PARTIAL]
+
+
+def key_errors(lang: str, locale: dict[str, str]) -> list[str]:
+    """The key problems of a table. A partial language may miss keys, never add one."""
+    errors = [f"extra {k}" for k in locale if k not in _SOURCE]
+    if lang not in _PARTIAL:
+        errors += [f"missing {k}" for k in _SOURCE if k not in locale]
+    return errors
+
+
+@pytest.mark.parametrize("path", _PARTIAL_FILES, ids=lambda p: p.stem)
+def test_partial_locale_has_known_keys_and_placeholders(path: Path):
+    locale = _load(path)
+    assert locale
+    assert key_errors(path.stem, locale) == []
+    for key, value in locale.items():
+        assert _placeholders(value) == _placeholders(_SOURCE[key]), key
+
+
+def test_only_the_partial_locale_may_miss_keys():
+    """The exemption is for en-GB. Each other locale still fails on a missing key."""
+    assert {"en-GB"} == _PARTIAL
+    assert key_errors("en-GB", {}) == []
+    assert key_errors("fr", {}) == [f"missing {k}" for k in _SOURCE]
+    assert key_errors("en-GB", {"nope": "x"}) == ["extra nope"]
+    assert {p.stem for p in _NON_EN} == {p.stem for p in _LOCALE_FILES} - {
+        "en",
+        "en-GB",
+    }
 
 
 def test_strings_and_en_are_identical():

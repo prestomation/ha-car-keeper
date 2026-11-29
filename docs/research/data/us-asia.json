@@ -27,7 +27,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "vehicle_state_tpms_pressure_fl",
@@ -151,7 +151,7 @@
      "note": "pedal position only, no wear info; verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "vehicle_state_tpms_pressure_fl",
@@ -345,7 +345,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "vehicle_state_tpms_pressure_fl",
@@ -496,7 +496,7 @@
      "note": "parking brake state only; verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tpms <wheel>",
@@ -540,7 +540,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tpms_pressure_fl",
@@ -679,7 +679,7 @@
      "note": "device_class problem; verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tire_pressure_front_left",
@@ -850,7 +850,7 @@
   "last_release": "2026.11.4 per manifest",
   "access": "FordPass app cloud API (reverse-engineered), iot_class cloud_push (websocket); token obtained manually via browser",
   "region": "global Ford/Lincoln accounts; unofficial API, login flow has broken repeatedly (guess)",
-  "notes": "translation_key = tag key lower-cased (__init__.py sets _attr_translation_key = a_tag.key.lower()). Tyre pressures, 12 V voltage and individual warning lamps are ATTRIBUTES, not separate entities. No distance/days to service entity. No EV SoH key found.",
+  "notes": "translation_key = tag key lower-cased (__init__.py sets _attr_translation_key = a_tag.key.lower()). Tire pressures, 12 V voltage and individual warning lamps are ATTRIBUTES, not separate entities. No distance/days to service entity. No EV SoH key found.",
   "verified": true,
   "feeds": {
    "odometer": [
@@ -882,7 +882,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tirePressure",
@@ -986,7 +986,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tirePressure",
@@ -1083,7 +1083,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tirePressure",
@@ -1170,7 +1170,7 @@
   "last_release": "v2.0.7 per manifest",
   "access": "Toyota Connected Services Europe cloud polling via mytoyota (>=2.1.4,<3.0)",
   "region": "Europe only (MyToyota/MyT). Lexus EU not supported here (guess)",
-  "notes": "Only odometer is maintenance-relevant. No tyre pressure, service or warning entities (grep for service/warning/health in entity files found nothing).",
+  "notes": "Only odometer is maintenance-relevant. No tire pressure, service or warning entities (grep for service/warning/health in entity files found nothing).",
   "verified": true,
   "feeds": {
    "odometer": [
@@ -1187,7 +1187,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -1239,7 +1239,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "Front Driver Tire",
@@ -1300,7 +1300,7 @@
   "stars": "n/a (core)",
   "last_release": "n/a (core)",
   "access": "Subaru STARLINK (MySubaru) cloud polling",
-  "region": "USA and Canada only; odometer needs Safety Plus, tyre pressures/health need Security Plus subscription and Gen2+ telematics",
+  "region": "USA and Canada only; odometer needs Safety Plus, tire pressures/health need Security Plus subscription and Gen2+ telematics",
   "notes": "Sensor keys are subarulink constants (sc.ODOMETER, sc.TIRE_PRESSURE_FL...); literal key strings below are guesses, translation_keys are verified. MIL binary sensors are created only for codes the vehicle reports.",
   "verified": true,
   "feeds": {
@@ -1355,7 +1355,7 @@
      "note": "device_class problem, diagnostic, disabled by default; electronic parking brake; verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "sc.TIRE_PRESSURE_FL",
@@ -1533,7 +1533,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [
@@ -1560,7 +1560,7 @@
   "last_release": "not checked",
   "access": "NissanConnect Services (Kamereon) cloud polling",
   "region": "Europe only (post-2019 Leaf, Ariya, Qashqai, Juke...); no North America",
-  "notes": "Class-per-entity with _attr_translation_key. No tyre, service, 12 V or warning entities; battery_capacity only as an attribute on battery/range sensors.",
+  "notes": "Class-per-entity with _attr_translation_key. No tire, service, 12 V or warning entities; battery_capacity only as an attribute on battery/range sensors.",
   "verified": true,
   "feeds": {
    "odometer": [
@@ -1577,7 +1577,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [
@@ -1680,7 +1680,7 @@
      "note": "OnStar diagnostic element published via MQTT discovery; element name verified in source, resulting entity_id guess. system status."
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "LEFT_FRONT_TIRE_PRESSURE",
@@ -1899,7 +1899,7 @@
      "note": "enum sensor (field brakeFluidLow); verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tire_pressure_front_left",
@@ -2071,7 +2071,7 @@
      "key": "mnt_tyre_at_flg",
      "translation_key": "mnt_tyre_at_flg",
      "unit": null,
-     "note": "tyre maintenance flag (meaning guess); key verified in source"
+     "note": "tire maintenance flag (meaning guess); key verified in source"
     },
     {
      "platform": "binary_sensor",
@@ -2127,7 +2127,7 @@
      "note": "brake fluid level; verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "front_left_tire_pressure",
@@ -2288,7 +2288,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "wheel_front_left_pressure",
@@ -2412,7 +2412,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "left_front_tire_pressure",
@@ -2528,7 +2528,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2556,7 +2556,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2584,7 +2584,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2612,7 +2612,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2640,7 +2640,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2668,7 +2668,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2696,7 +2696,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -2724,7 +2724,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],

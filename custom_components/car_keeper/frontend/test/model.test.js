@@ -33,22 +33,22 @@ describe('rows', () => {
   it('orders the jobs: on first, then the worst status, then the nearest limit, then the name', () => {
     expect(itemRows(GARAGE, 'civic').map((i) => i.id)).toEqual([
       'civic-registration',
-      'civic-tyre_rotation',
+      'civic-tire_rotation',
       'civic-engine_oil',
     ]);
     const state = structuredClone(GARAGE);
     state.items['civic-registration'].enabled = false;
     expect(itemRows(state, 'civic').at(-1).id).toBe('civic-registration');
-    state.items['civic-tyre_rotation'].due = { status: 'soon', eta_days: null };
+    state.items['civic-tire_rotation'].due = { status: 'soon', eta_days: null };
     state.items['civic-engine_oil'].due = { status: 'soon', eta_days: 3 };
     expect(itemRows(state, 'civic').map((i) => i.id).slice(0, 2)).toEqual([
       'civic-engine_oil',
-      'civic-tyre_rotation',
+      'civic-tire_rotation',
     ]);
     state.items['civic-engine_oil'].due = { status: 'soon', eta_days: null };
     state.items['civic-engine_oil'].name = 'Z';
-    state.items['civic-tyre_rotation'].name = 'A';
-    expect(itemRows(state, 'civic')[0].id).toBe('civic-tyre_rotation');
+    state.items['civic-tire_rotation'].name = 'A';
+    expect(itemRows(state, 'civic')[0].id).toBe('civic-tire_rotation');
   });
 
   it('orders the services, the newest first', () => {
@@ -63,12 +63,12 @@ describe('rows', () => {
     expect(nextItem(GARAGE, GARAGE.cars.civic).id).toBe('civic-registration');
     expect(nextItem(GARAGE, { summary: {} })).toBeUndefined();
     const electric = starterJobs(GARAGE, 'electric').map((j) => j.id);
-    expect(electric).toContain('tyre_rotation');
+    expect(electric).toContain('tire_rotation');
     expect(electric).not.toContain('engine_oil');
     const off = structuredClone(GARAGE);
-    off.starter_jobs.find((j) => j.id === 'tyre_rotation').enabled = false;
-    expect(starterJobs(off, 'electric').map((j) => j.id)).not.toContain('tyre_rotation');
-    expect(starterJobs({}, 'petrol')).toEqual([]);
+    off.starter_jobs.find((j) => j.id === 'tire_rotation').enabled = false;
+    expect(starterJobs(off, 'electric').map((j) => j.id)).not.toContain('tire_rotation');
+    expect(starterJobs({}, 'gasoline')).toEqual([]);
   });
 
   it('writes a distance and a cost', () => {
@@ -191,7 +191,7 @@ describe('Add car form', () => {
     };
     expect(addData(form)).toEqual({
       name: 'Civic',
-      fuel: 'petrol',
+      fuel: 'gasoline',
       unit: 'mi',
       starter_jobs: ['a'],
       make: 'Honda',

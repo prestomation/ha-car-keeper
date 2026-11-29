@@ -15,7 +15,7 @@
     {
       "id": "engine_oil",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -27,9 +27,9 @@
       "enabled": true
     },
     {
-      "id": "tyre_rotation",
+      "id": "tire_rotation",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -42,9 +42,9 @@
       "enabled": true
     },
     {
-      "id": "tyre_check",
+      "id": "tire_check",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -59,7 +59,7 @@
     {
       "id": "brake_fluid",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -74,7 +74,7 @@
     {
       "id": "cabin_filter",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -89,7 +89,7 @@
     {
       "id": "engine_air_filter",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -103,7 +103,7 @@
     {
       "id": "wipers",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -118,7 +118,7 @@
     {
       "id": "battery_12v",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -133,7 +133,7 @@
     {
       "id": "coolant",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -148,7 +148,7 @@
     {
       "id": "spark_plugs",
       "fuels": [
-        "petrol",
+        "gasoline",
         "hybrid",
         "plug_in_hybrid"
       ],
@@ -170,7 +170,7 @@
     {
       "id": "timing_belt",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid"
@@ -181,9 +181,9 @@
       "enabled": true
     },
     {
-      "id": "gearbox_oil",
+      "id": "transmission_oil",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -197,7 +197,7 @@
     {
       "id": "registration",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -212,7 +212,7 @@
     {
       "id": "insurance",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -227,7 +227,7 @@
     {
       "id": "inspection",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",

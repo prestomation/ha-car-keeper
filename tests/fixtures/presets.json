@@ -36,7 +36,7 @@
             "state": "on"
           },
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -78,7 +78,7 @@
             "limit": 336
           },
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -147,7 +147,7 @@
             "state": "on"
           },
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -186,7 +186,7 @@
             "state": "on"
           },
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -278,7 +278,7 @@
             "state": "on"
           },
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -322,7 +322,7 @@
         "icon": "mdi:car-wrench",
         "duties": [
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -341,7 +341,7 @@
         "icon": "mdi:car-wrench",
         "duties": [
           {
-            "duty": "check_tyres",
+            "duty": "check_tires",
             "shape": "alert",
             "platform": "binary_sensor",
             "keys": [
@@ -413,8 +413,8 @@
         "uk": "Перевірити рівні рідин",
         "zh-Hans": "检查液位"
       },
-      "check_tyres": {
-        "en": "Check the tyres",
+      "check_tires": {
+        "en": "Check the tires",
         "ca": "Revisar els pneumàtics",
         "cs": "Zkontrolovat pneumatiky",
         "da": "Kontrollér dækkene",

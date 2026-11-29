@@ -38,17 +38,17 @@ declarative companion in Home Keeper.
 
 | Integration | Tasks |
 |---|---|
-| Volvo Cars | Annual service, fluid levels, brake fluid, tyres |
+| Volvo Cars | Annual service, fluid levels, brake fluid, tires |
 | Polestar | Annual service |
-| Uconnect (Jeep, Ram, Chrysler, Dodge, Fiat) | Annual service, tyres |
+| Uconnect (Jeep, Ram, Chrysler, Dodge, Fiat) | Annual service, tires |
 | FordPass | Oil service |
-| Mazda Connected Services | Oil service, fluid levels, brake fluid, tyres |
-| Kia Connect / Hyundai Bluelink | Fluid levels, brake fluid, tyres, 12 V battery |
+| Mazda Connected Services | Oil service, fluid levels, brake fluid, tires |
+| Kia Connect / Hyundai Bluelink | Fluid levels, brake fluid, tires, 12 V battery |
 | Rivian | Brake fluid, fluid levels |
 | Subaru | Warning lamps |
-| Mercedes-Benz (MercedesME 2020) | Fluid levels, brake fluid, tyres, warning lamps |
+| Mercedes-Benz (MercedesME 2020) | Fluid levels, brake fluid, tires, warning lamps |
 | BM6 battery monitor | 12 V battery |
-| Tesla Fleet, Teslemetry | Tyres |
+| Tesla Fleet, Teslemetry | Tires |
 
 | Preset | Opens its task |
 |---|---|
@@ -57,7 +57,7 @@ declarative companion in Home Keeper.
 | Warning | While the warning is on |
 
 Some integrations turn off their warning entities by default: the Subaru warning lamps
-and the Tesla tyre warnings. Turn the entity on in Home Assistant first.
+and the Tesla tire warnings. Turn the entity on in Home Assistant first.
 
 ## The jobs of Car Keeper and the presets
 

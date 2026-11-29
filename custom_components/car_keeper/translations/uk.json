@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Бензин",
+        "gasoline": "Бензин",
         "diesel": "Дизель",
         "hybrid": "Гібрид",
         "plug_in_hybrid": "Підключуваний гібрид",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Моторна олива та фільтр",
-        "tyre_rotation": "Перестановка шин",
-        "tyre_check": "Тиск і протектор шин",
+        "tire_rotation": "Перестановка шин",
+        "tire_check": "Тиск і протектор шин",
         "brake_fluid": "Гальмівна рідина",
         "cabin_filter": "Салонний фільтр",
         "engine_air_filter": "Повітряний фільтр двигуна",

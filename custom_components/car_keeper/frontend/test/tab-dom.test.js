@@ -89,7 +89,7 @@ describe('Cars tab', () => {
     expect($('h1').textContent).toBe('Civic');
     expect($$('[data-item]').map((li) => li.dataset.item)).toEqual([
       'civic-registration',
-      'civic-tyre_rotation',
+      'civic-tire_rotation',
       'civic-engine_oil',
     ]);
     expect($('[data-item="civic-engine_oil"]').textContent).toContain('in 8,200 km or in 169 days');
@@ -178,13 +178,13 @@ describe('Cars tab', () => {
     expect(nav.at(-1)).toEqual(['/car/civic/log', false]);
     expect($('[data-log]')).not.toBeNull();
     expect($('[data-k="log-item-civic-engine_oil"]').checked).toBe(true);
-    await click('[data-k="log-item-civic-tyre_rotation"]');
+    await click('[data-k="log-item-civic-tire_rotation"]');
     type('log-cost', '120');
     type('log-shop', 'Main Street Garage');
     await click('[data-k="log-save"]');
     expect(fake.calls('log_service')[0]).toMatchObject({
       car_id: 'civic',
-      items: ['civic-engine_oil', 'civic-tyre_rotation'],
+      items: ['civic-engine_oil', 'civic-tire_rotation'],
       cost: 120,
       shop: 'Main Street Garage',
       reading: 41800,
@@ -312,7 +312,7 @@ describe('Cars tab', () => {
     await click('[data-k="add-next"]');
     const jobs = $$('[data-act="add-toggle"]').map((i) => i.dataset.id);
     expect(jobs).not.toContain('engine_oil');
-    expect(jobs).toContain('tyre_rotation');
+    expect(jobs).toContain('tire_rotation');
   });
 
   it('saves the settings with the starter job overrides', async () => {
@@ -334,7 +334,7 @@ describe('Cars tab', () => {
       status: 'registered',
       preset_ids: ['car_keeper/volvo_life_low', 'car_keeper/volvo_alert_binary_sensor_on'],
       error: null,
-      rows: [{ domain: 'volvo', brand: 'Volvo <Cars>', duties: ['annual_service', 'check_tyres'] }],
+      rows: [{ domain: 'volvo', brand: 'Volvo <Cars>', duties: ['annual_service', 'check_tires'] }],
     };
     const { $, $$ } = mount({ state }, '/settings');
     await flush();
@@ -344,7 +344,7 @@ describe('Cars tab', () => {
     expect(row.dataset.preset).toBe('volvo');
     expect(row.textContent).toContain('Volvo <Cars>');
     expect(row.innerHTML).not.toContain('<Cars>');
-    expect(row.textContent).toContain('Annual service, Check the tyres');
+    expect(row.textContent).toContain('Annual service, Check the tires');
   });
 
   it.each([

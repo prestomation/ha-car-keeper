@@ -30,7 +30,7 @@ DATES = st.dates(
     max_value=__import__("datetime").date(2027, 12, 31),
 ).map(str)
 READINGS = st.one_of(st.none(), st.integers(0, 100000))
-JOBS = st.lists(st.sampled_from(["oil", "tyres", "wipers"]), max_size=3, unique=True)
+JOBS = st.lists(st.sampled_from(["oil", "tires", "wipers"]), max_size=3, unique=True)
 PARTS = st.lists(
     st.fixed_dictionaries(
         {
@@ -50,7 +50,7 @@ class HistoryMachine(RuleBasedStateMachine):
     def start(self) -> None:
         self.items = {
             i: {"id": i, "car_id": "c", "name": i, "last_done": None}
-            for i in ("oil", "tyres", "wipers")
+            for i in ("oil", "tires", "wipers")
         }
         self.store: dict[str, dict] = {}
         self.count = 0

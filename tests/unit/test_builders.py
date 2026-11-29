@@ -27,7 +27,7 @@ def test_build_car_shape() -> None:
         "model": "",
         "year": None,
         "trim": "",
-        "fuel": "petrol",
+        "fuel": "gasoline",
         "vin": "",
         "plate": "",
         "engine_code": "",

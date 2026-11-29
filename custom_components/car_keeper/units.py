@@ -1,4 +1,4 @@
-"""Distance units: km, miles and metres.
+"""Distance units: km, miles and meters.
 
 Each value of a car is in the unit of that car. A value from a sensor comes in the
 unit of the sensor, and :func:`convert` puts it in the unit of the car. A change of
@@ -16,7 +16,7 @@ import math
 
 from .const import UNIT_KM, UNIT_MI
 
-#: The length of 1 unit, in metres.
+#: The length of 1 unit, in meters.
 METRES: dict[str, float] = {UNIT_KM: 1000.0, UNIT_MI: 1609.344, "m": 1.0}
 
 #: The default warning window of a new car, in the unit of the car.

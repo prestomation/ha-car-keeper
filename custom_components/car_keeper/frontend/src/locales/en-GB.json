@@ -1,0 +1,8 @@
+{
+  "fuel.gasoline": "Petrol",
+  "car.transmission_code": "Gearbox code",
+  "template.tire_rotation": "Tyre rotation",
+  "template.tire_check": "Tyre pressure and tread",
+  "template.transmission_oil": "Gearbox oil",
+  "duty.check_tires": "Check the tyres"
+}

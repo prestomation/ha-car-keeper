@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Essence",
+        "gasoline": "Essence",
         "diesel": "Diesel",
         "hybrid": "Hybride",
         "plug_in_hybrid": "Hybride rechargeable",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Huile moteur et filtre",
-        "tyre_rotation": "Permutation des pneus",
-        "tyre_check": "Pression et usure des pneus",
+        "tire_rotation": "Permutation des pneus",
+        "tire_check": "Pression et usure des pneus",
         "brake_fluid": "Liquide de frein",
         "cabin_filter": "Filtre d'habitacle",
         "engine_air_filter": "Filtre à air moteur",

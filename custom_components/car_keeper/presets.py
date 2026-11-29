@@ -82,8 +82,8 @@ DUTY_NAMES: Final[dict[str, dict[str, str]]] = {
         "uk": "Перевірити гальмівну рідину",
         "zh-Hans": "检查制动液",
     },
-    "check_tyres": {
-        "en": "Check the tyres",
+    "check_tires": {
+        "en": "Check the tires",
         "ca": "Revisar els pneumàtics",
         "cs": "Zkontrolovat pneumatiky",
         "da": "Kontrollér dækkene",
@@ -176,7 +176,7 @@ ROWS: Final[list[dict[str, Any]]] = [
                 "state": "on",
             },
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": [
@@ -214,7 +214,7 @@ ROWS: Final[list[dict[str, Any]]] = [
                 "limit": 336,
             },
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": [
@@ -273,7 +273,7 @@ ROWS: Final[list[dict[str, Any]]] = [
                 "state": "on",
             },
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": [
@@ -307,7 +307,7 @@ ROWS: Final[list[dict[str, Any]]] = [
                 "state": "on",
             },
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": [
@@ -385,7 +385,7 @@ ROWS: Final[list[dict[str, Any]]] = [
                 "state": "on",
             },
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": ["tirewarninglamp"],
@@ -425,7 +425,7 @@ ROWS: Final[list[dict[str, Any]]] = [
         "icon": ICON,
         "duties": [
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": [
@@ -444,7 +444,7 @@ ROWS: Final[list[dict[str, Any]]] = [
         "icon": ICON,
         "duties": [
             {
-                "duty": "check_tyres",
+                "duty": "check_tires",
                 "shape": "alert",
                 "platform": "binary_sensor",
                 "keys": [

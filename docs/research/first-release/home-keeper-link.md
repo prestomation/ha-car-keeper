@@ -113,7 +113,7 @@ sensor task (Home Keeper issue 598). The reading stays on the Car Keeper service
 
 ### Rules
 
-`rules.py` runs the checks that a Home Keeper preset cannot do: a tyre pressure below the limit of
+`rules.py` runs the checks that a Home Keeper preset cannot do: a tire pressure below the limit of
 the car, and a distance to service below the warning window, in the unit of the car. A rule is 1
 managed triggered task: `trigger_task` when the condition holds for 1 hour, and `complete_task`
 with the origin when it clears. The Cars tab offers a rule, or a Home Keeper catalog preset for

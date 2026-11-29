@@ -66,7 +66,7 @@ def test_every_service_is_touched(api):
         "add_car",
         {
             "name": "Surface car",
-            "fuel": "petrol",
+            "fuel": "gasoline",
             "odometer": 1000,
             "starter_jobs": ["engine_oil", "registration"],
             "due_dates": {"registration": "2099-01-01"},

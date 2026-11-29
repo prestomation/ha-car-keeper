@@ -46,7 +46,7 @@ def seeded() -> dict:
     ]
     for item_id, data in {
         "oil": {"name": "Oil", "interval_distance": 15000, "interval_months": 12},
-        "tyres": {"name": "Tyres", "interval_distance": 4000},
+        "tires": {"name": "Tires", "interval_distance": 4000},
         "wipers": {"name": "Wipers", "interval_months": 12, "enabled": False},
     }.items():
         item = m.build_item(data, item_id=item_id, car=car, today="2026-01-01")
@@ -58,7 +58,7 @@ def seeded() -> dict:
             "reading": 19000,
             "shop": "Ballard Auto",
             "cost": 84.5,
-            "notes": "rotated tyres",
+            "notes": "rotated tires",
             "date": "2026-09-01",
         },
         service_id="s1",
@@ -102,7 +102,7 @@ def test_a_non_admin_read_returns_every_field() -> None:
         "ABC-123",
         "Ballard Auto",
         84.5,
-        "rotated tyres",
+        "rotated tires",
     ):
         assert secret in got.values()
     car = pr.project_car(state, "c1", TODAY)
@@ -129,19 +129,19 @@ def test_the_computed_values() -> None:
     state = seeded()
     summary = pr.car_summary(state, "c1", TODAY)
     assert summary["daily_distance"] == 2000 / 61
-    assert summary["items"]["tyres"]["status"] == "overdue"
+    assert summary["items"]["tires"]["status"] == "overdue"
     assert summary["items"]["oil"]["status"] == "ok"
     assert summary["items"]["wipers"]["status"] == "ok"
     assert summary["status"] == "overdue" and summary["due_count"] == 1
-    assert summary["next_item_id"] == "tyres"
+    assert summary["next_item_id"] == "tires"
     reply = pr.project_state(state, today=TODAY, tab=False, revision=7)
     assert reply["cars"]["c1"]["summary"] == {
         k: v for k, v in summary.items() if k != "items"
     }
-    assert reply["items"]["tyres"]["due"] == summary["items"]["tyres"]
+    assert reply["items"]["tires"]["due"] == summary["items"]["tires"]
     assert (reply["tab"], reply["revision"], reply["today"]) == (False, 7, TODAY)
     view = pr.project_car(state, "c1", TODAY)
-    assert [i["id"] for i in view["items"]] == ["tyres", "oil", "wipers"]
+    assert [i["id"] for i in view["items"]] == ["tires", "oil", "wipers"]
     assert [s["id"] for s in view["services"]] == ["s1"]
 
 

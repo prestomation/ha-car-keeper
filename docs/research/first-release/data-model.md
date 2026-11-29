@@ -52,7 +52,7 @@ Car Keeper keeps 1 JSON document, `.storage/car_keeper`, which only `CarStore` c
 | Field | Notes |
 |---|---|
 | `name`, `make`, `model`, `year`, `trim` | Text. `name` is required. |
-| `fuel` | `petrol`, `diesel`, `hybrid`, `plug_in_hybrid`, `electric` or `other`. It filters the starter jobs. |
+| `fuel` | `gasoline`, `diesel`, `hybrid`, `plug_in_hybrid`, `electric` or `other`. It filters the starter jobs. |
 | `unit` | `km` or `mi`. |
 | `vin`, `plate` | **Private.** Only an admin projection has them. |
 | `photo` | A file id. The user uploads it. |
@@ -124,8 +124,8 @@ delete computes `last_done` again.
 ### Starter jobs
 
 `templates.py` holds the built-in list: an id, a name key, the fuel types, a distance in km and a
-number of months. The list has engine oil, tyre rotation, brake fluid, cabin filter, engine air
-filter, wipers, 12 V battery test, coolant, spark plugs, tyre check, AdBlue, registration,
+number of months. The list has engine oil, tire rotation, brake fluid, cabin filter, engine air
+filter, wipers, 12 V battery test, coolant, spark plugs, tire check, AdBlue, registration,
 insurance and inspection. `apply_templates` copies the selected jobs into items and converts the
 distance to the unit of the car, rounded to 100. The user can edit the list in
 `settings.default_schedule`. The tab says that these are not the intervals of the maker.

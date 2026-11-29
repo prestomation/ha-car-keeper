@@ -91,3 +91,49 @@ def test_version_order_matches_tuple_order(a: tuple, b: tuple) -> None:
     left = ".".join(map(str, a))
     right = ".".join(map(str, b))
     assert m.version_at_least(left, right) is (a >= b)
+
+
+def _old_document() -> dict:
+    return {
+        "cars": {
+            "a": {"id": "a", "fuel": "petrol"},
+            "b": {"id": "b", "fuel": "diesel"},
+        },
+        "items": {
+            "i1": {"id": "i1", "template_id": "tyre_rotation"},
+            "i2": {"id": "i2", "template_id": "tyre_check"},
+            "i3": {"id": "i3", "template_id": "gearbox_oil"},
+            "i4": {"id": "i4", "template_id": "engine_oil"},
+            "i5": {"id": "i5", "template_id": None},
+        },
+        "settings": {"unit": "km", "templates": {"tyre_check": {"months": 2}}},
+    }
+
+
+def test_migrate_ids_renames_the_british_ids() -> None:
+    new = m.migrate_ids(_old_document())
+    assert [c["fuel"] for c in new["cars"].values()] == ["gasoline", "diesel"]
+    assert [i["template_id"] for i in new["items"].values()] == [
+        "tire_rotation",
+        "tire_check",
+        "transmission_oil",
+        "engine_oil",
+        None,
+    ]
+    assert new["settings"]["templates"] == {"tire_check": {"months": 2}}
+
+
+def test_migrate_ids_runs_twice_with_the_same_result() -> None:
+    once = m.migrate_ids(_old_document())
+    assert m.migrate_ids(__import__("copy").deepcopy(once)) == once
+
+
+@pytest.mark.parametrize(
+    "bad", [None, [], "x", {"cars": [], "items": None, "settings": 1}]
+)
+def test_migrate_ids_ignores_a_damaged_document(bad) -> None:
+    assert m.migrate_ids(bad) == bad
+
+
+def test_the_new_ids_are_valid_choices() -> None:
+    assert "gasoline" in m.FUELS and "petrol" not in m.FUELS

@@ -25,18 +25,62 @@ def _tokens(value: str) -> set[str]:
     return set(re.findall(r"\{(\w+)\}", value))
 
 
+def parity_errors(
+    lang: str, table: dict[str, str], source: dict[str, str]
+) -> list[str]:
+    """What is wrong with *table*. A partial language may miss keys."""
+    partial = lang in const.PARTIAL_LANGUAGES
+    errors = [f"extra key {k}" for k in table if k not in source]
+    for key, value in source.items():
+        if key not in table:
+            if not partial:
+                errors.append(f"missing key {key}")
+            continue
+        if _tokens(table[key]) != _tokens(value):
+            errors.append(f"tokens of {key}")
+        if not partial and table[key] == value and (lang, key) not in _SAME:
+            errors.append(f"not translated {key}")
+    return errors
+
+
 def test_every_language_has_a_table() -> None:
-    assert sorted(p.stem for p in _DIR.glob("*.json")) == sorted(const.LANGUAGES)
+    assert sorted(p.stem for p in _DIR.glob("*.json")) == sorted(
+        (*const.LANGUAGES, *const.PARTIAL_LANGUAGES)
+    )
 
 
 @pytest.mark.parametrize("lang", [x for x in const.LANGUAGES if x != "en"])
 def test_backend_string_parity(lang: str) -> None:
     table = json.loads((_DIR / f"{lang}.json").read_text(encoding="utf-8"))
-    assert set(table) == set(_SOURCE), lang
-    for key, value in _SOURCE.items():
-        assert _tokens(table[key]) == _tokens(value), (lang, key)
-        if (lang, key) not in _SAME:
-            assert table[key] != value, f"{lang}.{key} is not translated"
+    assert parity_errors(lang, table, _SOURCE) == []
+
+
+@pytest.mark.parametrize("lang", const.PARTIAL_LANGUAGES)
+def test_partial_table_holds_only_known_keys(lang: str) -> None:
+    table = json.loads((_DIR / f"{lang}.json").read_text(encoding="utf-8"))
+    assert table
+    assert parity_errors(lang, table, _SOURCE) == []
+    assert len(table) < len(_SOURCE)
+
+
+def test_only_en_gb_may_miss_keys_or_repeat_english() -> None:
+    """The exemption is for the partial languages. Each other language still fails."""
+    assert const.PARTIAL_LANGUAGES == ("en-GB",)
+    key = next(iter(_SOURCE))
+    assert parity_errors("en-GB", {}, _SOURCE) == []
+    assert parity_errors("en-GB", {key: _SOURCE[key]}, _SOURCE) == []
+    assert parity_errors("fr", {}, _SOURCE) == [f"missing key {k}" for k in _SOURCE]
+    assert (
+        parity_errors("fr", {key: _SOURCE[key]}, _SOURCE)[0] == f"not translated {key}"
+    )
+    assert parity_errors("en-GB", {"nope": "x"}, _SOURCE) == ["extra key nope"]
+
+
+def test_en_gb_resolves_its_own_words_and_falls_back_to_english() -> None:
+    assert i18n.language_chain("en-GB") == ("en-GB", "en")
+    assert i18n.resolve_string("en-GB", "template.tire_rotation") == "Tyre rotation"
+    assert i18n.resolve_string("en", "template.tire_rotation") == "Tire rotation"
+    assert i18n.resolve_string("en-GB", "tab.title") == "Cars"
 
 
 def test_language_chain() -> None:

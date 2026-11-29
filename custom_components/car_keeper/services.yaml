@@ -28,7 +28,7 @@ add_car:
       selector:
         select:
           options:
-            - "petrol"
+            - "gasoline"
             - "diesel"
             - "hybrid"
             - "plug_in_hybrid"
@@ -149,7 +149,7 @@ update_car:
       selector:
         select:
           options:
-            - "petrol"
+            - "gasoline"
             - "diesel"
             - "hybrid"
             - "plug_in_hybrid"
@@ -429,8 +429,8 @@ apply_templates:
         select:
           options:
             - "engine_oil"
-            - "tyre_rotation"
-            - "tyre_check"
+            - "tire_rotation"
+            - "tire_check"
             - "brake_fluid"
             - "cabin_filter"
             - "engine_air_filter"

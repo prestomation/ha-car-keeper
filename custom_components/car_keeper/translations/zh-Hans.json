@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "汽油",
+        "gasoline": "汽油",
         "diesel": "柴油",
         "hybrid": "混合动力",
         "plug_in_hybrid": "插电式混合动力",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "机油和机滤",
-        "tyre_rotation": "轮胎换位",
-        "tyre_check": "胎压和胎纹",
+        "tire_rotation": "轮胎换位",
+        "tire_check": "胎压和胎纹",
         "brake_fluid": "刹车油",
         "cabin_filter": "空调滤芯",
         "engine_air_filter": "发动机空滤",

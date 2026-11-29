@@ -7,7 +7,7 @@
       "model": "Civic",
       "year": 2018,
       "trim": "",
-      "fuel": "petrol",
+      "fuel": "gasoline",
       "vin": "1HGFC2F59JA000000",
       "plate": "CK 101",
       "engine_code": "",
@@ -70,7 +70,7 @@
         "status": "overdue",
         "cost_total": 0,
         "daily_distance": null,
-        "next_item_id": "model3-tyre_rotation",
+        "next_item_id": "model3-tire_rotation",
         "due_count": 2
       }
     }
@@ -112,10 +112,10 @@
         "eta_days": 169
       }
     },
-    "civic-tyre_rotation": {
-      "id": "civic-tyre_rotation",
+    "civic-tire_rotation": {
+      "id": "civic-tire_rotation",
       "car_id": "civic",
-      "name": "Tyre rotation",
+      "name": "Tire rotation",
       "kind": "job",
       "interval_distance": 10000,
       "interval_months": 12,
@@ -126,7 +126,7 @@
       "enabled": true,
       "add_task": true,
       "parts": [],
-      "template_id": "tyre_rotation",
+      "template_id": "tire_rotation",
       "start": {
         "date": "2025-11-01",
         "reading": 34800.0
@@ -176,10 +176,10 @@
         "eta_days": 17
       }
     },
-    "model3-tyre_rotation": {
-      "id": "model3-tyre_rotation",
+    "model3-tire_rotation": {
+      "id": "model3-tire_rotation",
       "car_id": "model3",
-      "name": "Tyre rotation",
+      "name": "Tire rotation",
       "kind": "job",
       "interval_distance": 6200,
       "interval_months": 12,
@@ -190,7 +190,7 @@
       "enabled": true,
       "add_task": true,
       "parts": [],
-      "template_id": "tyre_rotation",
+      "template_id": "tire_rotation",
       "start": {
         "date": "2025-11-01",
         "reading": 9250.0
@@ -273,7 +273,7 @@
     {
       "id": "engine_oil",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -285,9 +285,9 @@
       "enabled": true
     },
     {
-      "id": "tyre_rotation",
+      "id": "tire_rotation",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -300,9 +300,9 @@
       "enabled": true
     },
     {
-      "id": "tyre_check",
+      "id": "tire_check",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -317,7 +317,7 @@
     {
       "id": "brake_fluid",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -332,7 +332,7 @@
     {
       "id": "cabin_filter",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -347,7 +347,7 @@
     {
       "id": "engine_air_filter",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -361,7 +361,7 @@
     {
       "id": "wipers",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -376,7 +376,7 @@
     {
       "id": "battery_12v",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -391,7 +391,7 @@
     {
       "id": "coolant",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -406,7 +406,7 @@
     {
       "id": "spark_plugs",
       "fuels": [
-        "petrol",
+        "gasoline",
         "hybrid",
         "plug_in_hybrid"
       ],
@@ -428,7 +428,7 @@
     {
       "id": "timing_belt",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid"
@@ -439,9 +439,9 @@
       "enabled": true
     },
     {
-      "id": "gearbox_oil",
+      "id": "transmission_oil",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -455,7 +455,7 @@
     {
       "id": "registration",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -470,7 +470,7 @@
     {
       "id": "insurance",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",
@@ -485,7 +485,7 @@
     {
       "id": "inspection",
       "fuels": [
-        "petrol",
+        "gasoline",
         "diesel",
         "hybrid",
         "plug_in_hybrid",

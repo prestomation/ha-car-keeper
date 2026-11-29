@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: a4e8b0ce7b6b
+source_hash: cbf1dab4a44b
 ---
 
 # Cars tab and cards
@@ -83,7 +83,8 @@ not above `max_height`. `cleanConfig` in `card.ts` checks the config.
 ### Text and style
 
 - `i18n.ts` picks the table of the Home Assistant language, then its base language, then
-  English. `t` and `tn` fall back to English, then to the key.
+  English. `t` and `tn` fall back to English, then to the key. `en-GB` is a partial table
+  with only the British spellings.
 - `styles.ts` defines `--ck-*` tokens from the Home Assistant theme variables.
 
 ## Trade-offs

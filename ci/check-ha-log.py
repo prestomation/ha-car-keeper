@@ -53,8 +53,8 @@ from pathlib import Path
 
 DEFAULT_ALLOWLIST = Path(__file__).with_name("ha-log-allowlist.txt")
 
-# Home Assistant may colour its log lines, even when the output is not a
-# terminal. Remove the colour codes before matching.
+# Home Assistant may color its log lines, even when the output is not a
+# terminal. Remove the color codes before matching.
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 # Docker compose adds "<service>-<n>  | " in front of every line.
@@ -136,7 +136,7 @@ class Group:
 
 
 def clean_line(raw: str) -> str:
-    """Remove colour codes and the compose prefix from one log line."""
+    """Remove color codes and the compose prefix from one log line."""
     line = ANSI.sub("", raw.rstrip("\n"))
     return COMPOSE_PREFIX.sub("", line, count=1)
 
@@ -253,7 +253,7 @@ def print_log_sample(lines: list[str], count: int = 15, width: int = 200) -> Non
     """Show the first and last lines, so a CI run shows the real log format."""
 
     def show(line: str) -> str:
-        # Escape control characters, so colour codes are visible.
+        # Escape control characters, so color codes are visible.
         return line[:width].encode("unicode_escape").decode("ascii")
 
     print(f"log has {len(lines)} lines. First {count}:", file=sys.stderr)

@@ -35,7 +35,7 @@ async def test_blockbuster_ignores_the_executor(hass, tmp_path: Path) -> None:
 
 async def test_setup_preloads_every_language(hass, setup_entry) -> None:
     """After the setup, a lookup in any shipped language reads no file."""
-    for lang in const.LANGUAGES:
+    for lang in (*const.LANGUAGES, *const.PARTIAL_LANGUAGES):
         assert backend_i18n.resolve_exception(lang, "not_loaded") != "not_loaded"
         assert backend_i18n.resolve_string(lang, "tab.title")
 

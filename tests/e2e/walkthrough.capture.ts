@@ -45,7 +45,7 @@ test('record the Car Keeper walkthrough', async ({ browser }) => {
     await tab.locator('[data-k="save-odometer"]').click();
     await beat(page, 2);
     // 4. Log a service for 2 jobs.
-    await tab.locator('[data-k="done-civic-tyre_rotation"]').click();
+    await tab.locator('[data-k="done-civic-tire_rotation"]').click();
     await tab.locator('[data-k="log-item-civic-engine_oil"]').check();
     await tab.locator('[data-k="log-cost"]').fill('95');
     await tab.locator('[data-k="log-shop"]').fill('Main Street Garage');

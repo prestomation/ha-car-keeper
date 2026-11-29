@@ -8,7 +8,10 @@ import { DEFAULT_LOCALE, LOCALES } from '../src/locales/index.ts';
 // a `*-parity` test that the mutation run skips (see vitest.stryker.config.js).
 
 const EN = LOCALES[DEFAULT_LOCALE];
-const OTHER = Object.keys(LOCALES).filter((l) => l !== DEFAULT_LOCALE);
+// A partial locale holds only the keys whose text differs from English. It may miss keys
+// and repeat English, but it may not add a key or change a placeholder.
+const PARTIAL = ['en-GB'];
+const OTHER = Object.keys(LOCALES).filter((l) => l !== DEFAULT_LOCALE && !PARTIAL.includes(l));
 const PLURAL = /^(.*)\.(zero|one|two|few|many|other)$/;
 
 // Values that are the same as English by design. Keep this list short.
@@ -67,6 +70,25 @@ describe.each(OTHER)('locale %s', (lang) => {
     const missing = [];
     for (const base of bases) for (const c of cats) if (table[`${base}.${c}`] === undefined) missing.push(`${base}.${c}`);
     expect(missing).toEqual([]);
+  });
+});
+
+describe.each(PARTIAL)('partial locale %s', (lang) => {
+  const table = LOCALES[lang];
+
+  it('has only English keys, with the same placeholders', () => {
+    expect(Object.keys(table).length).toBeGreaterThan(0);
+    expect(Object.keys(table).filter((k) => !(k in EN))).toEqual([]);
+    for (const key of Object.keys(table)) expect(tokens(table[key]), `${lang} ${key}`).toEqual(tokens(EN[key]));
+  });
+
+  it('is the only kind of locale that may miss keys', () => {
+    expect(PARTIAL).toEqual(['en-GB']);
+    expect(OTHER).not.toContain('en-GB');
+    expect(OTHER.length).toBe(Object.keys(LOCALES).length - 2);
+    // Each full locale is under the full gate. Only the partial one has fewer keys.
+    for (const l of OTHER) expect(Object.keys(LOCALES[l]).length).toBeGreaterThanOrEqual(Object.keys(EN).length);
+    expect(Object.keys(table).length).toBeLessThan(Object.keys(EN).length);
   });
 });
 

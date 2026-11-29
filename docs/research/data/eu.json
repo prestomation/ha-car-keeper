@@ -19,7 +19,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -36,7 +36,7 @@
   "status": "active (commit 2 days before research); stars/issues not checked (GitHub API blocked)",
   "stars": "not checked",
   "last_release": "latest tag by version sort v4.1.0 but manifest says 5.3.4; date not checked",
-  "access": "Official BMW CarData: OAuth device flow + MQTT stream (cloud_push) + daily REST 'container' fetches (service schedule, tyres)",
+  "access": "Official BMW CarData: OAuth device flow + MQTT stream (cloud_push) + daily REST 'container' fetches (service schedule, tires)",
   "region": "EU-registered cars only (per core removal text); README: CarData portal unavailable in some countries (e.g. Finland)",
   "notes": "Entities are NOT EntityDescription-based: one entity per BMW descriptor, unique_id = '{vin}_{descriptor}', no translation_key, name from descriptor_titles.py. 'key' below = descriptor. Units come from the stream (not fixed in source). Platform for per-item CBS entities is a guess (sensor with attrs title,due_date,remaining_distance,description,cbs_id). Source comment: serviceDistance.next is a single number and can show thousands of km while oil/brake fluid are overdue by date - use CBS items.",
   "verified": true,
@@ -137,7 +137,7 @@
      "note": "CBS id 3; platform guess"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "vehicle.chassis.axle.row{1,2}.wheel.{left,right}.tire.pressure",
@@ -316,7 +316,7 @@
      "note": "verified in source; attr preWarningBrakeLiningWear = brake pad wear pre-warning"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tirepressureFrontLeft / tirepressureFrontRight / tirepressureRearLeft / tirepressureRearRight",
@@ -450,7 +450,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [
     {
@@ -533,7 +533,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -615,7 +615,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [
     {
@@ -719,7 +719,7 @@
      "note": "verified in source; device_class safety (parking brake, not wear)"
     }
    ],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [
     {
@@ -763,7 +763,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -830,7 +830,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [
     {
@@ -903,7 +903,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -991,7 +991,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "binary_sensor",
      "key": "tire_pressure_status",
@@ -1082,7 +1082,7 @@
      "note": "verified in source; PROBLEM"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "binary_sensor",
      "key": "tire_front_left / tire_front_right / tire_rear_left / tire_rear_right",
@@ -1149,7 +1149,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -1232,7 +1232,7 @@
      "note": "verified in source"
     }
    ],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [
     {
@@ -1322,7 +1322,7 @@
    ],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tyre_front_left / tyre_front_right / tyre_rear_left / tyre_rear_right",
@@ -1422,7 +1422,7 @@
      "note": "verified in source"
     }
    ],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [
     {
@@ -1457,7 +1457,7 @@
   "last_release": "not checked",
   "access": "My Renault / Kamereon cloud polling",
   "region": "Renault + Dacia, EU mostly; endpoints vary per model",
-  "notes": "NO service/maintenance entities at all. Only mileage and (some models) tyre pressures.",
+  "notes": "NO service/maintenance entities at all. Only mileage and (some models) tire pressures.",
   "verified": true,
   "feeds": {
    "odometer": [
@@ -1474,7 +1474,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "front_left_pressure / front_right_pressure / rear_left_pressure / rear_right_pressure",
@@ -1501,7 +1501,7 @@
   "last_release": "tags unclear (version sort gives v2025.11.5-beta.1; manifest 2026.11.1-beta.3)",
   "access": "Stellantis/PSA Connected Car API (OAuth via brand app) + MQTT for commands",
   "region": "Peugeot/Citroen/DS/Opel/Vauxhall (ex-PSA) EU",
-  "notes": "Sensors are a dict in const.py (SENSORS_DEFAULT). unique_id = '{vin}_{key}'; translation_key assumed = key (guess). 'service_battery_voltage' is reported in % with device_class battery despite its name. No tyre, oil level, AdBlue or warning entities.",
+  "notes": "Sensors are a dict in const.py (SENSORS_DEFAULT). unique_id = '{vin}_{key}'; translation_key assumed = key (guess). 'service_battery_voltage' is reported in % with device_class battery despite its name. No tire, oil level, AdBlue or warning entities.",
   "verified": true,
   "feeds": {
    "odometer": [
@@ -1542,7 +1542,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [
     {
      "platform": "sensor",
@@ -1601,7 +1601,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [],
+   "tires": [],
    "battery_12v": [],
    "fluids": [],
    "ev_battery": [],
@@ -1661,7 +1661,7 @@
     }
    ],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "binary_sensor",
      "key": "wheel_front_left_pressure_warning / wheel_front_right_pressure_warning / wheel_rear_left_pressure_warning / wheel_rear_right_pressure_warning",
@@ -1711,7 +1711,7 @@
   "last_release": "latest tag v3.0.0beta7; date not checked",
   "access": "JLR InControl cloud polling (jlrpy)",
   "region": "EU/ROW + China option; known breakage not checked",
-  "notes": "Old-style entities, no EntityDescription/translation_key. unique_id = '{prefix}-{sensor_name}'. Maintenance data lives in ATTRIBUTES of two sensors: 'service info' and 'tyres'; odometer is attribute 'Odometer' of the main vehicle sensor.",
+  "notes": "Old-style entities, no EntityDescription/translation_key. unique_id = '{prefix}-{sensor_name}'. Maintenance data lives in ATTRIBUTES of two sensors: 'service info' and 'tires'; odometer is attribute 'Odometer' of the main vehicle sensor.",
   "verified": true,
   "feeds": {
    "odometer": [
@@ -1760,10 +1760,10 @@
      "note": "verified in source (BRAKE_FLUID_WARN)"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
-     "key": "tyres",
+     "key": "tires",
      "translation_key": null,
      "unit": null,
      "note": "verified in source; attrs per wheel status TYRE_STATUS_* and pressure TYRE_PRESSURE_*"
@@ -1820,7 +1820,7 @@
    "service_flag": [],
    "oil": [],
    "brakes": [],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "frontLeftTyrePressure / frontRightTyrePressure / rearLeftTyrePressure / rearRightTyrePressure",
@@ -1833,7 +1833,7 @@
      "key": "wheelTyreMonitorStatus",
      "translation_key": null,
      "unit": null,
-     "note": "verified in source; 'Wheel Tyre Monitor Status'; plus a derived 'Tyre Pressure Low' binary"
+     "note": "verified in source; 'Wheel Tire Monitor Status'; plus a derived 'Tire Pressure Low' binary"
     }
    ],
    "battery_12v": [
@@ -1926,7 +1926,7 @@
      "note": "verified in source (sic)"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "tire_pressure_0 .. tire_pressure_3",
@@ -1939,7 +1939,7 @@
      "key": "temperature_0 .. temperature_3",
      "translation_key": "same as key",
      "unit": "degC",
-     "note": "verified in source; tyre temperatures"
+     "note": "verified in source; tire temperatures"
     }
    ],
    "battery_12v": [],
@@ -2023,7 +2023,7 @@
      "note": "verified in source"
     }
    ],
-   "tyres": [
+   "tires": [
     {
      "platform": "sensor",
      "key": "left_front_tire_pressure / right_front_tire_pressure / left_rear_tire_pressure / right_rear_tire_pressure",

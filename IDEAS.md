@@ -40,7 +40,7 @@ the later work keeps them.
    than 32 characters. Each needs a change in the integration or in the Home Keeper row
    format.
 3. **Document files.** Receipts, photos and documents as files.
-4. **Live readings.** Tyre pressure and distance-to-service rules from the car integration.
+4. **Live readings.** Tire pressure and distance-to-service rules from the car integration.
    Each rule is 1 managed triggered task that the condition arms and clears.
 5. **The Upcoming, History and Parts lists** for all cars.
 6. **Service book as a PDF.** The history of 1 car as a file to give to a buyer.
@@ -57,7 +57,7 @@ the later work keeps them.
    idea of Home Keeper issue 598.
 4. **Other vehicles.** A type on the car record: motorbike, trailer, bike. Each has its own
    starter jobs.
-5. **Tyre sets.** Summer and winter sets with the distance of each, and a job to change them.
+5. **Tire sets.** Summer and winter sets with the distance of each, and a job to change them.
 6. **Model packs.** Starter jobs for 1 model, which a community keeps. Only with a clear source
    and license.
 7. **Import from logbook apps.** CSV files of LubeLogger, Fuelio, Drivvo and Spritmonitor.

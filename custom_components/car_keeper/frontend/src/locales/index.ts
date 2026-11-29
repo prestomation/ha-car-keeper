@@ -1,11 +1,13 @@
 // The locale tables. Rollup puts them in the bundle, so there is no fetch at run
 // time. English is the source and the fallback. `test/i18n-parity.test.js` checks
-// every other table against it.
+// every other table against it. `en-GB` is a partial table: only the keys with a
+// British spelling, and `t()` falls back to English for the rest.
 import ca from './ca.json';
 import cs from './cs.json';
 import da from './da.json';
 import de from './de.json';
 import en from './en.json';
+import enGB from './en-GB.json';
 import es from './es.json';
 import fi from './fi.json';
 import fr from './fr.json';
@@ -27,6 +29,7 @@ export const LOCALES: Record<string, Record<string, string>> = {
   da,
   de,
   en,
+  'en-GB': enGB,
   es,
   fi,
   fr,

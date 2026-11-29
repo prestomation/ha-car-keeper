@@ -26,7 +26,7 @@ export interface DetailUi {
   addItem: boolean;
 }
 
-const FUELS = ['petrol', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'other'];
+const FUELS = ['gasoline', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'other'];
 
 function chip(status: string): string {
   const key = ['ok', 'soon', 'overdue'].includes(status) ? status : 'ok';

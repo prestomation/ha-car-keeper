@@ -42,7 +42,7 @@
     },
     "fuel": {
       "options": {
-        "petrol": "Бензин",
+        "gasoline": "Бензин",
         "diesel": "Дизель",
         "hybrid": "Гибрид",
         "plug_in_hybrid": "Подключаемый гибрид",
@@ -65,8 +65,8 @@
     "template": {
       "options": {
         "engine_oil": "Моторное масло и фильтр",
-        "tyre_rotation": "Перестановка шин",
-        "tyre_check": "Давление и протектор шин",
+        "tire_rotation": "Перестановка шин",
+        "tire_check": "Давление и протектор шин",
         "brake_fluid": "Тормозная жидкость",
         "cabin_filter": "Салонный фильтр",
         "engine_air_filter": "Воздушный фильтр двигателя",
