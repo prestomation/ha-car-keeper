@@ -20,8 +20,8 @@ records the odometer of each car, the jobs that are due by distance or by date, 
 service history.
 
 > **Car Keeper requires [Home Keeper](https://github.com/prestomation/ha-home-keeper).**
-> Install Home Keeper first. Car Keeper adds a **Cars** tab to the Home Keeper panel, and
-> Home Keeper does the to-do list, the calendar, the notifications and the parts stock.
+> Install Home Keeper first. Car Keeper adds a **Cars** tab to the Home Keeper panel.
+> Home Keeper keeps the tasks and the parts stock.
 
 > 📖 **Full documentation** is at **<https://prestomation.github.io/ha-car-keeper/>**.
 > The site is generated from `docs/`.
@@ -36,7 +36,7 @@ service history.
   a user types.
 - A maintenance job is due by distance, by time, or at the limit that comes first.
 - A service record keeps the date, the reading, the jobs, the shop and the cost.
-- Starter jobs give common intervals for a new car. Edit them to match the manual of the car.
+- Starter jobs have common intervals for a new car. Edit them to match the manual of the car.
 - Each job becomes a Home Keeper task. A part of a job uses the parts stock of Home
   Keeper.
 - Admins manage the cars in the **Cars** tab. Every user can use the dashboard cards to
@@ -92,11 +92,11 @@ See [AGENTS.md](AGENTS.md) for the workflow and [RELEASE.md](RELEASE.md) for rel
 [maintenance-shield]: https://img.shields.io/badge/maintainer-%40prestomation-blue.svg?style=for-the-badge
 [kofi-shield]: https://img.shields.io/badge/Ko--fi-donate-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white
 [kofi]: https://ko-fi.com/prestomation
-[tests-shield]: https://github.com/prestomation/ha-car-keeper/actions/workflows/test.yml/badge.svg
+[tests-shield]: https://img.shields.io/github/actions/workflow/status/prestomation/ha-car-keeper/test.yml?branch=main&label=tests&style=for-the-badge
 [tests]: https://github.com/prestomation/ha-car-keeper/actions/workflows/test.yml
-[lint-shield]: https://github.com/prestomation/ha-car-keeper/actions/workflows/lint.yml/badge.svg
+[lint-shield]: https://img.shields.io/github/actions/workflow/status/prestomation/ha-car-keeper/lint.yml?branch=main&label=lint&style=for-the-badge
 [lint]: https://github.com/prestomation/ha-car-keeper/actions/workflows/lint.yml
-[hacs-validation-shield]: https://github.com/prestomation/ha-car-keeper/actions/workflows/hacs.yml/badge.svg
+[hacs-validation-shield]: https://img.shields.io/github/actions/workflow/status/prestomation/ha-car-keeper/hacs.yml?branch=main&label=HACS&style=for-the-badge
 [hacs-validation]: https://github.com/prestomation/ha-car-keeper/actions/workflows/hacs.yml
 [ha-version-shield]: https://img.shields.io/badge/Home%20Assistant-2026.1%2B-blue.svg?style=for-the-badge
 [ha-version]: https://www.home-assistant.io/
