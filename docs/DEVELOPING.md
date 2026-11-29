@@ -54,7 +54,7 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **Noise budget** | `integration.yml` (`noise`), `tests/noise` | An action that writes more logbook rows, events, store writes or reloads than `tests/noise/baseline.json` allows. |
 | **Upgrade** | `integration.yml` (`upgrade`), `tests/upgrade` | Data or a tab that an update of Home Assistant and Home Keeper loses. |
 | **Outline audit** | `tests/e2e/tests/outline-audit.spec.ts` | A control whose border or focus ring is cut or has a gap, at desktop and phone width. Add each new view to `VIEWS`. |
-| **Confirmed deletes** | `frontend/test/destructive-scan-parity.test.js` | A delete or an import that runs with no `confirmDestructive` question. |
+| **Confirmed deletes** | `frontend/test/destructive-scan-parity.test.js` | A delete or an import that runs with no `confirmDestructive` question, by a function name or by a service string such as `this._run('delete_car', ...)`. |
 | **Open reads** | `tests/unit/test_projections.py` | A read that hides a field from a user who is not an admin. |
 | **Home Assistant log gate** | `integration.yml`, `ci/check-ha-log.py` | A warning or an error from `custom_components.car_keeper`, a "Detected blocking call", a slow callback, a coroutine that nobody awaited or a deprecation notice in the log of the Docker container. Home Keeper's own records do not count. |
 | **State machines** | `tests/unit/test_*_stateful.py` | A transition of the odometer, the job status, the service history, the Home Keeper sync or the preset registration that breaks an invariant of its Hypothesis model. CI runs them with `CK_STATEFUL_EXAMPLES=1000`. |

@@ -37,8 +37,11 @@ How the tab and the cards work is in [frontend](../../docs/design/frontend.md).
   The dialog names the record and what goes with it. There is no undo, so the question
   comes before the call.
 - `frontend/test/destructive-scan-parity.test.js` scans the source for each call of a
-  function that deletes, removes or imports. A call outside a `confirmDestructive` call
-  fails, unless the allowlist in that test names it with a reason.
+  function that deletes, removes or imports, and for each destructive service string such
+  as `'delete_car'`. A place outside a `confirmDestructive` call fails, unless the
+  allowlist in that test names it with a reason.
+- The confirm button names the action: **Delete car**, **Delete job**. Cancel has the
+  focus, and Tab stays on the 2 buttons. A car delete counts the records that go with it.
 
 ## Bundles and the cards
 

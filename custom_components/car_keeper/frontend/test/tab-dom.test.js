@@ -224,6 +224,79 @@ describe('Cars tab', () => {
     expect(nav.at(-1)).toEqual(['/', true]);
   });
 
+  it('names the action on the confirm button and counts the records of a car', async () => {
+    const { $, click } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="delete-civic-engine_oil"]');
+    expect($('[data-confirm-act="ok"]').textContent).toBe('Delete job');
+    expect($('#ck-confirm-detail')).toBeNull();
+    expect($('[role="alertdialog"]').getAttribute('aria-describedby')).toBe('ck-confirm-text');
+    await click('[data-confirm-act="cancel"]');
+    await click('[data-k="delete-service-s1"]');
+    expect($('[data-confirm-act="ok"]').textContent).toBe('Delete service record');
+    await click('[data-confirm-act="cancel"]');
+    await click('[data-k="delete-car"]');
+    expect($('[data-confirm-act="ok"]').textContent).toBe('Delete car');
+    expect($('#ck-confirm-detail').textContent).toBe('Deleted with the car: 3 jobs and 1 service record.');
+    const dialog = $('[role="alertdialog"]');
+    expect(dialog.getAttribute('aria-describedby')).toBe('ck-confirm-text ck-confirm-detail');
+    for (const id of dialog.getAttribute('aria-describedby').split(' ')) expect($(`#${id}`)).not.toBeNull();
+  });
+
+  it('keeps the focus on the 2 buttons of a question', async () => {
+    // A tab of an earlier test can still hold an open question with its own listener.
+    document.body.replaceChildren();
+    const { el, $, click } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="delete-car"]');
+    const cancel = $('[data-confirm-act="cancel"]');
+    const ok = $('[data-confirm-act="ok"]');
+    const focused = () => el.shadowRoot.activeElement;
+    const tab = (shiftKey = false) => {
+      const ev = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true });
+      document.dispatchEvent(ev);
+      return ev;
+    };
+    expect(focused()).toBe(cancel);
+    expect(tab().defaultPrevented).toBe(true);
+    expect(focused()).toBe(ok);
+    tab();
+    expect(focused()).toBe(cancel);
+    tab(true);
+    expect(focused()).toBe(ok);
+    tab(true);
+    expect(focused()).toBe(cancel);
+    // Focus outside the dialog: Tab goes to the first button, Shift+Tab to the last.
+    $('[data-k="delete-car"]').focus();
+    tab();
+    expect(focused()).toBe(cancel);
+    $('[data-k="delete-car"]').focus();
+    tab(true);
+    expect(focused()).toBe(ok);
+    // A key that is not Tab or Escape does not move the focus.
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    document.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(focused()).toBe(ok);
+  });
+
+  it('stops the Escape that closes a question', async () => {
+    // A tab of an earlier test can still hold an open question with its own listener.
+    document.body.replaceChildren();
+    const { $, click } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="delete-car"]');
+    let later = 0;
+    const after = () => {
+      later += 1;
+    };
+    document.addEventListener('keydown', after);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    document.removeEventListener('keydown', after);
+    expect($('[data-confirm]')).toBeNull();
+    expect(later).toBe(0);
+  });
+
   it('keeps an open question when the store changes', async () => {
     const { $, click, fake } = mount({ state: garage() }, '/car/civic');
     await flush();

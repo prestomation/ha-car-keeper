@@ -1,7 +1,9 @@
 // The scanner behind `destructive-scan-parity.test.js`.
 //
 // It reads the TypeScript of the tab and the cards as text and finds each place that
-// calls a function which deletes, removes or replaces data. A call is safe when it sits
+// calls a function which deletes, removes or replaces data, and each place that names a
+// destructive service as a string, such as `this._run('delete_car', ...)`, as the scan of
+// Home Keeper Library does. A place is safe when it sits
 // inside a `confirmDestructive(...)` or `mountConfirm(...)` call (so the confirm button
 // runs it), or inside another destructive function (whose own callers are checked in
 // turn), or has an entry in the allowlist with a written reason.
@@ -12,6 +14,9 @@
 
 /** A function that deletes or removes something is named like one. */
 export const DESTRUCTIVE_NAME = /^_?(delete|remove|clear|purge|discard)(?=[A-Z0-9_]|$)/;
+
+/** A service command that deletes, removes or replaces data, such as `'delete_car'`. */
+export const DESTRUCTIVE_COMMAND = /^(delete|remove|clear|purge|discard|import)_/;
 
 /** Destructive by effect, not by name. */
 export const EXTRA_NAMES = ['_runImport', 'importData'];
@@ -148,6 +153,22 @@ export function guardRanges(code) {
   return ranges;
 }
 
+/**
+ * Each destructive command string in *source*: `{ at, command }`. *code* is the blanked
+ * copy, which keeps the quotes. So a string in a comment, or a word inside a longer
+ * string, is not a command.
+ */
+export function commandStrings(source, code) {
+  const out = [];
+  const lit = /(['"`])([a-z]+(?:_[a-z]+)+)\1/g;
+  let m;
+  while ((m = lit.exec(source))) {
+    if (code[m.index] !== m[1]) continue;
+    if (DESTRUCTIVE_COMMAND.test(m[2])) out.push({ at: m.index, command: m[2] });
+  }
+  return out;
+}
+
 /** Whether the name is one that this scan guards. */
 export function isDestructive(name) {
   return DESTRUCTIVE_NAME.test(name) || EXTRA_NAMES.includes(name);
@@ -208,6 +229,22 @@ export function scan(files, allow = {}) {
       }
       const line = source.slice(0, at).split('\n').length;
       violations.push({ key, file, line, callee, where });
+    }
+    // A service named as a string, such as `this._run('delete_car', ...)`.
+    for (const { at, command } of commandStrings(source, code)) {
+      if (guards.some(([from, to]) => at > from && at < to)) continue;
+      const enclosing = fns
+        .filter((f) => at > f.start && at < f.end)
+        .sort((a, b) => b.start - a.start);
+      if (enclosing.some((f) => isDestructive(f.name))) continue;
+      const where = enclosing.length ? enclosing[0].name : '(top level)';
+      const key = `${file}::${where}::${command}`;
+      if (key in allow) {
+        used.add(key);
+        continue;
+      }
+      const line = source.slice(0, at).split('\n').length;
+      violations.push({ key, file, line, callee: command, where });
     }
   }
   const stale = Object.keys(allow).filter((k) => !used.has(k));
