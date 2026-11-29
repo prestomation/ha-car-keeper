@@ -99,6 +99,7 @@ export const TAB_STYLES = `${TOKENS}${SHARED}
     padding: 20px; width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto;
     display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
   .ck-dialog h3 { margin: 0; font-size: 20px; }
+  [data-confirm] .ck-dialog p { margin: 0; }
   @media (max-width: 699px) {
     .ck-page { padding: 8px 16px; }
     .ck-columns { grid-template-columns: minmax(0, 1fr); }
