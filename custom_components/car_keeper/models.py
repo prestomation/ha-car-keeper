@@ -119,7 +119,8 @@ def migrate_ids(data: Any) -> Any:
 
     This is the migration of storage minor version 1 to 2. It changes the fuel of each
     car, the ``template_id`` of each item and the keys of the ``templates`` setting.
-    It changes a document in place, and a second run changes nothing.
+    It changes a document in place, and a second run changes nothing. Preset duty ids
+    such as ``check_tires`` are not stored in the document, so they need no step.
     """
     if not isinstance(data, dict):
         return data

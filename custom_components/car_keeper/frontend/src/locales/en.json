@@ -25,7 +25,7 @@
   "fuel.plug_in_hybrid": "Plug-in hybrid",
   "fuel.electric": "Electric",
   "fuel.other": "Other",
-  "unit.km": "Kilometres",
+  "unit.km": "Kilometers",
   "unit.mi": "Miles",
   "source.manual": "I type it",
   "source.entity": "A sensor",

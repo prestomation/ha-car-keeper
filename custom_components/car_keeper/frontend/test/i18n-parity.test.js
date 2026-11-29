@@ -25,7 +25,7 @@ const COGNATES = {
   de: ['card.garage_title'],
   fr: ['card.garage_title'],
   it: ['card.garage_title'],
-  nl: ['card.garage_title'],
+  nl: ['card.garage_title', 'unit.km'],
   sv: ['card.garage_title'],
 };
 

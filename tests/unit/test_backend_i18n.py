@@ -73,6 +73,7 @@ def test_only_en_gb_may_miss_keys_or_repeat_english() -> None:
     assert (
         parity_errors("fr", {key: _SOURCE[key]}, _SOURCE)[0] == f"not translated {key}"
     )
+    assert parity_errors("de", {}, _SOURCE) == [f"missing key {k}" for k in _SOURCE]
     assert parity_errors("en-GB", {"nope": "x"}, _SOURCE) == ["extra key nope"]
 
 
