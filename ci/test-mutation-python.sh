@@ -11,6 +11,10 @@
 # against something other than origin/main.
 set -euo pipefail
 
+# Few derandomized examples and no shrink phase for each mutant
+# (tests/unit/hypothesis_profiles.py).
+export CK_HYPOTHESIS_PROFILE="${CK_HYPOTHESIS_PROFILE:-mutmut}"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
