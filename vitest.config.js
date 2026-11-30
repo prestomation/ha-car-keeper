@@ -13,6 +13,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // The run settings of the `fast-check` model tests (`CK_FC_PROFILE`).
+    setupFiles: ['tests/frontend/fc-profile.js'],
     // The frontend tests, and the tests of the docs site scripts (website/scripts/).
     include: [`${FRONTEND}/test/**/*.test.js`, 'tests/frontend/**/*.test.js'],
   },

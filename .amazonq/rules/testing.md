@@ -110,13 +110,13 @@ Run the cheapest tier first.
   and a small model side by side, and checks the invariants after each step.
 - **Test the fixed points.** A second reconcile with no change plans no step. An import of
   an export gives the same document.
-- `CK_STATEFUL_EXAMPLES` sets the example count of the stateful tests. CI sets it high in
-  `test.yml`. The default keeps a local run short.
+- `CK_HYPOTHESIS_PROFILE` picks `dev` (random seeds), `ci` (derandomized) or `mutmut` (no
+  shrink), and the runner scripts export it. `CK_STATEFUL_EXAMPLES` sets the stateful count.
 - **A rule shared by Python and TypeScript has a golden corpus.** A Hypothesis test writes
   `tests/fixtures/shared/`, a vitest test replays it, and a rule change changes it. Its
   `registry.json` lists each function pair, and `ci/parity.py` checks their `parity:` marks.
-- **A state machine of the tab has a fast-check model test**, as the refresh machine of
-  Home Keeper has.
+- **A state machine of the tab has a fast-check model test.** `CK_FC_PROFILE` picks `ci`
+  (fixed seed), `long` (by hand) or `stryker` (few runs). Do not pass `numRuns`.
 
 ## Dependencies
 

@@ -13,6 +13,10 @@
 # directly, so no panel build is needed.
 set -euo pipefail
 
+# A fixed seed and few runs, so each mutant stays below the Stryker timeout
+# (tests/frontend/fc-profile.js).
+export CK_FC_PROFILE="${CK_FC_PROFILE:-stryker}"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
