@@ -24,7 +24,15 @@ import {
 } from '../src/model.ts';
 import GARAGE from './fixtures/garage.json';
 
-const RUNS = Number(process.env.CK_STATEFUL_EXAMPLES || 200);
+// The seed and the run count come from tests/frontend/fc-profile.js (`CK_FC_PROFILE`).
+
+describe('the fast-check profile', () => {
+  it('is loaded, so the model tests run with a fixed count and seed', () => {
+    // If `setupFiles` stops loading fc-profile.js, the model tests fall back to the
+    // fast-check default of a random seed. This test fails first.
+    expect(fc.readConfigureGlobal().numRuns).toBeGreaterThan(0);
+  });
+});
 
 describe('carRecordCounts', () => {
   it('counts the jobs and the service records of 1 car', () => {
@@ -161,7 +169,6 @@ describe('Log service form', () => {
           if (!logError(form)) expect(logData(form, 'c').items).toEqual(form.items);
         }
       }),
-      { numRuns: RUNS },
     );
   });
 });
@@ -238,7 +245,6 @@ describe('Add car form', () => {
           expect(new Set(form.jobs).size).toBe(form.jobs.length);
         }
       }),
-      { numRuns: RUNS },
     );
   });
 });

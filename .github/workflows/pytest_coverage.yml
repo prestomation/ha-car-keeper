@@ -57,6 +57,9 @@ jobs:
       # `-p no:homeassistant`: the harness plugin loads into every pytest run,
       # and its autouse async fixture errors on each unit test.
       - name: Run unit tests with coverage
+        env:
+          # The derandomized profile, as in ci/test-python-unit.sh.
+          CK_HYPOTHESIS_PROFILE: ci
         run: |
           python -m pytest tests/unit -p no:homeassistant \
             --cov=custom_components/car_keeper --cov-report=
