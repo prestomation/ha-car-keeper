@@ -28,6 +28,9 @@ async function surfaces(page: Page, suffix: string): Promise<void> {
   await shot(page, `garage-${suffix}`);
   await openTab(page, '/car/civic');
   await shot(page, `car-detail-${suffix}`);
+  await carsTab(page).locator('[data-k="delete-car"]').click();
+  await shot(page, `confirm-delete-${suffix}`);
+  await page.keyboard.press('Escape');
   await openTab(page, '/car/civic/log');
   const tab = carsTab(page);
   await tab.locator('[data-k="log-item-civic-engine_oil"]').check();
