@@ -110,6 +110,30 @@ describe('Cars tab', () => {
     expect(el.shadowRoot.textContent).toContain('Renamed');
   });
 
+  it('closes a subscription that opens after the tab left the document', async () => {
+    document.body.replaceChildren();
+    const fake = fakeHass({ state: garage() });
+    let open;
+    let closed = 0;
+    fake.hass.connection.subscribeMessage = () =>
+      new Promise((resolve) => {
+        open = () =>
+          resolve(() => {
+            closed += 1;
+          });
+      });
+    const el = document.createElement('home-keeper-cars-tab');
+    document.body.appendChild(el);
+    el.host = { apiVersion: 1, navigate: () => undefined, showToast: () => undefined };
+    el.route = { path: '' };
+    el.hass = fake.hass;
+    await flush();
+    el.remove();
+    open();
+    await flush();
+    expect(closed).toBe(1);
+  });
+
   it('shows the error of a failed read', async () => {
     const { $ } = mount({ replies: { get_state: () => Promise.reject(new Error('boom <b>')) } });
     await flush();

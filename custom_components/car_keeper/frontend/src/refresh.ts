@@ -4,8 +4,11 @@
 // here reads the DOM or the network, so the unit tests, a fast-check model test and the
 // mutation gate cover it.
 
-/** The subscription to the change messages. */
-export type SubState = 'none' | 'pending' | 'open';
+/**
+ * The subscription to the change messages. `cancel` is a subscribe call that is still
+ * pending after the tab left the document: the tab closes it when it resolves.
+ */
+export type SubState = 'none' | 'pending' | 'open' | 'cancel';
 
 export interface RefreshState {
   /** The tab has a `hass` object, so it can read and subscribe. */
@@ -69,6 +72,8 @@ export function refreshStep(state: RefreshState, event: RefreshEvent): RefreshSt
       if (state.sub === 'open') {
         effects.push('unsubscribe');
         next = { ...next, sub: 'none' };
+      } else if (state.sub === 'pending') {
+        next = { ...next, sub: 'cancel' };
       }
       break;
     case 'changed':
@@ -81,9 +86,13 @@ export function refreshStep(state: RefreshState, event: RefreshEvent): RefreshSt
     case 'subscribed':
       // A change before the subscription opened sent no message, so read once more.
       if (state.sub === 'pending') next = load({ ...state, sub: 'open' }, effects);
+      if (state.sub === 'cancel') {
+        effects.push('unsubscribe');
+        next = { ...state, sub: 'none' };
+      }
       break;
     case 'subscribeFailed':
-      if (state.sub === 'pending') next = { ...state, sub: 'none' };
+      if (state.sub === 'pending' || state.sub === 'cancel') next = { ...state, sub: 'none' };
       break;
   }
   return { state: next, effects };

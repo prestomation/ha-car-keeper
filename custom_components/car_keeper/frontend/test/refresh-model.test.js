@@ -19,6 +19,7 @@ class World {
     this.pendingSubs = 0; // The subscribe calls that did not resolve.
     this.openSubs = 0; // The subscriptions that are open on the server.
     this.maxInFlight = 0;
+    this.departed = false; // The tab left the document and did not come back.
   }
 
   dispatch(event) {
@@ -41,9 +42,25 @@ class World {
 const cmd = (name, check, run) => ({ check, run, toString: () => name });
 
 const commands = [
-  fc.constant(cmd('hass', () => true, (w) => w.dispatch({ type: 'hass' }))),
-  fc.constant(cmd('connect', (w) => !w.machine.connected, (w) => w.dispatch({ type: 'connected' }))),
-  fc.constant(cmd('disconnect', (w) => w.machine.connected, (w) => w.dispatch({ type: 'disconnected' }))),
+  fc.constant(
+    cmd('hass', () => true, (w) => {
+      // The first hass object subscribes, also out of the document.
+      if (!w.machine.hass) w.departed = false;
+      w.dispatch({ type: 'hass' });
+    }),
+  ),
+  fc.constant(
+    cmd('connect', (w) => !w.machine.connected, (w) => {
+      w.departed = false;
+      w.dispatch({ type: 'connected' });
+    }),
+  ),
+  fc.constant(
+    cmd('disconnect', (w) => w.machine.connected, (w) => {
+      w.departed = true;
+      w.dispatch({ type: 'disconnected' });
+    }),
+  ),
   fc.constant(
     cmd('store change', () => true, (w) => {
       w.version += 1;
@@ -108,6 +125,8 @@ describe('refresh machine', () => {
         }
         settle(w);
         expect(w.inFlight).toEqual([]);
+        // A tab that left the document keeps no subscription open.
+        if (w.departed) expect(w.openSubs).toBe(0);
         // A tab with `hass` that read the state once shows the newest version that a
         // change it heard of announced.
         if (w.live()) expect(w.shown).toBe(w.version);
@@ -160,6 +179,17 @@ describe('refresh machine', () => {
     s = refreshStep(refreshStep(refreshStart(), { type: 'hass' }).state, { type: 'loaded' }).state;
     const after = refreshStep(s, { type: 'subscribed' });
     expect(after.effects).toEqual(['load']);
+  });
+
+  it('closes a subscription that resolves after the tab left the document', () => {
+    let s = refreshStep(refreshStart(), { type: 'connected' }).state;
+    s = refreshStep(s, { type: 'hass' }).state;
+    s = refreshStep(s, { type: 'disconnected' }).state;
+    expect(s.sub).toBe('cancel');
+    const late = refreshStep(s, { type: 'subscribed' });
+    expect(late.effects).toEqual(['unsubscribe']);
+    expect(late.state.sub).toBe('none');
+    expect(refreshStep(s, { type: 'subscribeFailed' }).state.sub).toBe('none');
   });
 
   it('forgets a subscription that failed', () => {
