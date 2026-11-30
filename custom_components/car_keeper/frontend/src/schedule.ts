@@ -40,6 +40,7 @@ function dayNumber(value: string): number {
   return Math.round(Date.UTC(y, m - 1, d) / DAY);
 }
 
+// parity: schedule.add_months
 /** *value* plus *months*. A day past the end of the month moves to its last day. */
 export function addMonths(value: string, months: number): string {
   const [y, m, d] = value.slice(0, 10).split('-').map(Number);
@@ -61,6 +62,7 @@ export function worst(statuses: Status[]): Status {
   return statuses.reduce<Status>((a, b) => (RANK[b] > RANK[a] ? b : a), 'ok');
 }
 
+// parity: schedule.daily_distance
 /** The average distance a day over the last 90 days, or null. */
 export function dailyDistance(readings: { ts: string; value: number }[], today: string): number | null {
   const start = dayNumber(today) - DAILY_WINDOW_DAYS;
@@ -96,6 +98,7 @@ function limitStatus(left: number, lead: number): Status {
   return 'ok';
 }
 
+// parity: schedule.evaluate
 /** The limits and the status of 1 item. */
 export function evaluate(
   item: Item,
