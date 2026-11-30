@@ -77,6 +77,9 @@ describe('routes', () => {
   it('opens the garage for a path with a bad escape, and skips a parameter with one', () => {
     expect(parseRoute('%zz')).toEqual(routeTo('garage'));
     expect(parseRoute('/car/%zz/log')).toEqual(routeTo('garage'));
+    expect(parseRoute('/car/civic/%zz')).toEqual(routeTo('garage'));
+    // An empty segment is skipped.
+    expect(parseRoute('car//civic')).toEqual(routeTo('car', 'civic'));
     expect(parseRoute('/car/civic;k=%zz;a=b;%E0=c')).toEqual({ ...routeTo('car', 'civic'), params: { a: 'b' } });
   });
 

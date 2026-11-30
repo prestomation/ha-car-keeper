@@ -88,7 +88,7 @@ export function refreshStep(state: RefreshState, event: RefreshEvent): RefreshSt
       break;
     case 'loaded':
       next = { ...state, loading: false };
-      if (state.dirty) next = load({ ...next, dirty: false }, effects);
+      if (state.dirty) next = load(next, effects);
       break;
     case 'subscribed':
       // A change before the subscription opened sent no message, so read once more.

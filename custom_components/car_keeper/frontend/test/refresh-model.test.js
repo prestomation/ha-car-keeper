@@ -227,6 +227,41 @@ describe('refresh machine', () => {
     expect(early.state.sub).toBe('none');
   });
 
+  it('starts idle, out of the document, with no hass and no subscription', () => {
+    expect(refreshStart()).toEqual({
+      hass: false,
+      connected: false,
+      sub: 'none',
+      loading: false,
+      dirty: false,
+    });
+    expect(refreshIdle(refreshStart())).toBe(true);
+  });
+
+  it('ignores a second hass object and a second connect', () => {
+    let s = refreshStep(inDocument(), { type: 'hass' }).state;
+    s = refreshStep(s, { type: 'loaded' }).state;
+    s = refreshStep(s, { type: 'subscribed' }).state;
+    s = refreshStep(s, { type: 'loaded' }).state;
+    expect(refreshStep(s, { type: 'hass' })).toEqual({ state: s, effects: [] });
+    const again = refreshStep(s, { type: 'connected' });
+    expect(again.effects).toEqual(['load']);
+    expect(again.state.sub).toBe('open');
+  });
+
+  it('leaves the document with no subscription and changes nothing else', () => {
+    const s = refreshStep(refreshStep(refreshStart(), { type: 'hass' }).state, { type: 'connected' }).state;
+    const away = refreshStep({ ...s, sub: 'none' }, { type: 'disconnected' });
+    expect(away.effects).toEqual([]);
+    expect(away.state.sub).toBe('none');
+  });
+
+  it('keeps an open subscription when a stray failure comes', () => {
+    let s = refreshStep(inDocument(), { type: 'hass' }).state;
+    s = refreshStep(s, { type: 'subscribed' }).state;
+    expect(refreshStep(s, { type: 'subscribeFailed' }).state.sub).toBe('open');
+  });
+
   it('forgets a subscription that failed', () => {
     let s = refreshStep(inDocument(), { type: 'hass' }).state;
     s = refreshStep(s, { type: 'subscribeFailed' }).state;
