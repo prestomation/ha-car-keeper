@@ -63,6 +63,51 @@ feature PR must follow so that its work ships.
   repository, so the keyword fills the issue's Development panel and closes nothing. The
   release that ships the fix closes the issue.
 
+### The Docs trailer
+
+- **Each bullet with `Fixes #N` ends with 1 `Docs:` line.** It is an indented line of the
+  bullet. It names the guide pages of the change, separated by commas, or `none`:
+
+  ```markdown
+  - **Due jobs.** A job is due at its distance or its time. (Fixes #12)
+    Docs: docs/guide/cars/jobs.md, docs/guide/views/cards.md
+  ```
+
+- Write `Docs: none` if no guide page covers the change. A missing line is an error,
+  and is never read as `none`. Do not mix `none` with a page.
+- Each page is a path `docs/guide/<group>/<page>.md` that is in git. The path has no
+  `..` part and no leading `/`.
+- The issue comment links each page on the rendered site. A stable links the live site,
+  and a beta links the prerelease build under `next/`. The quoted summary leaves the
+  `Docs:` line out. The release body keeps it.
+- `ci/release-issues.py --check-docs` checks the top section in `lint.yml`'s
+  `changelog-release-gap` job. `docs-preview.yml` runs it again with `--site-dir`, so
+  each page must also be a page of the built site. A `Docs:` line in a code fence does
+  not count, like a `Fixes #N` there.
+
+## Breaking changes
+
+- **A change is breaking** if an existing automation, script or integration can act
+  differently or fail with no change on its side. This covers service fields, event
+  payload keys and shapes, entity ids and attributes, websocket commands, and the shape
+  of exported data.
+- **The PR body says so.** Its **One-way doors** section has a **Breaking** line for each
+  such surface. Give the old form and the new form, and say who is affected. If nothing
+  breaks, write "Breaking: none".
+- **A breaking change has its own bullet under `### Changed`.** The lead is a normal noun
+  phrase, with no "Breaking" marker. The bullet says what the user must change. The
+  3-sentence limit applies. A stable section repeats these bullets, so an upgrader sees
+  them.
+- **Release a breaking change in a minor version** (`X.Y.0`), never in a patch. There is
+  no stable 1.0 yet.
+- **An old input form stays accepted for 1 minor release.** It logs 1 warning for each
+  run and names the new form. Mark it deprecated in `services.yaml`, the strings and the
+  docs. Remove it no earlier than 2 months after the release that deprecates it. Do the
+  removal in its own PR with its own breaking bullet. Record the planned removal in
+  `IDEAS.md`.
+- **Stored data migrates on load, with no warning.** Keep the old reader until a one-time
+  migration lets you drop it.
+
 ## Stable sections
 
 - A stable `## [X.Y.Z]` section describes the changes since the last **stable**, for a

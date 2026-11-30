@@ -33,6 +33,13 @@ export function itemRows(state: State, carId: string): Rec[] {
   });
 }
 
+/** How many jobs and service records a delete of the car takes with it. */
+export function carRecordCounts(state: State, carId: string): { jobs: number; services: number } {
+  const jobs = Object.values(state.items).filter((i) => i.car_id === carId).length;
+  const services = Object.values(state.services).filter((s) => s.car_id === carId).length;
+  return { jobs, services };
+}
+
 /** The service records of a car, the newest first. */
 export function serviceRows(state: State, carId: string): Rec[] {
   return Object.values(state.services)

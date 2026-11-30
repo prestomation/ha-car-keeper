@@ -69,7 +69,19 @@ test.describe('Cars tab', () => {
     await tab.locator('[data-k="add-next"]').click();
     await expect(tab.locator('h1')).toHaveText('E2E Fit');
     await expect(tab.locator('[data-item]')).not.toHaveCount(0);
+    const jobs = await tab.locator('[data-item]').count();
     await tab.locator('[data-k="delete-car"]').click();
+    // The question names the action, counts the records that go with the car, and
+    // gives the keyboard to Cancel.
+    await expect(tab.locator('[data-confirm-act="ok"]')).toHaveText('Delete car');
+    await expect(tab.locator('#ck-confirm-detail')).toHaveText(
+      `This also deletes ${jobs} jobs and 0 service records.`,
+    );
+    await expect(tab.locator('[data-confirm-act="cancel"]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(tab.locator('[data-confirm-act="ok"]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(tab.locator('[data-confirm-act="cancel"]')).toBeFocused();
     await tab.locator('[data-confirm-act="ok"]').click();
     await expect(tab.locator('[data-view="garage"]')).toBeVisible();
     await expect(tab.locator('.ck-car')).toHaveCount(2);

@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: cbf1dab4a44b
+source_hash: c561cef1628b
 ---
 
 # Cars tab and cards
@@ -68,7 +68,9 @@ shows the message of the server.
   (`logReduce`) and Add car (`addReduce`). fast-check model tests run random action lists
   against each reducer and a small model.
 - `dialog.confirmDestructive` asks before each delete. A store change during the question
-  keeps the dialog open.
+  keeps the dialog open. The confirm button names the action, Cancel has the focus, and
+  Tab and Escape follow the confirm dialog of Home Keeper. A car delete shows the count of
+  its jobs and service records (`model.carRecordCounts`).
 - The link to the appliance shows only for a path of Home Assistant (`views.safeLink`).
 - Each control has a `data-k`, so a render keeps the focus, the caret and the typed text.
 

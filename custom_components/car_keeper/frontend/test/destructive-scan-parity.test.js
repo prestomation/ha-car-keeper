@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { scan } from './destructive-scan-lib.js';
+import { blank, commandStrings, scan } from './destructive-scan-lib.js';
 
 // Every call of a function that deletes, removes or replaces data must sit under a
 // confirmation (`confirmDestructive`). A new delete button that calls the action at
@@ -27,6 +27,14 @@ describe('destructive actions are confirmed', () => {
   it('has no call that runs a delete without a confirmation', () => {
     const lines = violations.map((v) => `${v.file}:${v.line} ${v.where} calls ${v.callee}`);
     expect(lines, 'wrap it in confirmDestructive(...), or add a reasoned ALLOW entry').toEqual([]);
+  });
+
+  it('sees each destructive service of the tab', () => {
+    // A scan that finds no command string at all proves nothing. Each of these sits
+    // inside a confirmation, so it is found and then accepted.
+    const tab = files.find((f) => f.name === 'tab.ts');
+    const found = commandStrings(tab.source, blank(tab.source)).map((c) => c.command);
+    expect([...new Set(found)].sort()).toEqual(['delete_car', 'delete_item', 'delete_service']);
   });
 
   it('has no allowlist entry that nothing needs', () => {

@@ -3,12 +3,13 @@
 // only place that changes the view.
 import { call, getState, subscribe, type Hass, type State } from './api';
 import { confirmDestructive } from './dialog';
-import { formatDate, setLanguage, t } from './i18n';
+import { formatDate, setLanguage, t, tn } from './i18n';
 import {
   addData,
   addError,
   addReduce,
   addStart,
+  carRecordCounts,
   logData,
   logError,
   logReduce,
@@ -231,9 +232,15 @@ export class HomeKeeperCarsTab extends HTMLElement {
     if (!root || !state) return;
     if (kind === 'car') {
       const car = state.cars[id];
+      const counts = carRecordCounts(state, id);
       confirmDestructive(root, {
         title: t('confirm.car_title', { name: car?.name ?? '' }),
         text: t('confirm.car_text'),
+        detail: t('confirm.car_counts', {
+          jobs: tn('confirm.count_jobs', counts.jobs),
+          services: tn('confirm.count_services', counts.services),
+        }),
+        confirm: t('car.delete'),
         onConfirm: async () => {
           if (await this._run('delete_car', { car_id: id }, t('toast.car_deleted'))) {
             this._go(routeTo('garage'), true);
@@ -244,12 +251,14 @@ export class HomeKeeperCarsTab extends HTMLElement {
       confirmDestructive(root, {
         title: t('confirm.item_title', { name: state.items[id]?.name ?? '' }),
         text: t('confirm.item_text'),
+        confirm: t('action.delete_job'),
         onConfirm: () => void this._run('delete_item', { item_id: id }, t('toast.deleted')),
       });
     } else {
       confirmDestructive(root, {
         title: t('confirm.service_title', { date: formatDate(state.services[id]?.date) }),
         text: t('confirm.service_text'),
+        confirm: t('action.delete_service'),
         onConfirm: () => void this._run('delete_service', { service_id: id }, t('toast.deleted')),
       });
     }
@@ -370,11 +379,15 @@ export class HomeKeeperCarsTab extends HTMLElement {
     } catch {
       caret = null;
     }
-    // An open question stays open when a store change renders the view again.
+    // An open question stays open when a store change renders the view again. The new
+    // markup takes it out of the document for a moment, and that takes its focus, so
+    // the button that had the focus gets it back.
     const confirm = root.querySelector('.ck-modal[data-confirm]');
+    const confirmFocus = confirm?.contains(active) ? active : null;
     root.innerHTML = `<style>${TAB_STYLES}</style><div class="ck-page ${this.narrow ? 'narrow' : ''}">${this._body()}</div>`;
     if (confirm) root.appendChild(confirm);
-    if (focusKey) {
+    confirmFocus?.focus();
+    if (focusKey && !confirmFocus) {
       const el = root.querySelector<HTMLInputElement>(`[data-k="${focusKey}"]`);
       el?.focus();
       try {

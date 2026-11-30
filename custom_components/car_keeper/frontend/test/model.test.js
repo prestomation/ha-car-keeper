@@ -9,6 +9,7 @@ import {
   addError,
   addReduce,
   addStart,
+  carRecordCounts,
   carRows,
   distance,
   itemRows,
@@ -24,6 +25,14 @@ import {
 import GARAGE from './fixtures/garage.json';
 
 const RUNS = Number(process.env.CK_STATEFUL_EXAMPLES || 200);
+
+describe('carRecordCounts', () => {
+  it('counts the jobs and the service records of 1 car', () => {
+    expect(carRecordCounts(GARAGE, 'civic')).toEqual({ jobs: 3, services: 1 });
+    expect(carRecordCounts(GARAGE, 'model3')).toEqual({ jobs: 2, services: 0 });
+    expect(carRecordCounts(GARAGE, 'nope')).toEqual({ jobs: 0, services: 0 });
+  });
+});
 
 describe('rows', () => {
   it('orders the cars by name', () => {
