@@ -89,6 +89,14 @@ def test_a_second_marker_fails(tmp_path: Path) -> None:
     assert parity.check(root) == ["units.convert: 2 Python markers, expected 1"]
 
 
+def test_2_typescript_markers_in_a_row_fail(tmp_path: Path) -> None:
+    ts = "// parity: units.convert\n" + GOOD_TS
+    assert parity.check(_tree(tmp_path, ts=ts)) == [
+        f"{TS}:1: the units.convert marker must sit above {TS}::convert",
+        "units.convert: 2 TypeScript markers, expected 1",
+    ]
+
+
 def test_a_marker_above_the_wrong_function_fails(tmp_path: Path) -> None:
     root = _tree(
         tmp_path,
