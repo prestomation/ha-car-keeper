@@ -61,6 +61,8 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **State machines** | `tests/unit/test_*_stateful.py` | A transition of the odometer, the job status, the service history, the Home Keeper sync or the preset registration that breaks an invariant of its Hypothesis model. CI runs them with `CK_STATEFUL_EXAMPLES=1000`. |
 | **Fixed property runs** | `tests/unit/hypothesis_profiles.py`, `tests/frontend/fc-profile.js` | A property test that passes or fails by luck. CI runs Hypothesis derandomized and fast-check with a fixed seed. An unknown profile name fails the run. |
 | **Fixed points** | `tests/unit/test_import_export.py` | An import of an export that loses or changes a field, and a second import that changes the data. |
+| **Live state of the tab and the cards** | `frontend/test/refresh-model.test.js` (fast-check) | A second `get_state` call while 1 is in flight, an old reply over a new one, a change that no read follows, and a subscription that stays open out of the document or does not come back with it. |
+| **Tab routes** | `frontend/test/route-property.test.js` (fast-check) | A route that does not read back from its path, and a path that throws instead of opening the garage. |
 | **Shared rules** | `tests/fixtures/shared/`, `frontend/test/shared-corpus.test.js` | A TypeScript copy of a rule that gives another output than the Python rule for the same case. |
 | **Parity markers** | `lint.yml` (`docs-audit`), `ci/parity.py`, `tests/unit/test_ci_parity.py` | A shared function with a marker on 1 side only, a marker above the wrong function, and a registered pair that the corpus tests do not call. |
 | **Pure core** | `tests/unit/test_pure_core.py` | A Home Assistant import in a pure module, and a module map that does not match the code. |
@@ -79,9 +81,9 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 **After a release:** `notify-issues` in `release.yml` comments on each `(Fixes #N)` issue
 that the release names, and closes it on a stable release (`ci/release-issues.py`).
 
-**Nightly, gating nothing:** `ha-beta.yml` runs the Docker and browser tiers against the
-Home Assistant beta and type-checks against a pre-release, then files and closes 1 reusable
-issue.
+**Nightly, gating nothing:** `ha-beta.yml` runs the Docker, browser and upgrade tiers against
+the Home Assistant beta and type-checks against a pre-release, then files and closes 1
+reusable issue.
 
 **In review:** the PR body (`.github/pull_request_template.md`) has these parts.
 
