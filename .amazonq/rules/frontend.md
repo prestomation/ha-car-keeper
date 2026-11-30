@@ -22,6 +22,9 @@ How the tab and the cards work is in [frontend](../../docs/design/frontend.md).
   left out of the URL.
 - **A new URL segment keeps old URLs working.** A user can bookmark any tab URL.
 - Dialogs are not deep-linked, except the Log service dialog at `/car/<id>/log`.
+- **Read and subscribe only through `live.LiveState`.** The pure machine in `refresh.ts`
+  decides each read and each subscription, and its fast-check model test checks it. A tab
+  or a card never calls `getState` or `subscribe` itself.
 
 ## Markup and text
 
