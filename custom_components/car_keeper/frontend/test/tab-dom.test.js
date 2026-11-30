@@ -340,6 +340,10 @@ describe('Cars tab', () => {
     fake.push();
     await flush();
     expect(focused()).toBe($('[data-confirm-act="ok"]'));
+    // A second change with no new focus call keeps the same button.
+    fake.push();
+    await flush();
+    expect(focused()).toBe($('[data-confirm-act="ok"]'));
   });
 
   it('keeps an open question when the store changes', async () => {

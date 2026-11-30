@@ -387,7 +387,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     root.innerHTML = `<style>${TAB_STYLES}</style><div class="ck-page ${this.narrow ? 'narrow' : ''}">${this._body()}</div>`;
     if (confirm) root.appendChild(confirm);
     confirmFocus?.focus();
-    if (focusKey) {
+    if (focusKey && !confirmFocus) {
       const el = root.querySelector<HTMLInputElement>(`[data-k="${focusKey}"]`);
       el?.focus();
       try {
