@@ -197,6 +197,15 @@ jobs:
       - name: Run the upgrade tier
         run: bash ci/test-upgrade.sh
 
+      # The tier starts its own containers inside pytest, so this reads the version
+      # label of the image that it pulled. Informational only, as in the other jobs.
+      - name: Report the version actually tested
+        if: always()
+        continue-on-error: true
+        run: |
+          docker image inspect "ghcr.io/home-assistant/home-assistant:${HA_TAG}" \
+            --format 'HA {{ index .Config.Labels "org.opencontainers.image.version" }}'
+
   typing:
     name: mypy against pre-release HA
     runs-on: ubuntu-latest
