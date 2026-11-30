@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: c561cef1628b
+source_hash: d43c68ce4c01
 ---
 
 # Cars tab and cards
@@ -59,9 +59,20 @@ pushes, and closing the Log dialog or deleting a car replaces.
 
 `utils.parseRoute` reads the path, and `utils.buildPath` writes it. The filters of a view
 are `;key=value` parameters on the last segment, because the host gives the tab only the
-path. The tab reads `get_state`, and reads it again after each `changed` message of
-`subscribe`. A change calls the websocket twin of a service (`api.call`). A refused call
-shows the message of the server.
+path. A path with a bad escape, such as `%zz`, opens the garage. fast-check tests check
+that each route reads back from its path. A change calls the websocket twin of a service
+(`api.call`). A refused call shows the message of the server.
+
+### Live state
+
+The tab and the cards read `get_state` and subscribe to the `changed` messages through
+`live.LiveState`, which runs the pure machine `refresh.refreshStep`. The machine keeps at
+most 1 `get_state` call in flight. A change during a load starts exactly 1 more load
+after it, so an older reply never overwrites a newer one. The element subscribes while it
+has `hass` and is in the document, and reads again when it comes back, as a card does
+after a view switch. When the subscription opens, the element reads once more, because a
+change before that sent no message. A fast-check model test runs random commands against
+the machine and a fake store, and checks these rules after each step.
 
 - `views.ts` makes the HTML of each view from the state. It is pure.
 - `model.ts` holds the rows of each view and the 2 form state machines, Log service

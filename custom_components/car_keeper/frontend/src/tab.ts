@@ -1,7 +1,8 @@
 // The Cars tab of the Home Keeper panel. The panel sets `hass`, `narrow`, `route`
 // and `host`. The tab moves only with `host.navigate`. The `route` setter is the
 // only place that changes the view.
-import { call, getState, subscribe, type Hass, type State } from './api';
+import { call, type Hass, type State } from './api';
+import { LiveState } from './live';
 import { confirmDestructive } from './dialog';
 import { formatDate, setLanguage, t, tn } from './i18n';
 import {
@@ -43,7 +44,17 @@ export class HomeKeeperCarsTab extends HTMLElement {
   private _route: Route = parseRoute('');
   private _state?: State;
   private _error = '';
-  private _unsub?: () => void;
+  private _live = new LiveState({
+    hass: () => this._hass,
+    onState: (state) => {
+      this._state = state;
+      this._error = '';
+    },
+    onError: (err) => {
+      this._error = errorText(err);
+    },
+    onDone: () => this._render(),
+  });
   private _ui: DetailUi = emptyUi();
   private _log?: LogForm;
   private _logError = '';
@@ -56,7 +67,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     setLanguage(hass.language);
-    if (first) void this._load(true);
+    if (first) this._live.hass();
   }
 
   set route(route: { path: string }) {
@@ -69,6 +80,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this._live.connected();
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
       root.addEventListener('click', (ev) => this._onClick(ev));
@@ -79,22 +91,12 @@ export class HomeKeeperCarsTab extends HTMLElement {
   }
 
   disconnectedCallback(): void {
-    this._unsub?.();
-    this._unsub = undefined;
+    this._live.disconnected();
   }
 
-  private async _load(withSubscribe: boolean): Promise<void> {
-    if (!this._hass) return;
-    try {
-      this._state = await getState(this._hass);
-      this._error = '';
-      if (withSubscribe && !this._unsub) {
-        this._unsub = await subscribe(this._hass, () => void this._load(false));
-      }
-    } catch (err) {
-      this._error = errorText(err);
-    }
-    this._render();
+  /** Read the state again, and wait for a load that started after this call. */
+  private _reload(): Promise<void> {
+    return this._live.reload();
   }
 
   private _go(route: Route, replace = false): void {
@@ -106,7 +108,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     try {
       const reply = await call(this._hass, service, data);
       if (done) this.host?.showToast(done);
-      await this._load(false);
+      await this._reload();
       return reply ?? {};
     } catch (err) {
       this.host?.showToast(errorText(err));
@@ -276,7 +278,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
       this._ui.odometer = '';
       this._ui.odometerError = '';
       this.host?.showToast(t('toast.reading_saved'));
-      await this._load(false);
+      await this._reload();
     } catch (err) {
       this._ui.odometerError = errorText(err);
       this._render();

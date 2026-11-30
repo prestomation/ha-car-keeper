@@ -61,6 +61,8 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **State machines** | `tests/unit/test_*_stateful.py` | A transition of the odometer, the job status, the service history, the Home Keeper sync or the preset registration that breaks an invariant of its Hypothesis model. CI runs them with `CK_STATEFUL_EXAMPLES=1000`. |
 | **Fixed property runs** | `tests/unit/hypothesis_profiles.py`, `tests/frontend/fc-profile.js` | A property test that passes or fails by luck. CI runs Hypothesis derandomized and fast-check with a fixed seed. An unknown profile name fails the run. |
 | **Fixed points** | `tests/unit/test_import_export.py` | An import of an export that loses or changes a field, and a second import that changes the data. |
+| **Live state of the tab and the cards** | `frontend/test/refresh-model.test.js` (fast-check) | A second `get_state` call while 1 is in flight, an old reply over a new one, a change that no read follows, and a subscription that stays open out of the document or does not come back with it. |
+| **Tab routes** | `frontend/test/route-property.test.js` (fast-check) | A route that does not read back from its path, and a path that throws instead of opening the garage. |
 | **Shared rules** | `tests/fixtures/shared/`, `frontend/test/shared-corpus.test.js` | A TypeScript copy of a rule that gives another output than the Python rule for the same case. |
 | **Pure core** | `tests/unit/test_pure_core.py` | A Home Assistant import in a pure module, and a module map that does not match the code. |
 | **API-surface drift** | `tests/unit/test_api_surface.py` | A service, event, payload field, websocket command, entity platform or HTTP view added to 1 registry and not to `api_surface.py`. |

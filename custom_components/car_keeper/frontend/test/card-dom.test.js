@@ -37,6 +37,38 @@ describe('cards', () => {
   });
 });
 
+describe('live changes of a card', () => {
+  it('subscribes again and reads again when the card comes back to the dashboard', async () => {
+    document.body.replaceChildren();
+    const state = structuredClone(GARAGE);
+    const fake = fakeHass({ state });
+    const live = new Set();
+    fake.hass.connection.subscribeMessage = async (cb) => {
+      live.add(cb);
+      return () => live.delete(cb);
+    };
+    const el = document.createElement('car-keeper-garage-card');
+    el.setConfig({ type: 'custom:car-keeper-garage-card' });
+    document.body.appendChild(el);
+    el.hass = fake.hass;
+    await flush();
+    expect(live.size).toBe(1);
+    // A view switch of the dashboard takes the card out and puts it back.
+    el.remove();
+    await flush();
+    expect(live.size).toBe(0);
+    state.cars.civic.name = 'Away';
+    document.body.appendChild(el);
+    await flush();
+    expect(live.size).toBe(1);
+    expect(el.shadowRoot.textContent).toContain('Away');
+    state.cars.civic.name = 'Back';
+    for (const cb of live) cb({ type: 'changed' });
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('Back');
+  });
+});
+
 describe('garage card', () => {
   it('shows the title and the empty state', async () => {
     const { $ } = mount('car-keeper-garage-card', { type: 'custom:car-keeper-garage-card' });

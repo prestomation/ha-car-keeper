@@ -48,9 +48,122 @@ describe('Cars tab', () => {
   it('loads again after a change message', async () => {
     const { fake } = mount();
     await flush();
+    const before = fake.calls('get_state').length;
     fake.push();
     await flush();
-    expect(fake.calls('get_state').length).toBe(2);
+    expect(fake.calls('get_state').length).toBe(before + 1);
+  });
+
+  it('shows the newest state when an older reply comes back last', async () => {
+    document.body.replaceChildren();
+    const pending = [];
+    let n = 0;
+    const { el, fake } = mount({
+      replies: {
+        get_state: () => {
+          n += 1;
+          if (n === 1) return garage();
+          return new Promise((resolve) => pending.push(resolve));
+        },
+      },
+    });
+    await flush();
+    fake.push();
+    fake.push();
+    await flush();
+    // 1 read is in flight. The second change waits for it instead of a second read.
+    expect(pending).toHaveLength(1);
+    const old = garage();
+    old.cars.civic.name = 'Old name';
+    pending[0](old);
+    await flush();
+    expect(pending).toHaveLength(2);
+    const fresh = garage();
+    fresh.cars.civic.name = 'New name';
+    pending[1](fresh);
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('New name');
+    expect(el.shadowRoot.textContent).not.toContain('Old name');
+    expect(fake.calls('get_state')).toHaveLength(3);
+  });
+
+  it('reads again when the subscription opens after a change that it missed', async () => {
+    document.body.replaceChildren();
+    const state = garage();
+    const fake = fakeHass({ state });
+    let open;
+    fake.hass.connection.subscribeMessage = () =>
+      new Promise((resolve) => {
+        open = () => resolve(() => undefined);
+      });
+    const el = document.createElement('home-keeper-cars-tab');
+    document.body.appendChild(el);
+    el.host = { apiVersion: 1, navigate: () => undefined, showToast: () => undefined };
+    el.route = { path: '' };
+    el.hass = fake.hass;
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('Civic');
+    // The store changes before the subscription is open, so no change message comes.
+    state.cars.civic.name = 'Renamed';
+    open();
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('Renamed');
+  });
+
+  it('closes a subscription that opens after the tab left the document', async () => {
+    document.body.replaceChildren();
+    const fake = fakeHass({ state: garage() });
+    let open;
+    let closed = 0;
+    fake.hass.connection.subscribeMessage = () =>
+      new Promise((resolve) => {
+        open = () =>
+          resolve(() => {
+            closed += 1;
+          });
+      });
+    const el = document.createElement('home-keeper-cars-tab');
+    document.body.appendChild(el);
+    el.host = { apiVersion: 1, navigate: () => undefined, showToast: () => undefined };
+    el.route = { path: '' };
+    el.hass = fake.hass;
+    await flush();
+    el.remove();
+    open();
+    await flush();
+    expect(closed).toBe(1);
+  });
+
+  it('subscribes again and reads again when the tab comes back to the document', async () => {
+    document.body.replaceChildren();
+    const state = garage();
+    const fake = fakeHass({ state });
+    const live = new Set();
+    fake.hass.connection.subscribeMessage = async (cb) => {
+      live.add(cb);
+      return () => live.delete(cb);
+    };
+    const el = document.createElement('home-keeper-cars-tab');
+    document.body.appendChild(el);
+    el.host = { apiVersion: 1, navigate: () => undefined, showToast: () => undefined };
+    el.route = { path: '' };
+    el.hass = fake.hass;
+    await flush();
+    expect(live.size).toBe(1);
+    el.remove();
+    await flush();
+    expect(live.size).toBe(0);
+    // A change while the tab is away: the tab reads it when it comes back.
+    state.cars.civic.name = 'Away';
+    document.body.appendChild(el);
+    await flush();
+    expect(live.size).toBe(1);
+    expect(el.shadowRoot.textContent).toContain('Away');
+    // The new subscription brings the next change.
+    state.cars.civic.name = 'Back';
+    for (const cb of live) cb({ type: 'changed' });
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('Back');
   });
 
   it('shows the error of a failed read', async () => {
