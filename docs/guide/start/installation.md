@@ -29,6 +29,21 @@ sidebar.
 To change the unit of a new car later, open **Settings → Devices & services → Car
 Keeper** and select **Configure**. A car that you added keeps its own unit.
 
+## Update Car Keeper
+
+1. In HACS, open **Car Keeper** and select **Update**.
+2. Restart Home Assistant.
+
+Car Keeper reads the stored data of an older version with no manual step. The changes of
+each version are in the
+[release notes](https://prestomation.github.io/ha-car-keeper/docs/release-notes).
+
+To test a beta version, open **Car Keeper** in HACS and select **Redownload**. Turn on
+**Show beta versions**, then select the version.
+
+Update Home Keeper and Car Keeper together. A new Car Keeper can need a new Home Keeper.
+The [setup messages](#setup-messages) name the oldest Home Keeper that works.
+
 ## Setup messages
 
 If Home Keeper is not ready, the setup stops with 1 of these messages:
