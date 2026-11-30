@@ -15,7 +15,12 @@ above its definition: ``# parity: <rule>.<python_name>`` in Python and
 * a registered pair has no marker, or more than 1, on either side. A pair marked on 1
   side only is a twin that nothing holds to the other;
 * the vitest file of a rule does not call the TypeScript function, or the pytest file
-  does not name the Python function. Then the corpus does not test that pair.
+  does not call the Python function. Then the corpus does not test that pair.
+
+A definition is 1 line that starts with ``def <name>`` in Python, or with ``function``,
+``const`` or ``let`` and the name in TypeScript, with an optional ``export`` or
+``async``. Between a marker and its definition, only a decorator in Python and a doc
+comment (``/**``, ``*``, ``*/``) in TypeScript can stand.
 
 It reads files only and needs the standard library only. The same check runs in
 ``tests/unit/test_ci_parity.py`` and in the ``docs-audit`` job of ``lint.yml``.
@@ -52,7 +57,7 @@ def _is_lead_in(line: str, python: bool) -> bool:
     text = line.strip()
     if python:
         return text.startswith("@")
-    return text.startswith(("/*", "*", "//"))
+    return text.startswith(("/**", "*"))
 
 
 def _markers(path: Path, python: bool) -> list[tuple[str, int, str | None]]:
@@ -130,9 +135,9 @@ def check(root: Path = ROOT) -> list[str]:
                 errors.append(f"{marker}: {rule['vitest']} does not call {ts_name}")
             pytest_text = texts.get(rule.get("pytest", ""))
             if pytest_text is not None and not re.search(
-                rf"\b{re.escape(py_name)}\b", pytest_text
+                rf"\b{re.escape(py_name)}\(", pytest_text
             ):
-                errors.append(f"{marker}: {rule['pytest']} does not name {py_name}")
+                errors.append(f"{marker}: {rule['pytest']} does not call {py_name}")
 
     seen: dict[tuple[str, bool], int] = {}
     for path, python in _source_files(root):

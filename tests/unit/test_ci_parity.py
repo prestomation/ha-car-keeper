@@ -117,7 +117,7 @@ def test_a_function_that_the_file_does_not_define_fails(tmp_path: Path) -> None:
         f"units.group: {PY} does not define group",
         f"units.group: {TS} does not define group",
         f"units.group: {VITEST} does not call group",
-        f"units.group: {PYTEST} does not name group",
+        f"units.group: {PYTEST} does not call group",
         "units.group: 0 Python markers, expected 1",
         "units.group: 0 TypeScript markers, expected 1",
     ]
@@ -127,7 +127,23 @@ def test_a_pair_that_the_corpus_does_not_test_fails(tmp_path: Path) -> None:
     root = _tree(tmp_path, vitest="other(1)", pytest="u.other(1)")
     assert parity.check(root) == [
         f"units.convert: {VITEST} does not call convert",
-        f"units.convert: {PYTEST} does not name convert",
+        f"units.convert: {PYTEST} does not call convert",
+    ]
+
+
+def test_a_name_that_the_pytest_file_imports_but_does_not_call_fails(
+    tmp_path: Path,
+) -> None:
+    root = _tree(tmp_path, pytest="from units import convert\n")
+    assert parity.check(root) == [f"units.convert: {PYTEST} does not call convert"]
+
+
+def test_a_plain_comment_between_a_marker_and_its_definition_fails(
+    tmp_path: Path,
+) -> None:
+    ts = "// parity: units.convert\n// A note.\nexport function convert() {}\n"
+    assert parity.check(_tree(tmp_path, ts=ts)) == [
+        f"{TS}:1: the units.convert marker must sit above {TS}::convert"
     ]
 
 
@@ -141,9 +157,10 @@ def test_a_bad_pair_and_a_repeated_pair_fail(tmp_path: Path) -> None:
     root = _tree(
         tmp_path, functions=(("convert", "convert"), ("convert", "convert"), ("x",))
     )
-    errors = parity.check(root)
-    assert "units.convert: registered 2 times" in errors
-    assert "units: each function is [python_name, typescript_name]" in errors
+    assert parity.check(root) == [
+        "units.convert: registered 2 times",
+        "units: each function is [python_name, typescript_name]",
+    ]
 
 
 def test_main_reports_and_fails(tmp_path: Path, capsys, monkeypatch) -> None:
