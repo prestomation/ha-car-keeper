@@ -13,7 +13,7 @@ describe('pagesForChanges', () => {
     });
     expect(pages).toEqual([
       {title: 'Installation', route: '/docs/guide/installation'},
-      {title: 'Services and events', route: '/docs/guide/services'},
+      {title: 'Services', route: '/docs/guide/services'},
     ]);
   });
 
