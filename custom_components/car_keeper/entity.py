@@ -21,7 +21,6 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import projections
 from .const import DOMAIN, NAME
 from .coordinator import CarCoordinator
 from .store import today
@@ -62,9 +61,7 @@ class CarEntity(CoordinatorEntity[CarCoordinator]):
 
     def summary(self) -> dict[str, Any]:
         """The computed values of the car and its items."""
-        return projections.car_summary(
-            self.coordinator.store.state, self.car_id, today()
-        )
+        return self.coordinator.car_summary(self.car_id, today())
 
 
 def find_device(

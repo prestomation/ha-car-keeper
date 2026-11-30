@@ -11,6 +11,11 @@ Each call sends the origin ``car_keeper``, and the listeners ignore an event wit
 that origin, so a change never comes back as a loop. A pass runs at start, when
 Home Keeper becomes available, and after each store change. 1 pass runs at a time,
 and a change while it runs makes 1 more pass.
+
+A pass never holds the event loop. Each Home Keeper call and each store write is a
+step, and the pass yields to the loop after each step. A service call or a store
+write can finish without a real wait, so without the yield a big pass runs as 1
+long step of the loop.
 """
 
 from __future__ import annotations
@@ -178,13 +183,16 @@ class HomeKeeperSync:
     async def _call(
         self, service: str, data: dict[str, Any], *, response: bool = False
     ) -> Any:
-        return await self._hass.services.async_call(
-            HOME_KEEPER_DOMAIN,
-            service,
-            data,
-            blocking=True,
-            return_response=response,
-        )
+        try:
+            return await self._hass.services.async_call(
+                HOME_KEEPER_DOMAIN,
+                service,
+                data,
+                blocking=True,
+                return_response=response,
+            )
+        finally:
+            await asyncio.sleep(0)
 
     async def _run(self) -> None:
         await self._drain()
@@ -336,6 +344,7 @@ class HomeKeeperSync:
             return await method(*args, **kwargs)
         finally:
             self._writing = False
+            await asyncio.sleep(0)
 
     async def _drain(self) -> None:
         """Send the queued undos and stock moves. A refused entry is dropped."""
