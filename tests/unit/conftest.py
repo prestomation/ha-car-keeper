@@ -99,5 +99,6 @@ def _load_pure_modules() -> None:
 _load_pure_modules()
 
 
-# Load the Hypothesis profile before a test module builds its `settings` objects.
+# Load the Hypothesis profile before a test module or a helper such as `stateful.py`
+# builds its `settings` objects. pytest runs this conftest before it imports them.
 hypothesis_profiles.load()

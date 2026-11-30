@@ -42,8 +42,10 @@ def test_ci_is_derandomized_with_no_database() -> None:
 
 
 def test_dev_searches_with_a_new_seed() -> None:
+    # Also on a CI runner, where Hypothesis loads its own derandomized `ci` profile.
     dev = settings.get_profile("dev")
     assert dev.derandomize is False
+    assert dev.database is not None
     assert dev.deadline is None
 
 

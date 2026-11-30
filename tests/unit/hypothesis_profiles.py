@@ -26,9 +26,17 @@ ENV = "CK_HYPOTHESIS_PROFILE"
 DEFAULT = "dev"
 PROFILES = ("dev", "ci", "mutmut")
 
-settings.register_profile("dev", max_examples=100, deadline=None, print_blob=True)
+# Each profile starts from the built-in `default` profile. Hypothesis loads its own `ci`
+# profile when the `CI` variable is set, and a new profile inherits from the loaded one,
+# so without a parent `dev` is derandomized on a CI runner.
+_BASE = settings.get_profile("default")
+
+settings.register_profile(
+    "dev", parent=_BASE, max_examples=100, deadline=None, print_blob=True
+)
 settings.register_profile(
     "ci",
+    parent=_BASE,
     max_examples=100,
     deadline=None,
     derandomize=True,
@@ -37,6 +45,7 @@ settings.register_profile(
 )
 settings.register_profile(
     "mutmut",
+    parent=_BASE,
     max_examples=25,
     deadline=None,
     derandomize=True,
