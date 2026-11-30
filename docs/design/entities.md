@@ -7,13 +7,15 @@ implements:
   - custom_components/car_keeper/binary_sensor.py
   - custom_components/car_keeper/todo.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 920c496bf36e
+source_hash: f9fc0ca52619
 ---
 
 # Entities
 
 Each car has 1 device, `(car_keeper, <car id>)`, with 6 entities. The entities read the
-store through the coordinator, so a change shows at once with no poll.
+store through the coordinator, so a change shows at once with no poll. The coordinator
+computes the summary of a car 1 time for each store revision. The entities of the car
+share it, so a store write does not run the due rule again for each entity.
 
 ## Goals
 

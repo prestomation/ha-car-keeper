@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/task_plan.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: f29ddd71c1f1
+source_hash: 07614a41026a
 ---
 
 # Home Keeper link
@@ -80,7 +80,8 @@ compares times as UTC instants (`task_plan.instant`).
 each store change, and when a device or an entity of Car Keeper is created. A pass sends
 the queue of the store (`sync.undo`, `sync.stock`), then plans and runs the steps, and
 plans again until a plan is empty. 1 pass runs at a time. A change during a pass makes 1
-more pass.
+more pass. The pass yields to the event loop after each Home Keeper call and each store
+write, so a big pass never holds the loop.
 
 | What occurs | What the sync does |
 |---|---|

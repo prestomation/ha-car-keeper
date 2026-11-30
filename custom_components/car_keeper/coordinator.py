@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
+from . import projections
 from .const import DOMAIN, ISSUE_ODOMETER_DECREASED, PANEL_VERSION
 from .store import CarStore
 
@@ -48,6 +49,24 @@ class CarCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.presets: PresetSync
         self.tab_registered = False
         self.version = PANEL_VERSION
+        self._summaries: dict[str, dict[str, Any]] = {}
+        self._summaries_key: tuple[int, str] | None = None
+
+    def car_summary(self, car_id: str, day: str) -> dict[str, Any]:
+        """The computed values of 1 car. Each store revision computes them 1 time.
+
+        The entities of 1 car share the result, so a store write does not run the
+        evaluation of all jobs for each entity. Callers must not change the result.
+        """
+        key = (self.store.revision, day)
+        if key != self._summaries_key:
+            self._summaries = {}
+            self._summaries_key = key
+        if car_id not in self._summaries:
+            self._summaries[car_id] = projections.car_summary(
+                self.store.state, car_id, day
+            )
+        return self._summaries[car_id]
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Return the document. A local read never fails."""
