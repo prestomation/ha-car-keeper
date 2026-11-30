@@ -379,10 +379,14 @@ export class HomeKeeperCarsTab extends HTMLElement {
     } catch {
       caret = null;
     }
-    // An open question stays open when a store change renders the view again.
+    // An open question stays open when a store change renders the view again. The new
+    // markup takes it out of the document for a moment, and that takes its focus, so
+    // the button that had the focus gets it back.
     const confirm = root.querySelector('.ck-modal[data-confirm]');
+    const confirmFocus = confirm?.contains(active) ? active : null;
     root.innerHTML = `<style>${TAB_STYLES}</style><div class="ck-page ${this.narrow ? 'narrow' : ''}">${this._body()}</div>`;
     if (confirm) root.appendChild(confirm);
+    confirmFocus?.focus();
     if (focusKey) {
       const el = root.querySelector<HTMLInputElement>(`[data-k="${focusKey}"]`);
       el?.focus();
