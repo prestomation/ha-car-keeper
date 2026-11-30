@@ -20,6 +20,7 @@ class World {
     this.openSubs = 0; // The subscriptions that are open on the server.
     this.maxInFlight = 0;
     this.departed = false; // The tab left the document and did not come back.
+    this.subFailed = false; // The last subscribe call failed.
   }
 
   dispatch(event) {
@@ -27,7 +28,10 @@ class World {
     this.machine = state;
     for (const effect of effects) {
       if (effect === 'load') this.inFlight.push(this.version);
-      else if (effect === 'subscribe') this.pendingSubs += 1;
+      else if (effect === 'subscribe') {
+        this.pendingSubs += 1;
+        this.subFailed = false;
+      }
       else this.openSubs -= 1;
     }
     this.maxInFlight = Math.max(this.maxInFlight, this.inFlight.length);
@@ -42,13 +46,7 @@ class World {
 const cmd = (name, check, run) => ({ check, run, toString: () => name });
 
 const commands = [
-  fc.constant(
-    cmd('hass', () => true, (w) => {
-      // The first hass object subscribes, also out of the document.
-      if (!w.machine.hass) w.departed = false;
-      w.dispatch({ type: 'hass' });
-    }),
-  ),
+  fc.constant(cmd('hass', () => true, (w) => w.dispatch({ type: 'hass' }))),
   fc.constant(
     cmd('connect', (w) => !w.machine.connected, (w) => {
       w.departed = false;
@@ -88,10 +86,14 @@ const commands = [
   fc.constant(
     cmd('subscribe fails', (w) => w.pendingSubs > 0, (w) => {
       w.pendingSubs -= 1;
+      w.subFailed = true;
       w.dispatch({ type: 'subscribeFailed' });
     }),
   ),
 ];
+
+/** A new tab that is in the document. */
+const inDocument = () => refreshStep(refreshStart(), { type: 'connected' }).state;
 
 /** Let every call in flight finish, in order. */
 function settle(w) {
@@ -125,8 +127,14 @@ describe('refresh machine', () => {
         }
         settle(w);
         expect(w.inFlight).toEqual([]);
-        // A tab that left the document keeps no subscription open.
-        if (w.departed) expect(w.openSubs).toBe(0);
+        // A tab out of the document keeps no subscription open.
+        if (!w.machine.connected) expect(w.openSubs).toBe(0);
+        // A tab in the document with hass is live and shows the newest state, unless
+        // its last subscribe call failed.
+        if (w.machine.connected && w.machine.hass && !w.subFailed) {
+          expect(w.openSubs).toBe(1);
+          expect(w.shown).toBe(w.version);
+        }
         // A tab with `hass` that read the state once shows the newest version that a
         // change it heard of announced.
         if (w.live()) expect(w.shown).toBe(w.version);
@@ -138,7 +146,7 @@ describe('refresh machine', () => {
     let s = refreshStart();
     let step = refreshStep(s, { type: 'changed' });
     expect(step.effects).toEqual([]);
-    step = refreshStep(step.state, { type: 'hass' });
+    step = refreshStep(refreshStep(step.state, { type: 'connected' }).state, { type: 'hass' });
     expect(step.effects).toEqual(['load', 'subscribe']);
     s = step.state;
     expect(s).toMatchObject({ hass: true, loading: true, sub: 'pending' });
@@ -172,11 +180,11 @@ describe('refresh machine', () => {
 
   it('reads once more when the subscription opens', () => {
     // A change between the first read and the open subscription sends no message.
-    let s = refreshStep(refreshStart(), { type: 'hass' }).state;
+    let s = refreshStep(inDocument(), { type: 'hass' }).state;
     const during = refreshStep(s, { type: 'subscribed' });
     expect(during.effects).toEqual([]);
     expect(during.state.dirty).toBe(true);
-    s = refreshStep(refreshStep(refreshStart(), { type: 'hass' }).state, { type: 'loaded' }).state;
+    s = refreshStep(refreshStep(inDocument(), { type: 'hass' }).state, { type: 'loaded' }).state;
     const after = refreshStep(s, { type: 'subscribed' });
     expect(after.effects).toEqual(['load']);
   });
@@ -192,8 +200,35 @@ describe('refresh machine', () => {
     expect(refreshStep(s, { type: 'subscribeFailed' }).state.sub).toBe('none');
   });
 
+  it('subscribes again and reads again when the tab comes back', () => {
+    let s = refreshStep(refreshStart(), { type: 'connected' }).state;
+    s = refreshStep(s, { type: 'hass' }).state;
+    s = refreshStep(s, { type: 'loaded' }).state;
+    s = refreshStep(s, { type: 'subscribed' }).state;
+    s = refreshStep(s, { type: 'loaded' }).state;
+    s = refreshStep(s, { type: 'disconnected' }).state;
+    const back = refreshStep(s, { type: 'connected' });
+    expect(back.effects).toEqual(['load', 'subscribe']);
+    expect(back.state).toMatchObject({ connected: true, sub: 'pending', loading: true });
+  });
+
+  it('keeps a pending subscribe call when the tab comes back before it resolves', () => {
+    let s = refreshStep(refreshStart(), { type: 'connected' }).state;
+    s = refreshStep(s, { type: 'hass' }).state;
+    s = refreshStep(s, { type: 'disconnected' }).state;
+    const back = refreshStep(s, { type: 'connected' });
+    expect(back.effects).not.toContain('subscribe');
+    expect(back.state.sub).toBe('pending');
+  });
+
+  it('waits for the document before it subscribes', () => {
+    const early = refreshStep(refreshStart(), { type: 'hass' });
+    expect(early.effects).toEqual(['load']);
+    expect(early.state.sub).toBe('none');
+  });
+
   it('forgets a subscription that failed', () => {
-    let s = refreshStep(refreshStart(), { type: 'hass' }).state;
+    let s = refreshStep(inDocument(), { type: 'hass' }).state;
     s = refreshStep(s, { type: 'subscribeFailed' }).state;
     expect(s.sub).toBe('none');
     expect(refreshStep(s, { type: 'subscribed' }).state.sub).toBe('none');

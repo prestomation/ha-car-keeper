@@ -51,6 +51,14 @@ function load(state: RefreshState, effects: RefreshEffect[]): RefreshState {
   return { ...state, loading: true, dirty: false };
 }
 
+/** Subscribe, or keep the pending subscribe call that the tab marked to cancel. */
+function subscribe(state: RefreshState, effects: RefreshEffect[]): RefreshState {
+  if (state.sub === 'cancel') return { ...state, sub: 'pending' };
+  if (state.sub !== 'none') return state;
+  effects.push('subscribe');
+  return { ...state, sub: 'pending' };
+}
+
 /** The next state of the refresh, and the effects that the tab runs in order. */
 export function refreshStep(state: RefreshState, event: RefreshEvent): RefreshStep {
   const effects: RefreshEffect[] = [];
@@ -59,13 +67,12 @@ export function refreshStep(state: RefreshState, event: RefreshEvent): RefreshSt
     case 'hass':
       if (state.hass) break;
       next = load({ ...state, hass: true }, effects);
-      if (next.sub === 'none') {
-        effects.push('subscribe');
-        next = { ...next, sub: 'pending' };
-      }
+      if (next.connected) next = subscribe(next, effects);
       break;
     case 'connected':
+      // The tab missed each change while it was out of the document: read again.
       next = { ...state, connected: true };
+      if (next.hass) next = subscribe(load(next, effects), effects);
       break;
     case 'disconnected':
       next = { ...state, connected: false };

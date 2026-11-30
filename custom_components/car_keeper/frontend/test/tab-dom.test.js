@@ -134,6 +134,38 @@ describe('Cars tab', () => {
     expect(closed).toBe(1);
   });
 
+  it('subscribes again and reads again when the tab comes back to the document', async () => {
+    document.body.replaceChildren();
+    const state = garage();
+    const fake = fakeHass({ state });
+    const live = new Set();
+    fake.hass.connection.subscribeMessage = async (cb) => {
+      live.add(cb);
+      return () => live.delete(cb);
+    };
+    const el = document.createElement('home-keeper-cars-tab');
+    document.body.appendChild(el);
+    el.host = { apiVersion: 1, navigate: () => undefined, showToast: () => undefined };
+    el.route = { path: '' };
+    el.hass = fake.hass;
+    await flush();
+    expect(live.size).toBe(1);
+    el.remove();
+    await flush();
+    expect(live.size).toBe(0);
+    // A change while the tab is away: the tab reads it when it comes back.
+    state.cars.civic.name = 'Away';
+    document.body.appendChild(el);
+    await flush();
+    expect(live.size).toBe(1);
+    expect(el.shadowRoot.textContent).toContain('Away');
+    // The new subscription brings the next change.
+    state.cars.civic.name = 'Back';
+    for (const cb of live) cb({ type: 'changed' });
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('Back');
+  });
+
   it('shows the error of a failed read', async () => {
     const { $ } = mount({ replies: { get_state: () => Promise.reject(new Error('boom <b>')) } });
     await flush();
