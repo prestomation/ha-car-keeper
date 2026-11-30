@@ -1,4 +1,4 @@
-# Services and events
+# Services
 
 Each Car Keeper data action is a `car_keeper.*` service. An automation, a script or a
 voice assistant can do what the Cars tab does.
@@ -30,19 +30,4 @@ voice assistant can do what the Cars tab does.
 The full list of the services and their fields is in the
 [API reference](https://prestomation.github.io/ha-car-keeper/developer/api).
 
-## Events
-
-Each change fires a `car_keeper_<noun>_<verb>` event on the Home Assistant bus.
-
-| Event | When it fires |
-|---|---|
-| `car_keeper_car_added`, `_updated`, `_removed` | A car changes. |
-| `car_keeper_odometer_updated` | A reading is stored. |
-| `car_keeper_item_added`, `_updated`, `_removed` | A job changes. |
-| `car_keeper_item_due_soon` | A job enters its warning window. |
-| `car_keeper_item_overdue` | A job reaches a limit. |
-| `car_keeper_service_logged`, `_updated`, `_removed` | A service record changes. |
-| `car_keeper_settings_updated` | A setting changes. |
-| `car_keeper_data_imported` | An import is written. |
-
-The payload of each event is in [EVENTS.md](https://github.com/prestomation/ha-car-keeper/blob/main/docs/EVENTS.md).
+Each change that a service makes fires an event. Read [Events](events.md).
