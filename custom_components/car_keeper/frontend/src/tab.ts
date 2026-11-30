@@ -1,8 +1,8 @@
 // The Cars tab of the Home Keeper panel. The panel sets `hass`, `narrow`, `route`
 // and `host`. The tab moves only with `host.navigate`. The `route` setter is the
 // only place that changes the view.
-import { call, getState, subscribe, type Hass, type State } from './api';
-import { refreshIdle, refreshStart, refreshStep, type RefreshEvent, type RefreshState } from './refresh';
+import { call, type Hass, type State } from './api';
+import { LiveState } from './live';
 import { confirmDestructive } from './dialog';
 import { formatDate, setLanguage, t, tn } from './i18n';
 import {
@@ -44,10 +44,17 @@ export class HomeKeeperCarsTab extends HTMLElement {
   private _route: Route = parseRoute('');
   private _state?: State;
   private _error = '';
-  private _unsub?: () => void;
-  private _refresh: RefreshState = refreshStart();
-  /** The callers that wait for a load that started after their change. */
-  private _waiters: (() => void)[] = [];
+  private _live = new LiveState({
+    hass: () => this._hass,
+    onState: (state) => {
+      this._state = state;
+      this._error = '';
+    },
+    onError: (err) => {
+      this._error = errorText(err);
+    },
+    onDone: () => this._render(),
+  });
   private _ui: DetailUi = emptyUi();
   private _log?: LogForm;
   private _logError = '';
@@ -60,7 +67,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     const first = !this._hass;
     this._hass = hass;
     setLanguage(hass.language);
-    if (first) this._dispatch({ type: 'hass' });
+    if (first) this._live.hass();
   }
 
   set route(route: { path: string }) {
@@ -73,7 +80,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
   }
 
   connectedCallback(): void {
-    this._dispatch({ type: 'connected' });
+    this._live.connected();
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
       root.addEventListener('click', (ev) => this._onClick(ev));
@@ -84,56 +91,12 @@ export class HomeKeeperCarsTab extends HTMLElement {
   }
 
   disconnectedCallback(): void {
-    this._dispatch({ type: 'disconnected' });
-  }
-
-  /** Run 1 event of the refresh machine (`refresh.ts`) and its effects. */
-  private _dispatch(event: RefreshEvent): void {
-    const { state, effects } = refreshStep(this._refresh, event);
-    this._refresh = state;
-    for (const effect of effects) {
-      if (effect === 'load') void this._fetch();
-      else if (effect === 'subscribe') void this._subscribe();
-      else {
-        this._unsub?.();
-        this._unsub = undefined;
-      }
-    }
-    if (refreshIdle(this._refresh)) {
-      const waiters = this._waiters;
-      this._waiters = [];
-      for (const done of waiters) done();
-    }
-  }
-
-  /** The 1 `get_state` call in flight. The machine starts the next one after it. */
-  private async _fetch(): Promise<void> {
-    try {
-      this._state = await getState(this._hass as Hass);
-      this._error = '';
-    } catch (err) {
-      this._error = errorText(err);
-    }
-    this._render();
-    this._dispatch({ type: 'loaded' });
-  }
-
-  private async _subscribe(): Promise<void> {
-    try {
-      this._unsub = await subscribe(this._hass as Hass, () => this._dispatch({ type: 'changed' }));
-      this._dispatch({ type: 'subscribed' });
-    } catch (err) {
-      this._error = errorText(err);
-      this._render();
-      this._dispatch({ type: 'subscribeFailed' });
-    }
+    this._live.disconnected();
   }
 
   /** Read the state again, and wait for a load that started after this call. */
   private _reload(): Promise<void> {
-    const done = new Promise<void>((resolve) => this._waiters.push(resolve));
-    this._dispatch({ type: 'changed' });
-    return done;
+    return this._live.reload();
   }
 
   private _go(route: Route, replace = false): void {

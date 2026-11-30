@@ -3,7 +3,8 @@
 // marks a job done, and has no other control. With `max_height` (pixels) the list
 // scrolls inside the card; with no `max_height` the card grows with its content.
 // `min_height` (pixels) keeps the card at least that tall.
-import { call, getState, subscribe, type Hass, type State } from './api';
+import { call, type Hass, type State } from './api';
+import { LiveState } from './live';
 import { setLanguage, t } from './i18n';
 import { carRows, distance, itemRows, nextItem, type Rec } from './model';
 import { CARD_STYLES } from './styles';
@@ -50,13 +51,22 @@ abstract class BaseCard extends HTMLElement {
   protected _config: CardConfig = { type: '' };
   protected _state?: State;
   protected _message = '';
-  private _unsub?: () => void;
+  protected _live = new LiveState({
+    hass: () => this._hass,
+    onState: (state) => {
+      this._state = state;
+    },
+    onError: (err) => {
+      this._message = String((err as { message?: string })?.message ?? err);
+    },
+    onDone: () => this._render(),
+  });
 
   set hass(hass: Hass) {
     const first = !this._hass;
     this._hass = hass;
     setLanguage(hass.language);
-    if (first) void this._load(true);
+    if (first) this._live.hass();
   }
 
   getCardSize(): number {
@@ -64,6 +74,7 @@ abstract class BaseCard extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this._live.connected();
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
       root.addEventListener('click', (ev) => void this._onClick(ev));
@@ -72,21 +83,7 @@ abstract class BaseCard extends HTMLElement {
   }
 
   disconnectedCallback(): void {
-    this._unsub?.();
-    this._unsub = undefined;
-  }
-
-  protected async _load(withSubscribe: boolean): Promise<void> {
-    if (!this._hass) return;
-    try {
-      this._state = await getState(this._hass);
-      if (withSubscribe && !this._unsub) {
-        this._unsub = await subscribe(this._hass, () => void this._load(false));
-      }
-    } catch (err) {
-      this._message = String((err as { message?: string })?.message ?? err);
-    }
-    this._render();
+    this._live.disconnected();
   }
 
   protected _scroll(inner: string): string {
@@ -184,7 +181,7 @@ export class CarKeeperCarCard extends BaseCard {
     } catch (err) {
       this._message = String((err as { message?: string })?.message ?? err);
     }
-    await this._load(false);
+    await this._live.reload();
   }
 
   protected _body(): string {
