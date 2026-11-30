@@ -580,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not args.version:
-        parser.error("--version is required for every mode except --scan")
+        parser.error("--version is required except with --scan and --check-docs")
 
     if args.previous_tags:
         for tag in previous_tags(sys.stdin.read().split(), args.version):

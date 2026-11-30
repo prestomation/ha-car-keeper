@@ -120,6 +120,9 @@ def test_the_comments_come_from_the_script() -> None:
     assert "--comments" in collect
     assert '--prerelease "$PRERELEASE"' in collect
     assert 'DOCS_BASE="${SITE}next/"' in collect
+    # The bodies go through a file, so no output size limit applies.
+    assert "> /tmp/comments.json" in collect
+    assert "issues=" not in collect
     script = _notify_step("Comment and close")["with"]["script"]
     assert "body: entry.body" in script
     assert "Fixed in Car Keeper" not in script

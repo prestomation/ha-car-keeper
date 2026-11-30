@@ -289,13 +289,14 @@ jobs:
           # ci/release-issues.py, so the unit tests pin the exact text.
           SITE="https://${OWNER,,}.github.io/${REPO}/"
           if [ "$PRERELEASE" = "true" ]; then DOCS_BASE="${SITE}next/"; else DOCS_BASE="$SITE"; fi
-          ISSUES=$(python3 ci/release-issues.py --version "$VERSION" \
+          # The bodies go to a file, not to $GITHUB_OUTPUT, so their size has no
+          # output limit. The next step of this job reads the file.
+          python3 ci/release-issues.py --version "$VERSION" \
             --changelog /tmp/changelog.md --comments --docs-base "$DOCS_BASE" \
             --prerelease "$PRERELEASE" \
-            --release-url "$SERVER/$OWNER/$REPO/releases/tag/v$VERSION")
-          echo "issues=$ISSUES" >> "$GITHUB_OUTPUT"
+            --release-url "$SERVER/$OWNER/$REPO/releases/tag/v$VERSION" > /tmp/comments.json
           echo "Docs links go to $DOCS_BASE"
-          echo "Changelog references: $ISSUES"
+          echo "Changelog references: $(cat /tmp/comments.json)"
 
           # Cross-check: an issue referenced by a shipped commit but absent from the
           # changelog section will never be notified and never close. That is the one
@@ -333,7 +334,7 @@ jobs:
       - name: Comment and close
         uses: actions/github-script@v9
         env:
-          ISSUES: ${{ steps.collect.outputs.issues }}
+          COMMENTS_FILE: /tmp/comments.json
           MISSING: ${{ steps.collect.outputs.missing }}
           VERSION: ${{ steps.target.outputs.version }}
           PRERELEASE: ${{ steps.target.outputs.prerelease }}
@@ -343,7 +344,7 @@ jobs:
             const version = process.env.VERSION;
             const isBeta = process.env.PRERELEASE === 'true';
             const dryRun = process.env.DRY_RUN === 'true';
-            const entries = JSON.parse(process.env.ISSUES || '[]');
+            const entries = JSON.parse(require('fs').readFileSync(process.env.COMMENTS_FILE, 'utf8'));
             const missing = JSON.parse(process.env.MISSING || '[]');
 
             // Re-running the workflow must not post a second time. Each body starts
