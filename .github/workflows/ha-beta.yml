@@ -10,20 +10,20 @@ name: HA beta (early warning)
 # container suites against `beta` nightly. A failure here is the warning that a
 # breaking change is inbound — it gates nothing.
 #
-# The two jobs that matter most for advance notice are `upgrade` (which this
-# template does not ship — see below) and `typing`: upstream deprecations and
-# signature changes surface as type errors well before they surface as broken
-# behaviour, and a type check is the cheapest early warning there is.
+# The two jobs that matter most for advance notice are `upgrade` and `typing`:
+# upstream deprecations and signature changes surface as type errors well before
+# they surface as broken behaviour, and a type check is the cheapest early warning
+# there is.
 #
 # Anything resting on a Home Assistant framework contract — device registry, entity
 # registry, device automation — needs an assertion in the Docker tier, not just the
 # component tier: a mocked framework cannot see the contract change.
 #
-# Cross-version behaviour also deserves an *upgrade* test — boot a frozen older HA
-# against a seeded config dir, then boot the current one against the same dir so HA
-# runs its own migration in between. That needs fixtures specific to your domain, so
-# the template leaves it to you; add a `tests/upgrade` tier and a job here once your
-# integration stores anything HA migrates.
+# The `upgrade` job runs the upgrade tier (tests/upgrade) with the beta as the newer
+# Home Assistant: the oldest supported HA and Home Keeper write data, then the beta
+# and the Home Keeper of ci/home-keeper-presets.env boot on the same config dir.
+# integration.yml runs the same tier against `stable` on each PR, so both lanes
+# share their inputs.
 on:
   schedule:
     # 07:00 UTC daily — after HA's usual release/beta publishing window.
@@ -166,6 +166,46 @@ jobs:
         if: always()
         run: bash ci/e2e-compose.sh down -v
 
+  upgrade:
+    name: Upgrade oldest -> ${{ github.event.inputs.ha_tag || 'beta' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # No HA test harness: pytest-socket would block the real HTTP this tier needs.
+      - name: Install test dependencies
+        run: pip install pytest requests websockets
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: custom_components/car_keeper/frontend/package-lock.json
+
+      - name: Install frontend deps
+        run: npm ci --prefix custom_components/car_keeper/frontend
+
+      - name: Build panel JS
+        run: bash ci/build-panel.sh
+
+      # HA_TAG (the workflow env) is the newer Home Assistant of the upgrade.
+      - name: Run the upgrade tier
+        run: bash ci/test-upgrade.sh
+
+      # The tier starts its own containers inside pytest, so this reads the version
+      # label of the image that it pulled. Informational only, as in the other jobs.
+      - name: Report the version actually tested
+        if: always()
+        continue-on-error: true
+        run: |
+          docker image inspect "ghcr.io/home-assistant/home-assistant:${HA_TAG}" \
+            --format 'HA {{ index .Config.Labels "org.opencontainers.image.version" }}'
+
   typing:
     name: mypy against pre-release HA
     runs-on: ubuntu-latest
@@ -196,7 +236,7 @@ jobs:
 
   report:
     name: File a regression issue
-    needs: [integration, e2e, typing]
+    needs: [integration, e2e, upgrade, typing]
     # A job that hits its `timeout-minutes` ends as `cancelled`, not `failure`, so
     # `failure()` alone lets a timed-out nightly go quiet. `!cancelled()` stays true
     # when only a job timed out, and is false when someone cancels the whole run by
@@ -219,7 +259,8 @@ jobs:
             const body = `Nightly Home Assistant \`beta\` run failed: ${runUrl}\n\n` +
               `This integration may be broken on the next Home Assistant release. ` +
               `Check which job failed or timed out — \`typing\` points at a deprecated or changed ` +
-              `API, \`integration\`/\`e2e\` at behaviour that no longer works.`;
+              `API, \`integration\`/\`e2e\` at behaviour that no longer works, and \`upgrade\` ` +
+              `at data or a tab that an update of Home Assistant loses.`;
 
             // Make sure the label exists before searching or applying it.
             try {
@@ -253,11 +294,12 @@ jobs:
   # regression does not stay open. A manual run neither files nor closes.
   close-on-recovery:
     name: Close the regression issue
-    needs: [integration, e2e, typing]
+    needs: [integration, e2e, upgrade, typing]
     if: >
       github.event_name == 'schedule' &&
       needs.integration.result == 'success' &&
       needs.e2e.result == 'success' &&
+      needs.upgrade.result == 'success' &&
       needs.typing.result == 'success'
     runs-on: ubuntu-latest
     permissions:

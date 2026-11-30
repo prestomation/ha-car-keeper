@@ -16,7 +16,7 @@ summary: What each CI workflow gates, the mutation and typing gates, vale, and h
 | `e2e.yml` | Docker, the real Home Keeper and Playwright; uploads the report on a failure |
 | `walkthrough-preview.yml` | the walkthrough gif comment ([pr-workflow.md](pr-workflow.md#walkthrough-video)) |
 | `docs-preview.yml` | builds the docs site for a PR and links the changed pages |
-| `ha-beta.yml` | nightly against HA `beta`; gates nothing, files and closes `ha-beta-regression` |
+| `ha-beta.yml` | nightly against HA `beta`: Docker, browser and upgrade tiers, and mypy; gates nothing, files and closes `ha-beta-regression` |
 | `pytest_coverage.yml` | runs the coverage; `post_coverage_to_pr.yml` posts the comment |
 | `release.yml` | tags and publishes on merge ([changelog-and-release.md](changelog-and-release.md)) |
 | `preview-release.yml` | an installable `X.Y.Z.dev<pr>` build for a labelled PR |
@@ -42,8 +42,9 @@ summary: What each CI workflow gates, the mutation and typing gates, vale, and h
   every check is green, then squash merge it like any other PR.
 - **Each job that starts the Home Assistant container runs `ci/fetch-home-keeper.sh`
   first.** Car Keeper needs a real Home Keeper for the tab and the tasks. That is
-  `integration.yml`, `e2e.yml`, `walkthrough-preview.yml` and both container jobs of
-  `ha-beta.yml`.
+  `integration.yml`, `e2e.yml`, `walkthrough-preview.yml` and the 3 container jobs of
+  `ha-beta.yml`. `ci/test-upgrade.sh` runs it for the 2 Home Keeper versions of the
+  upgrade tier.
 - `ci/setup-ci-deps.sh` installs every CI dependency (Python into `.venv`, npm, vale,
   ffmpeg, Docker, Chromium). It is idempotent and safe to run again; `FORCE=1` reinstalls
   and `SKIP_*` leaves a part alone. A SessionStart hook runs it; the log is
