@@ -107,6 +107,11 @@ in the rules files below. Read the file for your topic before you change code or
 - **The bullet says what a user gets.** No mechanism, no inventory.
 - **`(Fixes #N)` goes in the bullet's first paragraph.** It is what notifies and closes
   the issue. A bare `(#N)` does nothing.
+- **A bullet with `Fixes #N` ends with a `Docs:` line**: its guide pages, or `none`.
+  `--check-docs` fails a missing line
+  ([changelog-and-release.md](.amazonq/rules/changelog-and-release.md#the-docs-trailer)).
+- **A breaking change gets its own `### Changed` bullet** and a minor version.
+  Details: [changelog-and-release.md](.amazonq/rules/changelog-and-release.md#breaking-changes).
 - **Credit an outside contributor** with `(Thanks @user!)`.
 - **Never add an entry to a section whose version is already tagged.** Bump the version.
 - **A stable section covers everything since the last stable**, with a `### Fixed` list
