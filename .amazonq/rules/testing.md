@@ -113,9 +113,8 @@ Run the cheapest tier first.
 - `CK_HYPOTHESIS_PROFILE` picks `dev` (random seeds), `ci` (derandomized) or `mutmut` (no
   shrink), and the runner scripts export it. `CK_STATEFUL_EXAMPLES` sets the stateful count.
 - **A rule shared by Python and TypeScript has a golden corpus.** A Hypothesis test writes
-  the cases to `tests/fixtures/shared/`, and a vitest test replays the same file. A change
-  to a shared rule changes the corpus in the same commit. The registry of the shared rules
-  is `tests/fixtures/shared/registry.json`.
+  `tests/fixtures/shared/`, a vitest test replays it, and a rule change changes it. Its
+  `registry.json` lists each function pair, and `ci/parity.py` checks their `parity:` marks.
 - **A state machine of the tab has a fast-check model test.** `CK_FC_PROFILE` picks `ci`
   (fixed seed), `long` (by hand) or `stryker` (few runs). Do not pass `numRuns`.
 

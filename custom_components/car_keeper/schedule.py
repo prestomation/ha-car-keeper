@@ -48,6 +48,7 @@ def parse_date(value: str) -> dt.date:
     return dt.date.fromisoformat(value[:10])
 
 
+# parity: schedule.add_months
 def add_months(value: str, months: int) -> str:
     """*value* plus *months*. A day past the end of the month moves to its last day."""
     day = parse_date(value)
@@ -67,6 +68,7 @@ def worst(statuses: Iterable[str]) -> str:
     return max(statuses, key=lambda s: RANK[s], default=OK)
 
 
+# parity: schedule.daily_distance
 def daily_distance(readings: Iterable[Mapping[str, Any]], today: str) -> float | None:
     """The average distance a day over the last 90 days, or None.
 
@@ -118,6 +120,7 @@ def _limit_status(left: float, lead: float) -> str:
     return OK
 
 
+# parity: schedule.evaluate
 def evaluate(
     item: Mapping[str, Any],
     odometer: float | None,

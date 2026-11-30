@@ -29,6 +29,7 @@ def known(unit: str | None) -> bool:
     return unit in METRES
 
 
+# parity: units.convert
 def convert(value: float, from_unit: str, to_unit: str) -> float:
     """*value* in *from_unit*, as a value in *to_unit*.
 
@@ -46,21 +47,25 @@ def convert(value: float, from_unit: str, to_unit: str) -> float:
 # is used here.
 
 
+# parity: units.round_reading
 def round_reading(value: float) -> float:
     """An odometer value, rounded to 1 decimal."""
     return math.floor(float(value) * 10 + 0.5) / 10
 
 
+# parity: units.round_interval
 def round_interval(value: float) -> int:
     """A distance interval or a warning window, rounded to a whole unit."""
     return math.floor(float(value) + 0.5)
 
 
+# parity: units.round_template
 def round_template(value: float) -> int:
     """A starter interval in the unit of the car, rounded to 100."""
     return math.floor(float(value) / 100 + 0.5) * 100
 
 
+# parity: units.group_digits
 def group_digits(value: float) -> str:
     """A whole number with a comma between each group of 3 digits: ``15,000``.
 

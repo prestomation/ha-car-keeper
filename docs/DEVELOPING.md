@@ -64,6 +64,7 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **Live state of the tab and the cards** | `frontend/test/refresh-model.test.js` (fast-check) | A second `get_state` call while 1 is in flight, an old reply over a new one, a change that no read follows, and a subscription that stays open out of the document or does not come back with it. |
 | **Tab routes** | `frontend/test/route-property.test.js` (fast-check) | A route that does not read back from its path, and a path that throws instead of opening the garage. |
 | **Shared rules** | `tests/fixtures/shared/`, `frontend/test/shared-corpus.test.js` | A TypeScript copy of a rule that gives another output than the Python rule for the same case. |
+| **Parity markers** | `lint.yml` (`docs-audit`), `ci/parity.py`, `tests/unit/test_ci_parity.py` | A shared function with a marker on 1 side only, a marker above the wrong function, and a registered pair that the corpus tests do not call. |
 | **Pure core** | `tests/unit/test_pure_core.py` | A Home Assistant import in a pure module, and a module map that does not match the code. |
 | **API-surface drift** | `tests/unit/test_api_surface.py` | A service, event, payload field, websocket command, entity platform or HTTP view added to 1 registry and not to `api_surface.py`. |
 | **Generated API reference** | `tests/unit/test_generate_api_docs.py` | A surface in `api_surface.py` that the reference page leaves out. |
