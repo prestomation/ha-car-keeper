@@ -76,9 +76,9 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 **After a release:** `notify-issues` in `release.yml` comments on each `(Fixes #N)` issue
 that the release names, and closes it on a stable release (`ci/release-issues.py`).
 
-**Nightly, gating nothing:** `ha-beta.yml` runs the Docker and browser tiers against the
-Home Assistant beta and type-checks against a pre-release, then files and closes 1 reusable
-issue.
+**Nightly, gating nothing:** `ha-beta.yml` runs the Docker, browser and upgrade tiers against
+the Home Assistant beta and type-checks against a pre-release, then files and closes 1
+reusable issue.
 
 **In review:** the PR body (`.github/pull_request_template.md`) has these parts.
 
