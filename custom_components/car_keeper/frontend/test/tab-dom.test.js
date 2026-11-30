@@ -326,6 +326,39 @@ describe('Cars tab', () => {
     expect(later).toBe(0);
   });
 
+  it('keeps the focus in an open question when the store changes', async () => {
+    document.body.replaceChildren();
+    const { el, $, click, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="delete-car"]');
+    const focused = () => el.shadowRoot.activeElement;
+    expect(focused()).toBe($('[data-confirm-act="cancel"]'));
+    fake.push();
+    await flush();
+    expect(focused()).toBe($('[data-confirm-act="cancel"]'));
+    $('[data-confirm-act="ok"]').focus();
+    fake.push();
+    await flush();
+    expect(focused()).toBe($('[data-confirm-act="ok"]'));
+    // A second change with no new focus call keeps the same button.
+    fake.push();
+    await flush();
+    expect(focused()).toBe($('[data-confirm-act="ok"]'));
+  });
+
+  it('keeps the focus in the question when its button has a key of the view', async () => {
+    document.body.replaceChildren();
+    const { el, $, click, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="delete-car"]');
+    // A button of the question with the data-k of a control of the view behind it.
+    const cancel = $('[data-confirm-act="cancel"]');
+    cancel.dataset.k = 'delete-car';
+    fake.push();
+    await flush();
+    expect(el.shadowRoot.activeElement).toBe(cancel);
+  });
+
   it('keeps an open question when the store changes', async () => {
     const { $, click, fake } = mount({ state: garage() }, '/car/civic');
     await flush();
