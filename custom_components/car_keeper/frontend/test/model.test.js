@@ -9,6 +9,7 @@ import {
   addError,
   addReduce,
   addStart,
+  carRecordCounts,
   carRows,
   distance,
   itemRows,
@@ -30,6 +31,14 @@ describe('the fast-check profile', () => {
     // If `setupFiles` stops loading fc-profile.js, the model tests fall back to the
     // fast-check default of a random seed. This test fails first.
     expect(fc.readConfigureGlobal().numRuns).toBeGreaterThan(0);
+  });
+});
+
+describe('carRecordCounts', () => {
+  it('counts the jobs and the service records of 1 car', () => {
+    expect(carRecordCounts(GARAGE, 'civic')).toEqual({ jobs: 3, services: 1 });
+    expect(carRecordCounts(GARAGE, 'model3')).toEqual({ jobs: 2, services: 0 });
+    expect(carRecordCounts(GARAGE, 'nope')).toEqual({ jobs: 0, services: 0 });
   });
 });
 

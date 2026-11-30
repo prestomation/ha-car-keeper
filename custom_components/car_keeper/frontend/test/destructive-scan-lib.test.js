@@ -100,6 +100,47 @@ describe('the destructive-action scanner', () => {
     expect(violations.map((v) => v.callee)).toEqual(['_runImport']);
   });
 
+  it('flags a destructive service named as a string', () => {
+    const { violations } = scan(
+      file(`
+        class Tab {
+          _wire() { btn.addEventListener('click', () => void this._run('delete_x', { id: 1 })); }
+          _load() { void this._run('import_data', {}); }
+          _save() { void this._run('update_car', {}); void this._run('log_service', {}); }
+        }
+      `),
+    );
+    expect(violations.map((v) => v.key)).toEqual([
+      'panel-x.ts::_wire::delete_x',
+      'panel-x.ts::_load::import_data',
+    ]);
+    expect(violations[0]).toMatchObject({ callee: 'delete_x', line: 3 });
+  });
+
+  it('accepts a service string inside a confirmation, a comment or a longer string', () => {
+    const { violations } = scan(
+      file(`
+        class Tab {
+          _ask(root) {
+            confirmDestructive(root, { title: 'x', onConfirm: () => void this._run('delete_car', {}) });
+          }
+          // A comment that names 'delete_car' is not a call.
+          _label() { return t('confirm delete_car now'); }
+          _key() { return 'delete-car'; }
+        }
+      `),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it('honours an allowlist entry for a service string', () => {
+    const src = `function go() { run('remove_part'); }`;
+    expect(scan(file(src)).violations.map((v) => v.key)).toEqual(['panel-x.ts::go::remove_part']);
+    const { violations, stale } = scan(file(src), { 'panel-x.ts::go::remove_part': 'reason' });
+    expect(violations).toEqual([]);
+    expect(stale).toEqual([]);
+  });
+
   it('keeps offsets when it blanks text', () => {
     const src = "const a = 'x(';\n// c )\nfoo();";
     expect(blank(src)).toHaveLength(src.length);
