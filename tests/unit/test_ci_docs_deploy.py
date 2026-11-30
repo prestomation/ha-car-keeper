@@ -47,6 +47,8 @@ def test_the_next_deploy_cleans_only_next() -> None:
     assert nxt["if"] == "env.TARGET == 'next'"
     assert nxt["with"]["target-folder"] == "next"
     assert nxt["with"]["folder"] == "website/build"
+    # The clean removes the files of an older release from next/.
+    assert nxt["with"]["clean"] is True
 
 
 def test_the_next_build_has_its_own_base_url() -> None:

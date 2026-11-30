@@ -510,6 +510,13 @@ class TestCommandLine:
         # One line of JSON, so the workflow can write it to $GITHUB_OUTPUT.
         assert result.stdout.count("\n") == 1
 
+    def test_other_modes_need_a_version(self):
+        result = _run("--json")
+        assert result.returncode == 2
+        assert (
+            "--version is required except with --scan and --check-docs" in result.stderr
+        )
+
     def test_comments_needs_its_flags(self, changelog):
         result = _run("--version", "0.2.0b1", "--comments", changelog=changelog)
         assert result.returncode == 2

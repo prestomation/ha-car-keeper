@@ -6,7 +6,7 @@ implements:
   - .github/workflows/release.yml
   - .github/workflows/docs-deploy.yml
 related: [architecture]
-source_hash: 71a0cab7af74
+source_hash: 8f5a7e17b43d
 ---
 
 # Release and issue notices
@@ -77,8 +77,9 @@ bullet and the fix.
 
 ### The comment
 
-`render_comment` writes each comment. `--comments` gives `[{number, body}]` as 1 line of
-JSON, and the `Comment and close` step posts each body.
+`render_comment` writes each comment. `--comments` writes `[{number, body}]` as JSON to
+a file of the job, and the `Comment and close` step reads the file and posts each body.
+A file has no size limit, as a step output has.
 
 1. The marker `<!-- car-keeper-release vX.Y.Z -->`.
 2. The version, as a beta or as a stable.
@@ -102,7 +103,7 @@ log and to the run summary. It posts no comment. It never tags or publishes.
 ## Trade-offs
 
 - The comment text is built in Python, not in the workflow script. This gives 1 place
-  that unit tests pin, at the cost of a JSON hop between 2 steps.
+  that unit tests pin, at the cost of a JSON file between 2 steps.
 - The route map is a formula in Python. The unit tier needs no Node, and the build
   check catches a drift from `doc-map.mjs`.
 - A bad `Docs:` page at release time is dropped from the comment. A failed release
