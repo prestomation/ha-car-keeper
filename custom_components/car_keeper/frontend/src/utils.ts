@@ -23,14 +23,27 @@ export interface Route {
   params: Record<string, string>;
 }
 
+/** Decode 1 part of a path, or give null for a bad escape such as `%zz`. */
+function decodePart(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
+
 function readParams(pairs: string[]): Record<string, string> {
-  const params: Record<string, string> = {};
+  const entries: [string, string][] = [];
   for (const pair of pairs) {
     const at = pair.indexOf('=');
     if (at <= 0) continue;
-    params[decodeURIComponent(pair.slice(0, at))] = decodeURIComponent(pair.slice(at + 1));
+    const key = decodePart(pair.slice(0, at));
+    const value = decodePart(pair.slice(at + 1));
+    // A pair with a bad escape is left out, as a pair with no `=` is.
+    if (key !== null && value !== null) entries.push([key, value]);
   }
-  return params;
+  // `fromEntries` keeps a key such as `__proto__` as a plain parameter.
+  return Object.fromEntries(entries);
 }
 
 /**
@@ -42,7 +55,9 @@ function readParams(pairs: string[]): Record<string, string> {
 export function parseRoute(path: string): Route {
   const clean = (path || '').split('?')[0].replace(/^\/+|\/+$/g, '');
   const [segments, ...pairs] = clean.split(';');
-  const parts = segments.split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = segments.split('/').filter(Boolean).map(decodePart);
+  // A segment with a bad escape makes the path unknown: it opens the garage.
+  if (parts.includes(null)) return { view: 'garage', id: '', log: false, params: {} };
   const params = readParams(pairs);
   const route: Route = { view: 'garage', id: '', log: false, params };
   if (parts[0] === 'car' && parts[1] && parts.length <= 3) {
