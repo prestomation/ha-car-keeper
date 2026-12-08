@@ -177,6 +177,7 @@ async def test_rename_does_not_read_the_device_info_as_a_dict(
     await hass.async_block_till_done()
     device = find_device(dr.async_get(hass), car["id"], setup_entry.entry_id)
     assert device.name == "Civic 3" and device.model == "EX"
+    assert device.manufacturer == "Car Keeper"
 
 
 async def test_events(hass, setup_entry, call) -> None:
