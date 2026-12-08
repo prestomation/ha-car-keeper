@@ -12,7 +12,7 @@ from homeassistant.helpers import issue_registry as ir
 
 from custom_components.car_keeper import store as store_module
 from custom_components.car_keeper.const import DOMAIN
-from custom_components.car_keeper.entity import find_device
+from custom_components.car_keeper.entity import device_fields, device_info, find_device
 
 
 def _events(hass: HomeAssistant) -> list[Event[Any]]:
@@ -142,6 +142,41 @@ async def test_delete_and_rename_follow(hass, setup_entry, call) -> None:
     await hass.async_block_till_done()
     assert find_device(devices, car["id"], setup_entry.entry_id) is None
     assert er.async_get(hass).async_get(entity_id) is None
+
+
+def test_device_fields_match_the_device_info() -> None:
+    car = {"id": "c1", "name": "Civic", "make": "Honda", "model": "Civic", "year": 2020}
+    assert device_fields(car) == ("Civic", "Honda", "Civic 2020")
+    assert device_fields({"id": "c2", "name": "Van"}) == ("Van", "Car Keeper", None)
+    info = device_info(car)
+    # Read the attributes for a dataclass, and the keys for a dict.
+    # The code under test must not need either form.
+    fields = (
+        (info.name, info.manufacturer, info.model)
+        if hasattr(info, "name")
+        else (info["name"], info["manufacturer"], info["model"])
+    )
+    assert fields == device_fields(car)
+
+
+async def test_rename_does_not_read_the_device_info_as_a_dict(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    # A newer Home Assistant warns when code calls DeviceInfo.get(). A device info
+    # that raises on get() proves that a rename never reads one.
+    import custom_components.car_keeper.entity as entity_module
+
+    class NoGet(dict):
+        def get(self, *args, **kwargs):
+            raise AssertionError("DeviceInfo.get() must not be called")
+
+    car = await _car(hass, call)
+    real = entity_module.device_info
+    monkeypatch.setattr(entity_module, "device_info", lambda car: NoGet(real(car)))
+    await call("update_car", {"car_id": car["id"], "name": "Civic 3", "model": "EX"})
+    await hass.async_block_till_done()
+    device = find_device(dr.async_get(hass), car["id"], setup_entry.entry_id)
+    assert device.name == "Civic 3" and device.model == "EX"
 
 
 async def test_events(hass, setup_entry, call) -> None:

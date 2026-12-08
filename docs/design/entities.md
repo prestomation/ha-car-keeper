@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/binary_sensor.py
   - custom_components/car_keeper/todo.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: f9fc0ca52619
+source_hash: 3c58c64cedba
 ---
 
 # Entities
@@ -48,6 +48,9 @@ share it, so a store write does not run the due rule again for each entity.
 - `entity.async_track_cars` adds the entities of a new car after a store change, renames
   the device of a renamed car, and removes the device of a deleted car.
   `entity.find_device` uses `async_get_device_by_identifier` where Home Assistant has it.
+- `entity.device_fields` gives the name, the maker and the model of a car. The device info
+  and the rename both use it. Code never reads a `DeviceInfo` back: a newer Home Assistant
+  makes it a dataclass, and `.get()` on it is deprecated.
 - A check of a to-do item logs a service for the job, at today and the odometer of now.
   The list refuses every other change with `todo_only_check`.
 
