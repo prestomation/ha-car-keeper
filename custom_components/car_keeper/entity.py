@@ -26,14 +26,24 @@ from .coordinator import CarCoordinator
 from .store import today
 
 
+def device_fields(car: dict[str, Any]) -> tuple[str, str, str | None]:
+    """The name, the maker and the model of the device of a car.
+
+    Code reads these values here. It never reads them back from a `DeviceInfo`:
+    a newer Home Assistant makes that a dataclass and warns about `.get()`.
+    """
+    model = " ".join(str(v) for v in (car.get("model"), car.get("year")) if v)
+    return car["name"], car.get("make") or NAME, model or None
+
+
 def device_info(car: dict[str, Any]) -> DeviceInfo:
     """The device of a car."""
-    model = " ".join(str(v) for v in (car.get("model"), car.get("year")) if v)
+    name, manufacturer, model = device_fields(car)
     return DeviceInfo(
         identifiers={(DOMAIN, car["id"])},
-        name=car["name"],
-        manufacturer=car.get("make") or NAME,
-        model=model or None,
+        name=name,
+        manufacturer=manufacturer,
+        model=model,
     )
 
 
@@ -117,17 +127,14 @@ def async_track_cars(
         devices = dr.async_get(hass)
         for car_id, car in cars.items():
             device = find_device(devices, car_id, entry_id)
-            info = device_info(car)
+            name, manufacturer, model = device_fields(car)
             if device is not None and (
-                device.name != info.get("name")
-                or device.manufacturer != info.get("manufacturer")
-                or device.model != info.get("model")
+                device.name != name
+                or device.manufacturer != manufacturer
+                or device.model != model
             ):
                 devices.async_update_device(
-                    device.id,
-                    name=info.get("name"),
-                    manufacturer=info.get("manufacturer"),
-                    model=info.get("model"),
+                    device.id, name=name, manufacturer=manufacturer, model=model
                 )
 
     _sync()
