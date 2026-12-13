@@ -14,7 +14,7 @@
 | custom\_components/car\_keeper/const.py            |       51 |        0 |        0 |        0 |    100% |           |
 | custom\_components/car\_keeper/coordinator.py      |       53 |        2 |       10 |        3 |     92% |85, 112-\>110, 114 |
 | custom\_components/car\_keeper/diagnostics.py      |       10 |        0 |        0 |        0 |    100% |           |
-| custom\_components/car\_keeper/entity.py           |       73 |        7 |       20 |        1 |     87% |80, 141-146 |
+| custom\_components/car\_keeper/entity.py           |       76 |        7 |       20 |        1 |     88% |90, 148-153 |
 | custom\_components/car\_keeper/events.py           |       18 |        0 |        0 |        0 |    100% |           |
 | custom\_components/car\_keeper/frontend\_assets.py |       17 |        0 |        2 |        0 |    100% |           |
 | custom\_components/car\_keeper/history.py          |       33 |        0 |       12 |        0 |    100% |           |
@@ -36,7 +36,7 @@
 | custom\_components/car\_keeper/todo.py             |       38 |        3 |        6 |        1 |     91% | 63, 73-74 |
 | custom\_components/car\_keeper/units.py            |       30 |        0 |        6 |        0 |    100% |           |
 | custom\_components/car\_keeper/websocket\_api.py   |       62 |       13 |        8 |        1 |     77% |87-94, 110-111, 132-149 |
-| **TOTAL**                                          | **2814** |   **95** |  **792** |   **66** | **95%** |           |
+| **TOTAL**                                          | **2817** |   **95** |  **792** |   **66** | **95%** |           |
 
 
 ## Setup coverage badge
