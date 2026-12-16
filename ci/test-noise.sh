@@ -55,8 +55,8 @@ printf '\nck_noise_probe:\n' >> "$CONFIG/configuration.yaml"
 sed -i 's/custom_components.car_keeper: debug/custom_components.car_keeper: info/' \
   "$CONFIG/configuration.yaml"
 
-"${COMPOSE[@]}" up -d
-echo "[noise] Home Assistant ${HA_TAG:-stable} is starting on $CONFIG"
+HA_COMPOSE_PROJECT=ck-noise bash "$ROOT/ci/ha-start.sh"
+echo "[noise] Home Assistant ${HA_TAG:-stable} is ready on $CONFIG"
 
 # Same plugin flags as ci/test-python-integration.sh: this lane drives a real
 # container over HTTP, so pytest-socket and the in-process HA plugin must be off.
