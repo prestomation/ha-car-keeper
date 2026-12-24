@@ -41,7 +41,7 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **Pure core with no Home Assistant** | `test.yml` (`unit-no-ha`) | A Home Assistant import in a pure module. The job installs only `pytest`, `PyYAML` and `hypothesis`. |
 | **Oldest Home Assistant** | `test.yml`, `integration.yml` | A change that breaks the oldest supported Home Assistant, which `ci/oldest-ha.env` names. |
 | **Stale Home Assistant resolve** | `ci/check-ha-version.py` | pip that goes back to an old Home Assistant on an old Python, while the job stays green. |
-| **Prose linting** | `lint.yml` (vale) | AI-writing tells and breaks of the STE rules (`styles/STE/`) in the docs and the strings that Home Assistant shows. Scoped to the changed lines. |
+| **Prose linting** | `lint.yml` (vale) | AI-writing tells and breaks of the shared STE rules in the docs and the strings that Home Assistant shows. Scoped to the changed lines. |
 | **Docs audit** | `lint.yml` (`docs-audit`, `ci/docs.py check`) | A design doc that no longer matches its code, a source file that no design doc covers, a doc over its cap, history in a doc, a broken link, and a reference to a file or function that does not exist. |
 | **CHANGELOG release gap** | `ci/check-changelog-release-gap.py` | An entry in a section that is already tagged, `manifest.json` and `PANEL_VERSION` that differ, and a top section that no version bump releases. |
 | **CHANGELOG Docs lines** | `ci/release-issues.py --check-docs` | A bullet of the top section with `Fixes #N` and no `Docs:` line, and a `Docs:` page that is not a guide page in git or not a page of the built site. |
