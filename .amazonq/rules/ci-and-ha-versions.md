@@ -47,7 +47,8 @@ summary: What each CI workflow gates, the mutation and typing gates, vale, and h
   upgrade tier.
 - **Start the integration container with `ci/ha-start.sh`.** It pulls the image with
   retries, waits for "Home Assistant initialized" (not only HTTP) and prints the
-  container log when the start fails. Tests that start earlier see slow-callback noise.
+  container log when the start fails. `integration.yml`, the integration job of
+  `ha-beta.yml` and `ci/test-noise.sh` use it.
 - `ci/setup-ci-deps.sh` installs every CI dependency (Python into `.venv`, npm, vale,
   ffmpeg, Docker, Chromium). It is idempotent and safe to run again; `FORCE=1` reinstalls
   and `SKIP_*` leaves a part alone. A SessionStart hook runs it; the log is

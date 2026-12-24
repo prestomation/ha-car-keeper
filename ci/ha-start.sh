@@ -5,8 +5,8 @@ set -euo pipefail
 # 1. Pull the image with retries. A registry can drop a blob (`httpReadSeeker ... EOF`).
 # 2. Start the container.
 # 3. Wait until the HTTP API answers AND Home Assistant logs "Home Assistant initialized".
-#    The HTTP API answers before the integrations are set up. Tests that start then
-#    compete with the start-up work, and the debug mode of asyncio reports a slow callback.
+#    The HTTP API answers before the integrations are set up. Tests that start then can
+#    find a service or an entity missing.
 # 4. When the wait ends without success, print the container log and exit 1.
 #
 # Environment (all optional):
@@ -46,7 +46,10 @@ start=$SECONDS
 while [ $((SECONDS - start)) -lt "$TIMEOUT" ]; do
   code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/" 2>/dev/null || true)
   if [ "$code" = "200" ] || [ "$code" = "401" ]; then
-    if "${COMPOSE[@]}" logs --no-color homeassistant 2>&1 | grep -q "Home Assistant initialized"; then
+    # Read the whole log, then search it. With pipefail, `logs | grep -q` can fail on a
+    # match: grep stops at the match, and the log command then has nobody to write to.
+    log="$("${COMPOSE[@]}" logs --no-color homeassistant 2>&1 || true)"
+    if [[ "$log" == *"Home Assistant initialized"* ]]; then
       echo "Home Assistant is ready after $((SECONDS - start))s (HTTP $code)."
       exit 0
     fi
