@@ -1,6 +1,6 @@
 // The fast-check profile of tests/frontend/fc-profile.js. vitest.config.js loads it
 // before each test file, so the global settings here are the settings of every model test.
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { PROFILES, profileName } from './fc-profile.js';
 

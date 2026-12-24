@@ -1,7 +1,7 @@
 // Property tests of the routes of the tab (`parseRoute` and `buildPath` in utils.ts).
 // The URL is the state of the tab, so a route that does not come back the same from its
 // path loses a view, a car or a filter when the user reloads or shares the link.
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { buildPath, parseRoute, routeTo } from '../src/utils.ts';
 
@@ -26,16 +26,16 @@ const route = fc.oneof(
 );
 
 describe('routes', () => {
-  it('reads back each route from its path', () => {
-    fc.assert(
+  it('reads back each route from its path', async () => {
+    await fc.assert(
       fc.property(route, (r) => {
         expect(parseRoute(buildPath(r))).toEqual(r);
       }),
     );
   });
 
-  it('builds the same path from a path that it built', () => {
-    fc.assert(
+  it('builds the same path from a path that it built', async () => {
+    await fc.assert(
       fc.property(route, (r) => {
         const path = buildPath(r);
         expect(buildPath(parseRoute(path))).toBe(path);
@@ -43,8 +43,8 @@ describe('routes', () => {
     );
   });
 
-  it('leaves out a parameter with no value', () => {
-    fc.assert(
+  it('leaves out a parameter with no value', async () => {
+    await fc.assert(
       fc.property(route, text, (r, key) => {
         const withEmpty = { ...r, params: { ...r.params, [key]: '' } };
         expect(buildPath(withEmpty)).toBe(buildPath({ ...r, params: Object.fromEntries(Object.entries(withEmpty.params).filter(([, v]) => v !== '')) }));
@@ -52,8 +52,8 @@ describe('routes', () => {
     );
   });
 
-  it('gives each route a path that starts with 1 slash and has no query', () => {
-    fc.assert(
+  it('gives each route a path that starts with 1 slash and has no query', async () => {
+    await fc.assert(
       fc.property(route, (r) => {
         const path = buildPath(r);
         expect(path.startsWith('/')).toBe(true);
@@ -63,8 +63,8 @@ describe('routes', () => {
     );
   });
 
-  it('opens a known view for any path, and the garage for an unknown one', () => {
-    fc.assert(
+  it('opens a known view for any path, and the garage for an unknown one', async () => {
+    await fc.assert(
       fc.property(fc.oneof(rawPath, fc.string({ unit: 'binary', maxLength: 30 })), (path) => {
         const r = parseRoute(path);
         expect(['garage', 'car', 'add', 'settings']).toContain(r.view);
