@@ -178,9 +178,9 @@ does not bump the version or cut a real release. `preview-release.yml` does the 
 ## Home Keeper version in CI
 
 Car Keeper needs Home Keeper 0.35.0 or later (`const.HOME_KEEPER_MIN_VERSION`).
-`integration.yml` runs 1 lane on the tag `v0.35.0` and 1 lane on `main`. `e2e.yml`,
-`walkthrough-preview.yml` and `ha-beta.yml` use `main`. When Car Keeper needs a newer Home
-Keeper, change the tag in `integration.yml` and change `const.HOME_KEEPER_MIN_VERSION`.
+`integration.yml` runs 1 lane on the tag `v0.35.0` and 1 lane on the tag in
+`ci/home-keeper-presets.env`, as `e2e.yml` does. `ha-beta.yml` uses `main`. When Car Keeper
+needs a newer Home Keeper, change `v0.35.0` there and `const.HOME_KEEPER_MIN_VERSION`.
 
 ## Constraints
 

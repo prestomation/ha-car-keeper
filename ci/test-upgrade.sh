@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ck-upgrade-hk.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 OLD_REF="${HK_OLD_REF:-v$(sed -n 's/^HOME_KEEPER_MIN_VERSION = "\(.*\)"/\1/p' "$ROOT/custom_components/car_keeper/const.py")}"
-# The newest Home Keeper is the commit with register_presets.
+# The newest Home Keeper is the release with register_presets.
 # shellcheck source=ci/home-keeper-presets.env
 . "$ROOT/ci/home-keeper-presets.env"
 NEW_REF="${HK_NEW_REF:-$HOME_KEEPER_PRESETS_REF}"
