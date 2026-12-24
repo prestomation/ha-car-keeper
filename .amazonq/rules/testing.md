@@ -43,7 +43,7 @@ Run the cheapest tier first.
 - **The Docker and browser tiers use the real Home Keeper.** `ci/fetch-home-keeper.sh`
   copies it from `HOME_KEEPER_SRC`, or clones `HOME_KEEPER_REF` (a branch, a tag or a full
   SHA), into the git-ignored `tests/integration/.home_keeper/`. A lane that needs
-  `register_presets` runs the SHA of `ci/home-keeper-presets.env` with
+  `register_presets` runs the tag in `ci/home-keeper-presets.env` with
   `CK_EXPECT_PRESETS=1`; the oldest lane runs 0.35.0 and checks that the presets skip.
   A test of the tab skips when that Home Keeper has no `panel_tabs.py`.
 - A test that waits for the syncs uses

@@ -10,6 +10,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = ROOT / "ci" / "parity.py"
 
@@ -67,6 +69,10 @@ def _tree(
     return tmp_path
 
 
+@pytest.mark.skipif(
+    "mutants" in ROOT.parts,
+    reason="the source in the mutants/ copy of mutmut holds mutated code",
+)
 def test_the_repository_is_marked_on_both_sides() -> None:
     assert parity.check() == []
 
