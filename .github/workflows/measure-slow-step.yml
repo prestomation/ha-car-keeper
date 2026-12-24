@@ -15,27 +15,26 @@ concurrency:
 
 jobs:
   measure:
-    name: measure ${{ matrix.copy }}
+    name: measure ${{ matrix.copy }} (Marketplace ${{ matrix.marketplace }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        # Copies 1 to 3 take stack samples. Copies 4 to 6 do not, because the samples
-        # allocate objects too.
+        # Copies 1 to 3 run the fixture as it is. Copies 4 to 6 turn Marketplace off.
         include:
-          - { copy: 1, sample: "1" }
-          - { copy: 2, sample: "1" }
-          - { copy: 3, sample: "1" }
-          - { copy: 4, sample: "0" }
-          - { copy: 5, sample: "0" }
-          - { copy: 6, sample: "0" }
+          - { copy: 1, marketplace: "on" }
+          - { copy: 2, marketplace: "on" }
+          - { copy: 3, marketplace: "on" }
+          - { copy: 4, marketplace: "off" }
+          - { copy: 5, marketplace: "off" }
+          - { copy: 6, marketplace: "off" }
     env:
       HOME_KEEPER_REF: v0.40.0b4
       CK_EXPECT_PRESETS: "1"
       HA_TAG: stable
       COMPOSE_FILE: docker-compose.yml:probe/compose.yml
-      CKPROBE_SAMPLE: ${{ matrix.sample }}
+      CKPROBE_SAMPLE: "0"
       CKPROBE_OUT: /tmp/ckprobe-out
       CKPROBE_TIMES: /tmp/ckprobe-times.txt
     steps:
@@ -70,6 +69,10 @@ jobs:
 
       - name: Make the probe output directory
         run: mkdir -m 777 "$CKPROBE_OUT"
+
+      - name: Turn Marketplace off
+        if: matrix.marketplace == 'off'
+        run: python tests/integration/probe/marketplace_off.py tests/integration/ha_config
 
       - name: Start Home Assistant
         working-directory: tests/integration

@@ -81,7 +81,7 @@ def _on_gc(phase, info):
             f"GC gen={generation} ms={took * 1000:.0f} start={_gc_start:.3f} "
             f"end={end:.3f} epoch={time.time():.3f} thread={thread} "
             f"count={_gc_count} collected={info['collected']} "
-            f"objects={len(gc.get_objects())} in={_label()} "
+            f"in={_label()} "
             f"frames={_keeper_frames(sys._getframe())}"
         )
     if generation == 1:
@@ -152,4 +152,17 @@ if os.environ.get("CKPROBE_SAMPLE") == "1":
     threading.Thread(target=_sample, daemon=True, name="ckprobe").start()
 
 _write(f"START python={sys.version.split()[0]} threshold={gc.get_threshold()}")
+
+
+def _still_small():
+    """Write the count again each 5 s, so the last one shows how near a full one is."""
+    while True:
+        time.sleep(5)
+        _write(
+            f"NEAR epoch={time.time():.3f} small collections since the last full one: "
+            f"{sum(_alloc.values())}"
+        )
+
+
+threading.Thread(target=_still_small, daemon=True, name="ckprobe-near").start()
 atexit.register(lambda: _write(f"END stats={gc.get_stats()}"))

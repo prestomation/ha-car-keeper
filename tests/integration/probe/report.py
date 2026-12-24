@@ -25,7 +25,7 @@ def main() -> None:
                 at = float(found[1])
                 ran = [name for start, name in tests if float(start) <= at]
                 test = ran[-1] if ran else f"before the tests ({at - first:.1f} s)"
-            head = line.startswith(("GC", "STEP", "MIDDLE"))
+            head = line.startswith(("GC", "STEP", "MIDDLE", "NEAR"))
             print(f"[{test}] {line}" if head else f"    {line}")
 
 
