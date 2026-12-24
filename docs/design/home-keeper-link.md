@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/task_plan.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 07614a41026a
+source_hash: bd7976952aff
 ---
 
 # Home Keeper link
@@ -57,7 +57,7 @@ available, it tells its listeners, and the sync is 1 of them.
 | Car Keeper | Home Keeper |
 |---|---|
 | A car with a device | 1 managed appliance with the name, the make, the model and the area. Never the VIN or the plate: `list_assets` is open to each user. |
-| A job with a distance interval | A `sensor` task in `usage` mode on the odometer sensor of the car. `target` is the interval, `baseline` the reading of the base. A time interval is `also_every` with `combinator: any`. |
+| A job with a distance interval | A `sensor` task in `usage` mode on the attribute `reading` of the odometer sensor. `target` is the interval, `baseline` the reading of the base. A time interval is `also_every` with `combinator: any`. |
 | A job with only a time interval | A `floating` task in months, with `last_completed` from the base. |
 | A date job | A `one-off` task, due at the next due date. |
 | The parts of a job | The part links of the task (`set_task_consumable`). |
@@ -73,6 +73,12 @@ one. A completion of Home Keeper that no service holds, in the minute after the 
 a service with no completion, is the one that the service lost. A `records` step writes
 it to the store, so a lost store write never completes a task 2 times. The plan
 compares times as UTC instants (`task_plan.instant`).
+
+The attribute `reading` is in the unit of the car. Home Assistant converts the state to
+the unit of the home, so a task never reads the state. A task of 0.1.0b1 has no
+attribute. An `updates` step adds it, with the baseline. If such a task is due only
+because of the converted state (`task_plan.due_by_mistake`), 2 updates change its type to
+`use` and back, because Home Keeper then clears the due date with no completion.
 
 ### The sync
 

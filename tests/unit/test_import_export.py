@@ -16,7 +16,7 @@ import ex.models as m
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-VERSION = "0.1.0b1"
+VERSION = "0.1.0b2"
 NAMES = (
     st.text(alphabet="abcdefghij ", min_size=1, max_size=8).map(str.strip).filter(bool)
 )
