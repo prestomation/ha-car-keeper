@@ -30,8 +30,8 @@ permissions:
 
 # The Home Keeper branch, tag or commit that ci/fetch-home-keeper.sh clones.
 env:
-  # The commit with register_presets (ci/home-keeper-presets.env).
-  HOME_KEEPER_REF: 9f1335ffc6385919f117cce7417158297bb2aaed
+  # The release with register_presets (ci/home-keeper-presets.env).
+  HOME_KEEPER_REF: v0.40.0b4
   CK_EXPECT_PRESETS: "1"
 
 concurrency:

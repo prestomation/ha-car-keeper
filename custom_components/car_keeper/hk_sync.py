@@ -211,6 +211,8 @@ class HomeKeeperSync:
                 entity_ids=self._entity_ids(),
                 device_ids=self._device_ids(),
                 date_limits=self._date_limits(),
+                shown=self._shown(),
+                overdue=self._overdue(),
                 entry_id=self._entry.entry_id,
                 offset=offset_text(dt_util.now()),
             )
@@ -261,6 +263,29 @@ class HomeKeeperSync:
                 "date_limit"
             ]
         return out
+
+    def _shown(self) -> dict[str, float | None]:
+        """The state of the odometer sensor of each car, in the unit of the home."""
+        out: dict[str, float | None] = {}
+        for car_id, entity_id in self._entity_ids().items():
+            state = self._hass.states.get(entity_id) if entity_id else None
+            try:
+                out[car_id] = float(state.state) if state else None
+            except ValueError:
+                out[car_id] = None
+        return out
+
+    def _overdue(self) -> set[str]:
+        """The ids of the jobs that are due by their distance or their time."""
+        state = self._store.state
+        day = dt_util.now().date().isoformat()
+        return {
+            item_id
+            for item_id, item in state["items"].items()
+            if item["car_id"] in state["cars"]
+            and projections.evaluate_item(state, item, day, None)["status"]
+            == schedule.OVERDUE
+        }
 
     # ── Steps ────────────────────────────────────────────────────────────────
 

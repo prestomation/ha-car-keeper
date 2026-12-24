@@ -280,3 +280,17 @@ def test_schedule_corpus() -> None:
 @pytest.mark.parametrize("status", s.STATUSES)
 def test_ranks_are_ordered(status: str) -> None:
     assert s.RANK[status] == s.STATUSES.index(status)
+
+
+@pytest.mark.parametrize("daily", [None, 0.0, 40.0])
+def test_a_limit_that_is_reached_is_overdue_with_any_daily_distance(daily) -> None:
+    """The sync asks with no daily distance which jobs are due."""
+    by_time = _job(interval_distance=None, start={"date": "2020-01-01", "reading": 0.0})
+    assert _eval(by_time, daily=daily)["status"] == s.OVERDUE
+    assert _eval(by_time, odometer=None, daily=daily)["status"] == s.OVERDUE
+    by_distance = _job(interval_months=None)
+    limit = _eval(by_distance)["distance_limit"]
+    assert _eval(by_distance, odometer=limit, daily=daily)["status"] == s.OVERDUE
+    assert _eval(by_distance, odometer=limit - 0.1, daily=daily)["status"] == s.SOON
+    on_a_date = _job(kind="date", due_date=TODAY, interval_distance=None)
+    assert _eval(on_a_date, daily=daily)["status"] == s.OVERDUE

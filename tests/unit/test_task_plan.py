@@ -46,6 +46,8 @@ def _plan(items, tasks, services=None, **kw):
         "entity_ids": {"c": "sensor.civic_odometer"},
         "device_ids": {"c": "dev"},
         "date_limits": {},
+        "shown": {},
+        "overdue": set(),
         "entry_id": ENTRY,
         "offset": "+02:00",
         **kw,
@@ -157,6 +159,7 @@ def test_desired_task_kinds() -> None:
         "recurrence_type": "sensor",
         "sensor": {
             "entity_id": "sensor.o",
+            "attribute": "reading",
             "mode": "usage",
             "target": 15000.0,
             "unit": "km",
@@ -252,8 +255,12 @@ def test_updates_and_meters() -> None:
     assert renamed["updates"] == [{"task_id": "t1", "fields": {"name": "Oil 2"}}]
     retarget = _plan([_item(hk_task_id="t1", interval_distance=10000)], [_linked()])
     (step,) = retarget["updates"]
-    assert step["fields"]["sensor"]["target"] == 10000.0
+    want = _want(_item(interval_distance=10000), entity="sensor.civic_odometer")
+    assert step["fields"] == {"sensor": {**want["sensor"], "baseline": 1000.0}}
     assert retarget["meters"] == []
+    both = _plan([_item(hk_task_id="t1")], [_linked(target=1.0, baseline=500.0)])
+    assert both["updates"][0]["fields"]["sensor"]["baseline"] == 1000.0
+    assert both["meters"] == []
     meter = _plan([_item(hk_task_id="t1")], [_linked(baseline=500.0)])
     assert meter["meters"] == [{"task_id": "t1", "baseline": 1000.0}]
     broken = _ours("t1", name="Oil", device_id="dev", recurrence_type="sensor")
@@ -263,6 +270,86 @@ def test_updates_and_meters() -> None:
     assert switch == {"recurrence_type": "floating", "interval": 12, "unit": "months"}
     no_reading = _item(hk_task_id="t1", start={"date": "2026-01-01", "reading": None})
     assert _plan([no_reading], [_linked(baseline=5.0)])["meters"] == []
+    (step,) = _plan([no_reading], [_linked(mode="threshold")])["updates"]
+    assert "baseline" not in step["fields"]["sensor"]
+
+
+def _old(**kw):
+    """A due task of version 0.1.0b1: the binding has no attribute."""
+    task = {**_linked(), "next_due": "2026-06-01T08:00:00+00:00", **kw}
+    task["sensor"] = {
+        k: v for k, v in (task["sensor"] or {}).items() if k != "attribute"
+    }
+    return task
+
+
+def test_due_by_mistake() -> None:
+    # The start is 1000 and the interval 15000, so Home Keeper opens it at 16000.
+    assert tp.due_by_mistake(_old(), 16000.0)
+    assert not tp.due_by_mistake(_old(), 15999.9)
+    assert not tp.due_by_mistake(_old(), None)
+    assert not tp.due_by_mistake(_old(next_due=None), 16000.0)
+    assert not tp.due_by_mistake(_old(recurrence_type="floating"), 16000.0)
+    assert not tp.due_by_mistake(_old(sensor=None), 16000.0)
+    for key in ("baseline", "target"):
+        broken = _old()
+        del broken["sensor"][key]
+        assert not tp.due_by_mistake(broken, 16000.0)
+    now = {**_linked(), "next_due": "2026-06-01T08:00:00+00:00"}
+    assert not tp.due_by_mistake(now, 16000.0)
+
+
+def test_old_baseline() -> None:
+    old = _old()
+    old["sensor"]["baseline"] = 48280.32
+    # 48280.32 km is 30000 mi. The odometer is at 50000 mi, and shows 80467.2 km.
+    assert tp.old_baseline(old, 50000.0, 80467.2) == 30000.0
+    assert tp.old_baseline(old, None, 80467.2) is None
+    assert tp.old_baseline(old, 50000.0, None) is None
+    assert tp.old_baseline(old, 0.0, 0.0) is None
+    assert tp.old_baseline(_linked(), 50000.0, 80467.2) is None
+    assert tp.old_baseline(_old(sensor=None), 50000.0, 80467.2) is None
+
+
+def test_a_job_with_no_start_reading_keeps_its_baseline_and_its_due_date() -> None:
+    item = _item(hk_task_id="t1", start={"date": "2026-01-01", "reading": None})
+    old = _old()
+    state = {
+        "cars": {"c": {**CAR, "odometer": {"value": 20000.0}}},
+        "items": {"i": item},
+        "services": {},
+    }
+    plan = tp.plan_tasks(
+        state,
+        [old],
+        entity_ids={"c": "sensor.civic_odometer"},
+        device_ids={"c": "dev"},
+        date_limits={},
+        shown={"c": 40000.0},
+        overdue=set(),
+        entry_id=ENTRY,
+        offset="+02:00",
+    )
+    (step,) = plan["updates"]
+    assert set(step["fields"]) == {"sensor"}
+    assert step["fields"]["sensor"]["baseline"] == 500.0
+
+
+def test_a_task_that_is_due_by_mistake_is_closed_with_no_completion() -> None:
+    item = _item(hk_task_id="t1")
+    want = _want(item, entity="sensor.civic_odometer")
+    bind = {**want["sensor"], "baseline": 1000.0}
+    plan = _plan([item], [_old()], shown={"c": 16000.0})
+    assert plan["updates"] == [
+        {"task_id": "t1", "fields": {"recurrence_type": "use"}},
+        {"task_id": "t1", "fields": {"recurrence_type": "sensor", "sensor": bind}},
+    ]
+    assert not any(steps for key, steps in plan.items() if key != "updates")
+    only_bind = [{"task_id": "t1", "fields": {"sensor": bind}}]
+    due = _plan([item], [_old()], shown={"c": 16000.0}, overdue={"i"})
+    assert due["updates"] == only_bind
+    assert _plan([item], [_old()], shown={"c": 2000.0})["updates"] == only_bind
+    assert _plan([item], [_old()])["updates"] == only_bind
 
 
 def test_consumables() -> None:
@@ -412,6 +499,7 @@ def test_each_sensor_key_counts() -> None:
     assert tp._sensor_differs("sensor", want)
     for key, other in (
         ("entity_id", "sensor.other"),
+        ("attribute", None),
         ("mode", "threshold"),
         ("target", 1.0),
         ("unit", "mi"),

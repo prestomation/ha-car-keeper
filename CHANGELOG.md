@@ -5,6 +5,15 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b2]
+
+### Fixed
+
+- **Distance tasks in another unit.** A Home Keeper task now comes due at the right
+  distance for a car in miles in a metric home, or in kilometers in a US home. Check the
+  odometer and the service readings of such a car, because a task done in Home Keeper could
+  store them in the wrong unit.
+
 ## [0.1.0b1]
 
 ### Added

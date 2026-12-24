@@ -35,10 +35,12 @@ on:
         required: false
         default: "beta"
 
-# HOME_KEEPER_REF is the Home Keeper tag that ci/fetch-home-keeper.sh clones.
+# HOME_KEEPER_REF is the Home Keeper branch that ci/fetch-home-keeper.sh clones.
+# CK_EXPECT_PRESETS fails the run when that Home Keeper has no register_presets.
 env:
   HA_TAG: ${{ github.event.inputs.ha_tag || 'beta' }}
   HOME_KEEPER_REF: main
+  CK_EXPECT_PRESETS: "1"
 
 # A job that needs more asks for it in its own permissions block.
 permissions:
