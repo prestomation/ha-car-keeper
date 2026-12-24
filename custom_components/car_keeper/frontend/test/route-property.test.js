@@ -5,8 +5,14 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { buildPath, parseRoute, routeTo } from '../src/utils.ts';
 
-// Any text, also `/`, `;`, `=`, `%`, `?`, spaces and characters outside ASCII.
-const text = fc.string({ unit: 'binary', minLength: 1, maxLength: 12 });
+// Any text, also `/`, `;`, `=`, `%`, `?`, spaces and characters outside ASCII. All of
+// Unicode has too many characters to draw a separator by chance, so half of the draws
+// come from the separators.
+const char = fc.oneof(
+  fc.constantFrom('/', ';', '=', '%', '?', ' '),
+  fc.string({ unit: 'binary', minLength: 1, maxLength: 1 }),
+);
+const text = fc.string({ unit: char, minLength: 1, maxLength: 12 });
 // Keys also include the names that an object has on its prototype.
 const key = fc.oneof(text, fc.constantFrom('__proto__', 'constructor', 'toString'));
 const params = fc.dictionary(key, text, { maxKeys: 4 });
