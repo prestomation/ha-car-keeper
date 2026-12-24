@@ -247,6 +247,8 @@ class ReconcileMachine(RuleBasedStateMachine):
             entity_ids={CAR: ENTITY},
             device_ids={CAR: DEVICE},
             date_limits=date_limits,
+            shown={},
+            overdue=set(),
             entry_id=ENTRY,
             offset=OFFSET,
         )
@@ -350,7 +352,7 @@ class ReconcileMachine(RuleBasedStateMachine):
             if "interval" in want:
                 assert task.get("interval") == want["interval"]
             if "sensor" in want:
-                for key in ("entity_id", "target", "also_every"):
+                for key in ("entity_id", "attribute", "target", "also_every"):
                     assert task["sensor"].get(key) == want["sensor"].get(key)
 
     @invariant()

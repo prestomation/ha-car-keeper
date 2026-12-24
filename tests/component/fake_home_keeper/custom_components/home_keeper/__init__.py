@@ -83,15 +83,32 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             "source": dict(call.data.get("source") or {}),
             "sensor": dict(call.data.get("sensor") or {}) or None,
             "completions": [],
+            "next_due": None,
         }
         tasks[task["id"]] = task
         hass.bus.async_fire("home_keeper_task_created", _event_data(task))
         return {"task_id": task["id"]}
 
     async def update_task(call: ServiceCall) -> None:
+        if data.get("down"):
+            raise ServiceValidationError("Home Keeper is not loaded")
         _record("update_task", call)
         task = _task(call.data["task_id"])
+        old_type, old_sensor = task["recurrence_type"], task.get("sensor") or {}
         task.update({k: v for k, v in call.data.items() if k != "task_id"})
+        if task["recurrence_type"] != old_type:
+            # As in Home Keeper: a new type drops the binding and starts not due.
+            task["next_due"] = None
+            task["sensor"] = dict(call.data.get("sensor") or {}) or None
+        elif "sensor" in call.data:
+            # Home Keeper keeps the baseline while the binding reads the same value.
+            task["sensor"] = dict(call.data["sensor"])
+            same = all(
+                old_sensor.get(k) == task["sensor"].get(k)
+                for k in ("entity_id", "attribute")
+            )
+            if same and "baseline" in old_sensor:
+                task["sensor"].setdefault("baseline", old_sensor["baseline"])
         hass.bus.async_fire("home_keeper_task_updated", _event_data(task))
 
     async def delete_task(call: ServiceCall) -> None:

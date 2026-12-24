@@ -46,13 +46,16 @@ source_paths = ["custom_components/car_keeper"]
 # `.github/workflows/release.yml` to run the release workflow's publish decision.
 # `test_generate_api_docs.py` reads `website/scripts/doc-map.mjs` to check the page's
 # front matter against the route it is published at. `test_pure_core.py` reads the
-# design doc's module map and both mutation thresholds.
+# design doc's module map and both mutation thresholds. `test_ci_docs_deploy.py` reads
+# `website/docusaurus.config.ts`. It is a bare file, so it comes after
+# `website/scripts`, which makes its parent.
 also_copy = [
     "ci",
     "tests/integration/ha_config",
     "CHANGELOG.md",
     ".github/workflows",
     "website/scripts",
+    "website/docusaurus.config.ts",
     "docs",
     "stryker.conf.json",
     "pyproject.toml",
