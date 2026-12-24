@@ -258,6 +258,9 @@ def test_updates_and_meters() -> None:
     want = _want(_item(interval_distance=10000), entity="sensor.civic_odometer")
     assert step["fields"] == {"sensor": {**want["sensor"], "baseline": 1000.0}}
     assert retarget["meters"] == []
+    both = _plan([_item(hk_task_id="t1")], [_linked(target=1.0, baseline=500.0)])
+    assert both["updates"][0]["fields"]["sensor"]["baseline"] == 1000.0
+    assert both["meters"] == []
     meter = _plan([_item(hk_task_id="t1")], [_linked(baseline=500.0)])
     assert meter["meters"] == [{"task_id": "t1", "baseline": 1000.0}]
     broken = _ours("t1", name="Oil", device_id="dev", recurrence_type="sensor")
