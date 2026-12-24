@@ -72,7 +72,7 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **Docs site build** | `docs-preview.yml` | A guide page with no sidebar entry, a broken link or anchor, and a missing image. Posts a preview link. |
 | **Walkthrough capture** | `walkthrough-preview.yml` | A tour that no longer runs. A failed capture fails the check. |
 | **Preset rows** | `tests/unit/test_presets.py`, `ci/check_preset_keys.py` (`preset-keys.yml`) | A car preset row that the Home Keeper validator refuses, a preset id that changed (golden file), and a key that is not in its integration at the pinned commit or, each week, upstream. |
-| **Home Keeper presets pin** | `ci/home-keeper-presets.env`, `tests/unit/test_home_keeper_pin.py` | A lane that runs a Home Keeper with no `register_presets`, or 2 places with different SHAs. |
+| **Home Keeper presets pin** | `ci/home-keeper-presets.env`, `tests/unit/test_home_keeper_pin.py` | A lane that runs a Home Keeper with no `register_presets`, or 2 places with different tags. |
 | **Pinned actions and read-only tokens** | `tests/unit/test_ci_action_pins.py` | A third-party action that is not pinned in a job that can write. |
 | **HACS validation and hassfest** | `test.yml`, `hacs.yml` | Manifest, brand and repository problems that block an install. |
 | **Release consistency** | `release.yml` | A `manifest.json` version, `PANEL_VERSION` and CHANGELOG section that disagree. |
