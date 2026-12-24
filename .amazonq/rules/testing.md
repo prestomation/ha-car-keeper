@@ -43,7 +43,7 @@ Run the cheapest tier first.
 - **The Docker and browser tiers use the real Home Keeper.** `ci/fetch-home-keeper.sh`
   copies it from `HOME_KEEPER_SRC`, or clones `HOME_KEEPER_REF` (a branch, a tag or a full
   SHA), into the git-ignored `tests/integration/.home_keeper/`. A lane that needs
-  `register_presets` runs the SHA of `ci/home-keeper-presets.env` with
+  `register_presets` runs the tag in `ci/home-keeper-presets.env` with
   `CK_EXPECT_PRESETS=1`; the oldest lane runs 0.35.0 and checks that the presets skip.
   A test of the tab skips when that Home Keeper has no `panel_tabs.py`.
 - A test that waits for the syncs uses
@@ -64,8 +64,9 @@ Run the cheapest tier first.
 - **The container runs in Python dev mode** (`docker-compose.yml`). The last step of each
   `integration.yml` lane runs `python ci/check-ha-log.py --domain car_keeper` on the
   saved log. Read the grouped report. Fix a real finding. For a message that a test causes
-  on purpose, add a narrow regex and a reason to `ci/ha-log-allowlist.txt`. Never run the
-  gate on a log that you have not read once.
+  on purpose, add a narrow regex and a reason to `ci/ha-log-allowlist.txt`. Read each log
+  once before you run the gate. The seed turns Marketplace off, because its catalogs cause a
+  long garbage collection in the tests (`tests/unit/test_integration_fixture_clean.py`).
 
 ### Pick the tier for "test against real HA"
 
@@ -154,10 +155,10 @@ Run the cheapest tier first.
 
 ## The seeded fixture
 
-- The Docker and browser tiers seed 2 config entries in
-  `tests/integration/ha_config/.storage/core.config_entries`: Home Keeper and Car Keeper.
-  Both load at Home Assistant startup. That is what puts the card resource into the
-  served pages and the tab into the Home Keeper panel.
+- The Docker and browser tiers seed 3 config entries in
+  `tests/integration/ha_config/.storage/core.config_entries`: Home Keeper, Car Keeper and a
+  disabled Marketplace. Both keepers load at Home Assistant startup. That puts the card
+  resource into the served pages and the tab into the Home Keeper panel.
 - Home Assistant writes to that file at run time. After a local run, restore it with
   `git checkout`. Git ignores the rest of `.storage/`.
   `tests/unit/test_integration_fixture_clean.py` fails when a key that a run wrote

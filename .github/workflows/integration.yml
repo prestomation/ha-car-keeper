@@ -20,13 +20,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The stable lane runs the Home Keeper commit with register_presets
+        # The stable lane runs the Home Keeper release with register_presets
         # (ci/home-keeper-presets.env), and expects the car presets. The oldest lane
         # runs the oldest Home Assistant with the oldest Home Keeper
         # (const.HOME_KEEPER_MIN_VERSION), which has no presets: Car Keeper skips them.
         include:
           - ha: stable
-            home_keeper: 9f1335ffc6385919f117cce7417158297bb2aaed
+            home_keeper: v0.40.0b4
             presets: "1"
           - ha: oldest
             home_keeper: v0.35.0
@@ -127,8 +127,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      # The Home Keeper commit with register_presets (ci/home-keeper-presets.env).
-      HOME_KEEPER_REF: 9f1335ffc6385919f117cce7417158297bb2aaed
+      # The Home Keeper release with register_presets (ci/home-keeper-presets.env).
+      HOME_KEEPER_REF: v0.40.0b4
     steps:
       - uses: actions/checkout@v7
 

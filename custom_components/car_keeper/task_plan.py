@@ -13,16 +13,18 @@ link to the record of Car Keeper is ``managed_by.car_id`` for an appliance, and
 ``source.car_keeper.item_id`` for a task.
 
 This module is pure. It imports no Home Assistant code. The caller gives the entity
-id of each odometer sensor, the device id of each car and the time zone offset.
+id and the state of each odometer sensor, the device id of each car, the jobs that are
+due and the time zone offset.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from .const import DOMAIN
+from .units import round_reading
 
 INTEGRATION = DOMAIN
 
@@ -38,6 +40,11 @@ ASSET_LOCKED_FIELDS = ("name",)
 SENSOR = "sensor"
 FLOATING = "floating"
 ONE_OFF = "one-off"
+#: A Home Keeper type that is never due. A task has it only between 2 updates, to clear
+#: a due date (:func:`plan_tasks`).
+USE = "use"
+#: The attribute of the odometer sensor with the reading in the unit of the car.
+READING_ATTRIBUTE = "reading"
 #: The key of the part links in the ``source`` of a Home Keeper task.
 SOURCE_PARTS = "parts"
 #: The fields of a task that the plan compares. Home Keeper adds more.
@@ -189,6 +196,9 @@ def desired_task(
             return None
         sensor: dict[str, Any] = {
             "entity_id": entity_id,
+            # Home Assistant converts the state to the unit of the home. This
+            # attribute stays in the unit of the car.
+            "attribute": READING_ATTRIBUTE,
             "mode": "usage",
             "target": float(item["interval_distance"]),
             "unit": car.get("unit"),
@@ -208,7 +218,15 @@ def desired_task(
 def _sensor_differs(have: Any, want: Mapping[str, Any]) -> bool:
     if not isinstance(have, Mapping):
         return True
-    keys = ("entity_id", "mode", "target", "unit", "also_every", "combinator")
+    keys = (
+        "entity_id",
+        "attribute",
+        "mode",
+        "target",
+        "unit",
+        "also_every",
+        "combinator",
+    )
     return any(have.get(k) != want.get(k) for k in keys)
 
 
@@ -224,6 +242,42 @@ def _task_changes(task: Mapping[str, Any], want: Mapping[str, Any]) -> dict[str,
     if task.get("recurrence_type") != want["recurrence_type"]:
         changed["recurrence_type"] = want["recurrence_type"]
     return changed
+
+
+def due_by_mistake(task: Mapping[str, Any], shown: float | None) -> bool:
+    """True when Home Keeper opened *task* from the converted state of the odometer.
+
+    Version 0.1.0b1 bound a usage task to the state of the odometer sensor, not to its
+    attribute. *shown* is that state. Call this only for a job with a start reading that
+    is not due: with no start reading, Car Keeper cannot tell.
+    """
+    sensor = task.get("sensor") or {}
+    baseline = sensor.get("baseline")
+    target = sensor.get("target")
+    return (
+        task.get("recurrence_type") == SENSOR
+        and not sensor.get("attribute")
+        and task.get("next_due") is not None
+        and shown is not None
+        and baseline is not None
+        and target is not None
+        and shown - baseline >= target
+    )
+
+
+def old_baseline(
+    task: Mapping[str, Any], odometer: float | None, shown: float | None
+) -> float | None:
+    """The baseline of a task of 0.1.0b1, in the unit of the car.
+
+    For a job with no start reading, Home Keeper took the baseline from the state. Home
+    Keeper drops it when the binding changes, so the meter would start again from 0.
+    """
+    sensor = task.get("sensor") or {}
+    baseline = sensor.get("baseline")
+    if sensor.get("attribute") or baseline is None or odometer is None or not shown:
+        return None
+    return round_reading(baseline * odometer / shown)
 
 
 def completed_at(service: Mapping[str, Any], offset: str) -> str:
@@ -247,6 +301,8 @@ def plan_tasks(
     entity_ids: Mapping[str, str | None],
     device_ids: Mapping[str, str | None],
     date_limits: Mapping[str, str | None],
+    shown: Mapping[str, float | None],
+    overdue: Collection[str],
     entry_id: str,
     offset: str,
 ) -> dict[str, list[dict[str, Any]]]:
@@ -255,7 +311,10 @@ def plan_tasks(
     - ``adds``: a job with ``add_task`` and no task.
     - ``binds``: a task of a job that the job does not know yet.
     - ``forgets``: a job whose task the user deleted in Home Keeper.
-    - ``updates``: a task with a field that is not the field of its job.
+    - ``updates``: a task with a field that is not the field of its job. A task that
+      is due by mistake gets 2: Home Keeper clears the due date of a task that
+      changes its type, with no completion. *shown* is the state of the odometer
+      sensor of each car, and *overdue* the ids of the jobs that are due.
     - ``meters``: a usage task with a baseline that is not the reading of the base.
     - ``consumables``: a task whose parts are not the parts of its job.
     - ``completes``: a job of a service with no Home Keeper completion yet. The
@@ -339,9 +398,26 @@ def plan_tasks(
         if item.get("hk_task_id") != linked["id"]:
             plan["binds"].append({"item_id": item_id, "task_id": linked["id"]})
         changed = _task_changes(linked, want)
+        reading = base(item)["reading"]
+        state_now = shown.get(car["id"])
+        if (
+            reading is not None
+            and item_id not in overdue
+            and due_by_mistake(linked, state_now)
+        ):
+            plan["updates"].append(
+                {"task_id": linked["id"], "fields": {"recurrence_type": USE}}
+            )
+            changed["recurrence_type"] = want["recurrence_type"]
+        if "sensor" in changed:
+            start = reading
+            if start is None:
+                odometer = (car.get("odometer") or {}).get("value")
+                start = old_baseline(linked, odometer, state_now)
+            if start is not None:
+                changed["sensor"] = {**changed["sensor"], "baseline": start}
         if changed:
             plan["updates"].append({"task_id": linked["id"], "fields": changed})
-        reading = base(item)["reading"]
         sensor = linked.get("sensor") or {}
         if (
             want["recurrence_type"] == SENSOR

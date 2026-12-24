@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+import pytest
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 
 FAKE = "home_keeper_fake"
 
@@ -206,3 +208,219 @@ async def test_removing_car_keeper_releases_the_appliances(
     await hass.config_entries.async_remove(setup_entry.entry_id)
     await _settle(hass)
     assert asset["managed_by"] is None
+
+
+# The unit system of the home, the unit of the car, and the state that Home Assistant
+# gives an odometer of 30000 there.
+OTHER_UNIT = (
+    pytest.param(METRIC_SYSTEM, "mi", 48280.32, id="miles in a metric home"),
+    pytest.param(US_CUSTOMARY_SYSTEM, "km", 18641.13576712, id="km in a US home"),
+)
+
+
+def _home_keeper_reads(hass: HomeAssistant, sensor: dict[str, Any]) -> float:
+    """The value that Home Keeper reads for a binding (``sensor_watcher``)."""
+    state = hass.states.get(sensor["entity_id"])
+    attribute = sensor.get("attribute")
+    return float(state.attributes[attribute] if attribute else state.state)
+
+
+async def _far_car(hass, call, unit: str) -> tuple[dict, dict, dict]:
+    """A car at 30000 with a job each 10000. The car, the job and the task."""
+    car = (await call("add_car", {"name": "Far", "odometer": 30000, "unit": unit}))[
+        "car"
+    ]
+    fields = {"car_id": car["id"], "name": "Oil", "interval_distance": 10000}
+    job = (await call("add_item", fields))["item"]
+    await _settle(hass)
+    (task,) = _fake(hass)["tasks"].values()
+    return car, job, task
+
+
+@pytest.mark.parametrize(("units", "unit", "shown"), OTHER_UNIT)
+async def test_home_keeper_reads_the_unit_of_the_car(
+    hass, setup_entry, call, units, unit, shown
+) -> None:
+    hass.config.units = units
+    car, _job, task = await _far_car(hass, call, unit)
+    state = hass.states.get(task["sensor"]["entity_id"])
+    assert float(state.state) == pytest.approx(shown)
+    assert _home_keeper_reads(hass, task["sensor"]) == task["sensor"]["baseline"]
+    await call("set_odometer", {"car_id": car["id"], "value": 31000})
+    await _settle(hass)
+    read = _home_keeper_reads(hass, task["sensor"])
+    assert read - task["sensor"]["baseline"] == 1000
+
+
+@pytest.mark.parametrize(("units", "unit", "shown"), OTHER_UNIT)
+async def test_a_task_of_an_old_version_is_corrected(
+    hass, setup_entry, call, units, unit, shown
+) -> None:
+    hass.config.units = units
+    _car, job, task = await _far_car(hass, call, unit)
+    # The old version bound the state. Home Keeper took the converted state as the
+    # start of the meter, or opened the task too early.
+    task["sensor"].pop("attribute", None)
+    due_early = shown - 30000 >= 10000
+    task["sensor"]["baseline"] = 30000 if due_early else shown
+    task["next_due"] = "2026-12-01T08:00:00+00:00" if due_early else None
+    await setup_entry.runtime_data.sync.async_pass()
+    assert task["sensor"]["attribute"] == "reading"
+    assert task["sensor"]["baseline"] == 30000
+    assert task["recurrence_type"] == "sensor" and task["next_due"] is None
+    assert task["completions"] == [] and _calls(hass, "complete_task") == []
+    assert _store(setup_entry).state["items"][job["id"]]["hk_task_id"] == task["id"]
+
+
+async def test_a_task_that_is_due_stays_due(hass, setup_entry, call) -> None:
+    hass.config.units = METRIC_SYSTEM
+    car, _job, task = await _far_car(hass, call, "mi")
+    await call("set_odometer", {"car_id": car["id"], "value": 41000})
+    await _settle(hass)
+    task["sensor"].pop("attribute", None)
+    task["next_due"] = "2026-12-01T08:00:00+00:00"
+    await setup_entry.runtime_data.sync.async_pass()
+    assert task["sensor"]["attribute"] == "reading"
+    assert task["next_due"] == "2026-12-01T08:00:00+00:00"
+
+
+def _old_task(task: dict, *, baseline: float | None, due: str | None) -> None:
+    """Make *task* a task of version 0.1.0b1, which bound the state."""
+    task["sensor"].pop("attribute", None)
+    task["sensor"].pop("baseline", None)
+    if baseline is not None:
+        task["sensor"]["baseline"] = baseline
+    task["next_due"] = due
+
+
+DUE = "2026-12-01T08:00:00+00:00"
+
+
+@pytest.mark.parametrize("unit", ["km", "mi"])
+@pytest.mark.parametrize("home", [METRIC_SYSTEM, US_CUSTOMARY_SYSTEM], ids=["km", "mi"])
+@pytest.mark.parametrize(
+    ("case", "odometer", "start", "stays"),
+    [
+        ("by distance", 41000, "2026-06-01", True),
+        ("by time", 30000, "2020-01-01", True),
+        ("no reason", 30000, None, False),
+    ],
+)
+async def test_the_correction_never_closes_a_task_that_is_due(
+    hass, setup_entry, call, home, unit, case, odometer, start, stays
+) -> None:
+    """Home unit x car unit x why the task is due. Each task starts due."""
+    hass.config.units = home
+    car, job, task = await _far_car(hass, call, unit)
+    item = _store(setup_entry).state["items"][job["id"]]
+    if start:
+        item["interval_months"] = 12
+        item["start"]["date"] = start
+    if odometer != 30000:
+        await call("set_odometer", {"car_id": car["id"], "value": odometer})
+        await _settle(hass)
+    shown = float(hass.states.get(task["sensor"]["entity_id"]).state)
+    # The lowest start that makes the old version open the task from the state.
+    _old_task(task, baseline=min(30000, shown - 10000), due=DUE)
+    await setup_entry.runtime_data.sync.async_pass()
+    assert task["next_due"] == (DUE if stays else None), case
+    assert task["sensor"]["attribute"] == "reading"
+    assert task["sensor"]["baseline"] == 30000
+    assert task["completions"] == [] and _calls(hass, "complete_task") == []
+
+
+@pytest.mark.parametrize("unit", ["km", "mi"])
+@pytest.mark.parametrize("home", [METRIC_SYSTEM, US_CUSTOMARY_SYSTEM], ids=["km", "mi"])
+async def test_a_task_that_the_user_opened_stays_due(
+    hass, setup_entry, call, home, unit
+) -> None:
+    hass.config.units = home
+    _car, _job, task = await _far_car(hass, call, unit)
+    # The state does not reach the target, so only a user can have opened the task.
+    shown = float(hass.states.get(task["sensor"]["entity_id"]).state)
+    _old_task(task, baseline=shown - 9999, due=DUE)
+    await setup_entry.runtime_data.sync.async_pass()
+    assert task["next_due"] == DUE and task["sensor"]["baseline"] == 30000
+
+
+@pytest.mark.parametrize("due", [None, DUE])
+@pytest.mark.parametrize("unit", ["km", "mi"])
+@pytest.mark.parametrize("home", [METRIC_SYSTEM, US_CUSTOMARY_SYSTEM], ids=["km", "mi"])
+async def test_a_job_with_no_start_reading_keeps_its_meter(
+    hass, setup_entry, call, home, unit, due
+) -> None:
+    """Car Keeper cannot say if the job is due by distance, so a due task stays due."""
+    hass.config.units = home
+    car, job, task = await _far_car(hass, call, unit)
+    _store(setup_entry).state["items"][job["id"]]["start"]["reading"] = None
+    entity_id = task["sensor"]["entity_id"]
+    start = float(hass.states.get(entity_id).state)
+    await call("set_odometer", {"car_id": car["id"], "value": 50000})
+    await _settle(hass)
+    _old_task(task, baseline=start, due=due)
+    await setup_entry.runtime_data.sync.async_pass()
+    assert task["next_due"] == due
+    assert task["sensor"]["attribute"] == "reading"
+    assert task["sensor"]["baseline"] == pytest.approx(30000, abs=0.1)
+
+
+@pytest.mark.parametrize(("units", "unit", "shown"), OTHER_UNIT)
+async def test_the_correction_runs_1_time(
+    hass, setup_entry, call, units, unit, shown
+) -> None:
+    hass.config.units = units
+    _car, _job, task = await _far_car(hass, call, unit)
+    _old_task(task, baseline=shown, due=None)
+    before = len(_calls(hass, "update_task"))
+    sync = setup_entry.runtime_data.sync
+    await sync.async_pass()
+    (update,) = _calls(hass, "update_task")[before:]
+    assert set(update) == {"task_id", "sensor"}
+    assert update["sensor"]["attribute"] == "reading"
+    assert update["sensor"]["baseline"] == 30000
+    assert _calls(hass, "set_task_meter") == _calls(hass, "complete_task") == []
+    # A user opens the task by hand and changes the unit of the home: no new update.
+    task["next_due"] = DUE
+    for home in (METRIC_SYSTEM, US_CUSTOMARY_SYSTEM):
+        hass.config.units = home
+        await sync.async_pass()
+    assert len(_calls(hass, "update_task")) == before + 1
+    assert task["next_due"] == DUE
+
+
+@pytest.mark.parametrize("due_now", [False, True])
+async def test_a_correction_that_stopped_half_way_is_finished(
+    hass, setup_entry, call, due_now
+) -> None:
+    hass.config.units = METRIC_SYSTEM
+    car, _job, task = await _far_car(hass, call, "mi")
+    _old_task(task, baseline=30000, due=DUE)
+    real = _fake(hass)["tasks"]
+    updates = 0
+
+    @callback
+    def _count(event: Any) -> None:
+        # The first update is done. Home Keeper goes away before the second one.
+        nonlocal updates
+        updates += 1
+        _fake(hass)["down"] = True
+
+    unsub = hass.bus.async_listen("home_keeper_task_updated", _count)
+    sync = setup_entry.runtime_data.sync
+    await sync.async_pass()
+    unsub()
+    assert updates == 1 and task["recurrence_type"] == "use"
+    _fake(hass)["down"] = False
+    if due_now:
+        # The car reaches the limit before the next pass.
+        await call("set_odometer", {"car_id": car["id"], "value": 40000})
+        await _settle(hass)
+    else:
+        await sync.async_pass()
+    assert real[task["id"]] is task and len(real) == 1
+    assert task["recurrence_type"] == "sensor"
+    # Home Keeper reads this binding, and opens the task again when it is due.
+    read = _home_keeper_reads(hass, task["sensor"])
+    due = read - task["sensor"]["baseline"] >= task["sensor"]["target"]
+    assert due is due_now
+    assert task["sensor"]["baseline"] == 30000 and task["completions"] == []
