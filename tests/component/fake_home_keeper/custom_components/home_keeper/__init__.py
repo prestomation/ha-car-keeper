@@ -90,6 +90,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return {"task_id": task["id"]}
 
     async def update_task(call: ServiceCall) -> None:
+        if data.get("down"):
+            raise ServiceValidationError("Home Keeper is not loaded")
         _record("update_task", call)
         task = _task(call.data["task_id"])
         old_type, old_sensor = task["recurrence_type"], task.get("sensor") or {}

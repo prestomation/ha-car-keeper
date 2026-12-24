@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/task_plan.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: bd7976952aff
+source_hash: 1b19e1134eb0
 ---
 
 # Home Keeper link
@@ -76,9 +76,12 @@ compares times as UTC instants (`task_plan.instant`).
 
 The attribute `reading` is in the unit of the car. Home Assistant converts the state to
 the unit of the home, so a task never reads the state. A task of 0.1.0b1 has no
-attribute. An `updates` step adds it, with the baseline. If such a task is due only
-because of the converted state (`task_plan.due_by_mistake`), 2 updates change its type to
-`use` and back, because Home Keeper then clears the due date with no completion.
+attribute. An `updates` step adds it, with the baseline. For a job with no start reading,
+the baseline is the old one in the unit of the car (`task_plan.old_baseline`). If a task is
+due only because of the converted state (`task_plan.due_by_mistake`), 2 updates change its
+type to `use` and back, because Home Keeper then clears the due date with no completion. A
+job that is due, or that has no start reading, keeps its due date. If the sync stops after
+the first update, the next pass sees the wrong type and sends the second one.
 
 ### The sync
 

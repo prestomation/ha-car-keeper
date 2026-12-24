@@ -202,6 +202,20 @@ def test_a_task_that_an_old_version_opened_too_early(api):
         assert fixed["sensor"]["baseline"] == 30000
         assert fixed["next_due"] is None
         assert not fixed.get("completions")
+        # A correction that stopped after its first update leaves this type.
+        _call(
+            api,
+            HK,
+            "update_task",
+            {"task_id": task["id"], "recurrence_type": "use"},
+        )
+        assert _task()["recurrence_type"] == "use"
+        _call(api, CK, "set_odometer", {"car_id": car_id, "value": 30002})
+        _wait(lambda: (_task().get("sensor") or {}).get("baseline") == 30000)
+        assert _task()["recurrence_type"] == "sensor" and _task()["next_due"] is None
+        # A job that is due by its distance opens again.
+        _call(api, CK, "set_odometer", {"car_id": car_id, "value": 40000})
+        _wait(lambda: _task().get("next_due"), timeout=30)
     finally:
         (asset,) = _ours(api, "assets", car_id)
         _call(api, CK, "delete_car", {"car_id": car_id})

@@ -24,6 +24,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 from .const import DOMAIN
+from .units import round_reading
 
 INTEGRATION = DOMAIN
 
@@ -247,18 +248,36 @@ def due_by_mistake(task: Mapping[str, Any], shown: float | None) -> bool:
     """True when Home Keeper opened *task* from the converted state of the odometer.
 
     Version 0.1.0b1 bound a usage task to the state of the odometer sensor, not to its
-    attribute. *shown* is that state. The caller knows that the job is not due.
+    attribute. *shown* is that state. Call this only for a job with a start reading that
+    is not due: with no start reading, Car Keeper cannot tell.
     """
     sensor = task.get("sensor") or {}
     baseline = sensor.get("baseline")
+    target = sensor.get("target")
     return (
         task.get("recurrence_type") == SENSOR
         and not sensor.get("attribute")
         and task.get("next_due") is not None
         and shown is not None
         and baseline is not None
-        and shown - baseline >= sensor["target"]
+        and target is not None
+        and shown - baseline >= target
     )
+
+
+def old_baseline(
+    task: Mapping[str, Any], odometer: float | None, shown: float | None
+) -> float | None:
+    """The baseline of a task of 0.1.0b1, in the unit of the car.
+
+    For a job with no start reading, Home Keeper took the baseline from the state. Home
+    Keeper drops it when the binding changes, so the meter would start again from 0.
+    """
+    sensor = task.get("sensor") or {}
+    baseline = sensor.get("baseline")
+    if sensor.get("attribute") or baseline is None or odometer is None or not shown:
+        return None
+    return round_reading(baseline * odometer / shown)
 
 
 def completed_at(service: Mapping[str, Any], offset: str) -> str:
@@ -379,14 +398,24 @@ def plan_tasks(
         if item.get("hk_task_id") != linked["id"]:
             plan["binds"].append({"item_id": item_id, "task_id": linked["id"]})
         changed = _task_changes(linked, want)
-        if item_id not in overdue and due_by_mistake(linked, shown.get(car["id"])):
+        reading = base(item)["reading"]
+        state_now = shown.get(car["id"])
+        if (
+            reading is not None
+            and item_id not in overdue
+            and due_by_mistake(linked, state_now)
+        ):
             plan["updates"].append(
                 {"task_id": linked["id"], "fields": {"recurrence_type": USE}}
             )
             changed["recurrence_type"] = want["recurrence_type"]
-        reading = base(item)["reading"]
-        if "sensor" in changed and reading is not None:
-            changed["sensor"] = {**changed["sensor"], "baseline": reading}
+        if "sensor" in changed:
+            start = reading
+            if start is None:
+                odometer = (car.get("odometer") or {}).get("value")
+                start = old_baseline(linked, odometer, state_now)
+            if start is not None:
+                changed["sensor"] = {**changed["sensor"], "baseline": start}
         if changed:
             plan["updates"].append({"task_id": linked["id"], "fields": changed})
         sensor = linked.get("sensor") or {}

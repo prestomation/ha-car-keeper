@@ -291,8 +291,48 @@ def test_due_by_mistake() -> None:
     assert not tp.due_by_mistake(_old(next_due=None), 16000.0)
     assert not tp.due_by_mistake(_old(recurrence_type="floating"), 16000.0)
     assert not tp.due_by_mistake(_old(sensor=None), 16000.0)
+    for key in ("baseline", "target"):
+        broken = _old()
+        del broken["sensor"][key]
+        assert not tp.due_by_mistake(broken, 16000.0)
     now = {**_linked(), "next_due": "2026-06-01T08:00:00+00:00"}
     assert not tp.due_by_mistake(now, 16000.0)
+
+
+def test_old_baseline() -> None:
+    old = _old()
+    old["sensor"]["baseline"] = 48280.32
+    # 48280.32 km is 30000 mi. The odometer is at 50000 mi, and shows 80467.2 km.
+    assert tp.old_baseline(old, 50000.0, 80467.2) == 30000.0
+    assert tp.old_baseline(old, None, 80467.2) is None
+    assert tp.old_baseline(old, 50000.0, None) is None
+    assert tp.old_baseline(old, 0.0, 0.0) is None
+    assert tp.old_baseline(_linked(), 50000.0, 80467.2) is None
+    assert tp.old_baseline(_old(sensor=None), 50000.0, 80467.2) is None
+
+
+def test_a_job_with_no_start_reading_keeps_its_baseline_and_its_due_date() -> None:
+    item = _item(hk_task_id="t1", start={"date": "2026-01-01", "reading": None})
+    old = _old()
+    state = {
+        "cars": {"c": {**CAR, "odometer": {"value": 20000.0}}},
+        "items": {"i": item},
+        "services": {},
+    }
+    plan = tp.plan_tasks(
+        state,
+        [old],
+        entity_ids={"c": "sensor.civic_odometer"},
+        device_ids={"c": "dev"},
+        date_limits={},
+        shown={"c": 40000.0},
+        overdue=set(),
+        entry_id=ENTRY,
+        offset="+02:00",
+    )
+    (step,) = plan["updates"]
+    assert set(step["fields"]) == {"sensor"}
+    assert step["fields"]["sensor"]["baseline"] == 500.0
 
 
 def test_a_task_that_is_due_by_mistake_is_closed_with_no_completion() -> None:
