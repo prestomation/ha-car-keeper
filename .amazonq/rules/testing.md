@@ -64,8 +64,9 @@ Run the cheapest tier first.
 - **The container runs in Python dev mode** (`docker-compose.yml`). The last step of each
   `integration.yml` lane runs `python ci/check-ha-log.py --domain car_keeper` on the
   saved log. Read the grouped report. Fix a real finding. For a message that a test causes
-  on purpose, add a narrow regex and a reason to `ci/ha-log-allowlist.txt`. Never run the
-  gate on a log that you have not read once.
+  on purpose, add a narrow regex and a reason to `ci/ha-log-allowlist.txt`. Read each log
+  once before you run the gate. The seed turns Marketplace off, because its catalogs cause a
+  long garbage collection in the tests (`tests/unit/test_integration_fixture_clean.py`).
 
 ### Pick the tier for "test against real HA"
 
