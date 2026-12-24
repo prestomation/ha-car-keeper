@@ -6,7 +6,7 @@
 // that leaves or comes back to the document) runs, and after each command the invariants
 // must hold. The world takes the truth from its own fakes, never from the fields of the
 // machine.
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { refreshIdle, refreshStart, refreshStep } from '../src/refresh.ts';
 
@@ -110,8 +110,8 @@ function settle(w) {
 }
 
 describe('refresh machine', () => {
-  it('keeps at most 1 load in flight, and shows the newest state when it is idle', () => {
-    fc.assert(
+  it('keeps at most 1 load in flight, and shows the newest state when it is idle', async () => {
+    await fc.assert(
       fc.property(fc.commands(commands, { maxCommands: 40 }), (cmds) => {
         const w = new World();
         for (const c of cmds) {

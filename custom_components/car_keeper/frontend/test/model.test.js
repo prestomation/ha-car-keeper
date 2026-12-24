@@ -1,7 +1,7 @@
 // Unit tests and model tests of `model.ts`. The 2 form state machines (Log service
 // and Add car) get fast-check model tests: a random list of actions runs against the
 // reducer and against a small model, and the 2 must agree after each step.
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   ADD_STEPS,
@@ -139,7 +139,7 @@ describe('Log service form', () => {
     });
   });
 
-  it('matches its model for each list of actions', () => {
+  it('matches its model for each list of actions', async () => {
     const ids = fc.constantFrom('a', 'b', 'c');
     const action = fc.oneof(
       ids.map((id) => ({ type: 'toggle', id })),
@@ -149,7 +149,7 @@ describe('Log service form', () => {
         value: fc.string({ maxLength: 6 }),
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(action, { maxLength: 30 }), (actions) => {
         let form = logStart([], '2026-01-01', null);
         const model = { items: new Set(), fields: { date: '2026-01-01', reading: '', cost: '', shop: '', notes: '' } };
@@ -218,7 +218,7 @@ describe('Add car form', () => {
     expect(addData({ ...form, year: '', odometer: '' })).not.toHaveProperty('year');
   });
 
-  it('matches its model for each list of actions', () => {
+  it('matches its model for each list of actions', async () => {
     const action = fc.oneof(
       fc.constant({ type: 'next' }),
       fc.constant({ type: 'back' }),
@@ -229,7 +229,7 @@ describe('Add car form', () => {
         value: fc.constantFrom('', 'Civic', '2018', '18', '-1', '500'),
       }),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(action, { maxLength: 40 }), (actions) => {
         let form = addStart('km', []);
         let step = 1;

@@ -116,8 +116,8 @@ Run the cheapest tier first.
 - **A rule shared by Python and TypeScript has a golden corpus.** A Hypothesis test writes
   `tests/fixtures/shared/`, a vitest test replays it, and a rule change changes it. Its
   `registry.json` lists each function pair, and `ci/parity.py` checks their `parity:` marks.
-- **A state machine of the tab has a fast-check model test.** `CK_FC_PROFILE` picks `ci`
-  (fixed seed), `long` (by hand) or `stryker` (few runs). Do not pass `numRuns`.
+- **A state machine of the tab has a fast-check model test**, with `await` on each `fc.assert`.
+  `CK_FC_PROFILE`: `ci` (fixed seed), `long` (by hand), `stryker` (few runs). Pass no `numRuns`.
 
 ## Dependencies
 
