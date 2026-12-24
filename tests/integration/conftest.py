@@ -12,6 +12,7 @@ it in a separate invocation / environment.
 
 from __future__ import annotations
 
+import os
 import time
 
 import pytest
@@ -19,6 +20,13 @@ import requests
 
 HA_URL = "http://localhost:8123"
 HA_STARTUP_TIMEOUT = 120  # seconds
+
+
+def pytest_runtest_logstart(nodeid: str) -> None:
+    """Measurement only: write the start of each test for probe/report.py."""
+    if path := os.environ.get("CKPROBE_TIMES"):
+        with open(path, "a", encoding="utf-8") as file:
+            file.write(f"{time.time():.3f} {nodeid}\n")
 
 
 def _wait_for_ha() -> None:

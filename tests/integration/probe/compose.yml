@@ -1,0 +1,9 @@
+# Measurement only: the probe of tests/integration/probe/sitecustomize.py.
+services:
+  homeassistant:
+    environment:
+      - PYTHONPATH=/ckprobe
+      - CKPROBE_SAMPLE=${CKPROBE_SAMPLE:-0}
+    volumes:
+      - ./probe:/ckprobe:ro
+      - ${CKPROBE_OUT:?}:/ckprobe-out

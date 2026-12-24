@@ -1,0 +1,136 @@
+name: Measure the slow sync step
+
+# Measurement only, for a draft PR that is not merged. Each copy runs the stable lane of
+# integration.yml with a probe in the container. The log gate is the same.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: measure-slow-step-${{ github.event.number }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: measure ${{ matrix.copy }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Copies 1 to 3 take stack samples. Copies 4 to 6 do not, because the samples
+        # allocate objects too.
+        include:
+          - { copy: 1, sample: "1" }
+          - { copy: 2, sample: "1" }
+          - { copy: 3, sample: "1" }
+          - { copy: 4, sample: "0" }
+          - { copy: 5, sample: "0" }
+          - { copy: 6, sample: "0" }
+    env:
+      HOME_KEEPER_REF: v0.40.0b4
+      CK_EXPECT_PRESETS: "1"
+      HA_TAG: stable
+      COMPOSE_FILE: docker-compose.yml:probe/compose.yml
+      CKPROBE_SAMPLE: ${{ matrix.sample }}
+      CKPROBE_OUT: /tmp/ckprobe-out
+      CKPROBE_TIMES: /tmp/ckprobe-times.txt
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # NOTE: deliberately NOT installing pytest-homeassistant-custom-component
+      # here — it pulls in pytest-socket, which blocks the real HTTP this tier
+      # needs. Only the lightweight REST deps are installed.
+      - name: Install integration test deps
+        run: pip install pytest requests websockets
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: custom_components/car_keeper/frontend/package-lock.json
+
+      - name: Install frontend deps
+        run: npm ci --prefix custom_components/car_keeper/frontend
+
+      - name: Build panel JS
+        run: bash ci/build-panel.sh
+
+      - name: Fetch Home Keeper
+        # Car Keeper needs a real Home Keeper for its tab and its tasks.
+        run: bash ci/fetch-home-keeper.sh
+
+      - name: Make the probe output directory
+        run: mkdir -m 777 "$CKPROBE_OUT"
+
+      - name: Start Home Assistant
+        working-directory: tests/integration
+        run: docker compose up -d
+
+      - name: Wait for Home Assistant to start
+        run: |
+          echo "Waiting for Home Assistant..."
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8123/api/ 2>/dev/null || true)
+            if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+              echo "Home Assistant is responding (HTTP $code, attempt $i)"
+              exit 0
+            fi
+            echo "Attempt $i/60 - HTTP $code - waiting..."
+            sleep 2
+          done
+          echo "Home Assistant failed to start within 120s"
+          (cd tests/integration && docker compose logs)
+          exit 1
+
+      - name: Show the Home Assistant version
+        continue-on-error: true
+        working-directory: tests/integration
+        run: docker compose exec -T homeassistant python -c "from homeassistant.const import __version__; print('HA', __version__)"
+
+      - name: Run integration tests
+        run: bash ci/test-python-integration.sh
+
+      # The probe writes its last line when Home Assistant stops, so the log steps
+      # come first. This step prints what it has now.
+      - name: Print the probe output
+        if: always()
+        run: python tests/integration/probe/report.py "$CKPROBE_OUT" "$CKPROBE_TIMES"
+
+      - name: Dump Home Assistant logs on failure
+        if: failure()
+        working-directory: tests/integration
+        run: docker compose logs homeassistant
+
+      # The 3 steps below run even when the tests fail. The log has the records of
+      # Home Keeper too. The gate reads only the records of car_keeper.
+      # The file name has the lane, so the 2 lanes never share an artifact.
+      - name: Save the Home Assistant log
+        if: always()
+        working-directory: tests/integration
+        run: docker compose logs --no-color homeassistant > "$GITHUB_WORKSPACE/ha-measure-${{ matrix.copy }}.log"
+
+      - name: Upload the Home Assistant log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ha-log-measure-${{ matrix.copy }}
+          path: ha-measure-${{ matrix.copy }}.log
+          retention-days: 7
+
+      - name: Check the Home Assistant log
+        if: always()
+        run: python ci/check-ha-log.py --domain car_keeper "ha-measure-${{ matrix.copy }}.log"
+
+      - name: Cleanup
+        if: always()
+        working-directory: tests/integration
+        run: docker compose down -v
