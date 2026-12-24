@@ -30,6 +30,7 @@ from .const import UNIT_MI
 from .coordinator import CarCoordinator
 from .entity import CarEntity, async_track_cars
 from .schedule import STATUSES
+from .task_plan import READING_ATTRIBUTE
 
 PARALLEL_UPDATES = 0
 
@@ -63,7 +64,7 @@ class OdometerSensor(CarEntity, SensorEntity):
         """The reading in the unit of the car, and where it came from."""
         odometer = self.car.get("odometer") or {}
         return {
-            "reading": odometer.get("value"),
+            READING_ATTRIBUTE: odometer.get("value"),
             "unit": self.car.get("unit"),
             "source": odometer.get("source"),
             "updated": odometer.get("updated"),

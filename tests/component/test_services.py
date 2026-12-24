@@ -231,7 +231,7 @@ async def test_export_and_import(setup_entry, call) -> None:
     car = await _car(call)
     await call("add_item", {"car_id": car["id"], "name": "Oil", "interval_months": 6})
     exported = await call("export_data")
-    assert exported["format"] == 1 and exported["version"] == "0.1.0b1"
+    assert exported["format"] == 1 and exported["version"] == "0.1.0b2"
     assert exported["data"]["cars"][0]["vin"] == "1HGCM82633A004352"
     preview = await call("import_data", {"document": exported, "dry_run": True})
     assert preview["ok"] and preview["dry_run"] and preview["records"] == 0

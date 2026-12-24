@@ -65,22 +65,24 @@ def test_a_car_gets_its_entities(api):
 
 
 def test_get_state_and_the_tab(ws):
-    # Home Keeper reloads its entry after the tasks of a new job, and the tab
-    # comes back after the reload.
+    # An older Home Keeper reloads its entry after a change of an appliance or a task,
+    # and the tab comes back after the reload. A reload can start between the 2 reads,
+    # so the test reads both again until both have the tab.
     deadline = time.monotonic() + 60
     while True:
         state = ws("car_keeper/get_state")
         assert state["success"], state
         result = state["result"]
-        if result["tab"] or time.monotonic() > deadline:
+        tabs = ws("home_keeper/get_panel_tabs")
+        rows = tabs["result"] if tabs["success"] else []
+        rows = rows["tabs"] if isinstance(rows, dict) else rows
+        tab = next((t for t in rows if t["companion"] == DOMAIN), None)
+        if (result["tab"] and tab) or time.monotonic() > deadline:
             break
         time.sleep(1)
-    assert result["tab"] is True and result["settings"]["unit"] == "km"
-    tabs = ws("home_keeper/get_panel_tabs")
     assert tabs["success"], tabs
-    rows = tabs["result"]
-    rows = rows["tabs"] if isinstance(rows, dict) else rows
-    tab = next(t for t in rows if t["companion"] == DOMAIN)
+    assert result["tab"] is True and result["settings"]["unit"] == "km"
+    assert tab, rows
     assert tab["id"] == "cars" and tab["element"] == "home-keeper-cars-tab"
     assert tab["module_url"].startswith("/car_keeper_static/cars-tab.js")
     assert tab["title"] == "Cars"

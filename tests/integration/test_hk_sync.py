@@ -60,6 +60,20 @@ def _ours(api, kind: str, car_id: str) -> list[dict]:
     ]
 
 
+def _delete_released(api, car_id: str, asset_id: str) -> None:
+    """Delete the appliance of a deleted car, and wait until Home Keeper is quiet."""
+    _wait(lambda: _ours(api, "tasks", car_id) == [])
+    _wait(
+        lambda: [
+            a
+            for a in _call(api, HK, "list_assets")["assets"]
+            if a["id"] == asset_id and a.get("managed_by") is None
+        ]
+    )
+    _call(api, HK, "delete_asset", {"asset_id": asset_id})
+    _wait(lambda: _home_keeper_loaded(api), timeout=60)
+
+
 def test_the_sync_with_the_real_home_keeper(api):
     _wait(lambda: _home_keeper_loaded(api), timeout=60)
     car = _call(
@@ -105,6 +119,8 @@ def test_the_sync_with_the_real_home_keeper(api):
         assert oil["recurrence_type"] == "sensor"
         assert oil["sensor"]["mode"] == "usage"
         assert oil["sensor"]["target"] == 10000
+        # The home is imperial and the car is in km, so the state is in miles.
+        assert oil["sensor"]["attribute"] == "reading"
         assert oil["sensor"]["baseline"] == 30000
         assert oil["sensor"]["also_every"]["unit"] == "months"
         assert by_name["Sync wipers"]["recurrence_type"] == "floating"
@@ -147,13 +163,60 @@ def test_the_sync_with_the_real_home_keeper(api):
         assert len(_completions()) == 1
     finally:
         _call(api, CK, "delete_car", {"car_id": car_id})
-    _wait(lambda: _ours(api, "tasks", car_id) == [])
-    released = _wait(
-        lambda: [
-            a
-            for a in _call(api, HK, "list_assets")["assets"]
-            if a["id"] == asset["id"] and a.get("managed_by") is None
-        ]
-    )
-    _call(api, HK, "delete_asset", {"asset_id": released[0]["id"]})
+    _delete_released(api, car_id, asset["id"])
+
+
+def test_a_task_that_an_old_version_opened_too_early(api):
+    """Version 0.1.0b1 bound the state, which is in miles in this imperial home."""
     _wait(lambda: _home_keeper_loaded(api), timeout=60)
+    car = _call(api, CK, "add_car", {"name": "Old car", "odometer": 30000})["car"]
+    car_id = car["id"]
+
+    def _task() -> dict:
+        rows = _ours(api, "tasks", car_id)
+        return rows[0] if rows else {}
+
+    try:
+        _call(
+            api,
+            CK,
+            "add_item",
+            {"car_id": car_id, "name": "Old oil", "interval_distance": 10000},
+        )
+        task = _wait(_task)
+        time.sleep(2)
+        old = {k: v for k, v in task["sensor"].items() if k != "attribute"}
+        # The state is 18641 mi, so a start of 5000 opens the task.
+        _call(
+            api,
+            HK,
+            "update_task",
+            {"task_id": task["id"], "sensor": {**old, "baseline": 5000}},
+        )
+        _wait(lambda: _task().get("next_due"), timeout=30)
+        _call(api, CK, "set_odometer", {"car_id": car_id, "value": 30001})
+        _wait(lambda: (_task().get("sensor") or {}).get("attribute"))
+        time.sleep(2)
+        fixed = _task()
+        assert fixed["id"] == task["id"] and fixed["recurrence_type"] == "sensor"
+        assert fixed["sensor"]["baseline"] == 30000
+        assert fixed["next_due"] is None
+        assert not fixed.get("completions")
+        # A correction that stopped after its first update leaves this type.
+        _call(
+            api,
+            HK,
+            "update_task",
+            {"task_id": task["id"], "recurrence_type": "use"},
+        )
+        assert _task()["recurrence_type"] == "use"
+        _call(api, CK, "set_odometer", {"car_id": car_id, "value": 30002})
+        _wait(lambda: (_task().get("sensor") or {}).get("baseline") == 30000)
+        assert _task()["recurrence_type"] == "sensor" and _task()["next_due"] is None
+        # A job that is due by its distance opens again.
+        _call(api, CK, "set_odometer", {"car_id": car_id, "value": 40000})
+        _wait(lambda: _task().get("next_due"), timeout=30)
+    finally:
+        (asset,) = _ours(api, "assets", car_id)
+        _call(api, CK, "delete_car", {"car_id": car_id})
+    _delete_released(api, car_id, asset["id"])
