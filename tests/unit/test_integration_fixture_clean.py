@@ -89,11 +89,11 @@ def _payload() -> dict:
 
 
 def test_seeded_config_entries_carry_no_runtime_state() -> None:
-    """The seed holds 1 entry for Home Keeper and 1 for Car Keeper."""
+    """The seed holds 1 entry each for Home Keeper, Car Keeper and Marketplace."""
     entries = _payload()["data"]["entries"]
     domains = sorted(entry.get("domain") for entry in entries)
-    assert domains == ["car_keeper", "home_keeper"], (
-        f"the seed should hold 1 Home Keeper and 1 Car Keeper entry, found {domains}. "
+    assert domains == ["car_keeper", "home_keeper", "marketplace"], (
+        f"the seed should hold 1 entry for each of the 3 domains, found {domains}. "
         f"A local container run adds its own. {RESTORE}"
     )
     for entry in entries:
@@ -103,6 +103,22 @@ def test_seeded_config_entries_carry_no_runtime_state() -> None:
             f"writes at runtime: {extra}. That means a local run was committed. "
             f"{RESTORE}"
         )
+
+
+def test_marketplace_is_off_and_the_keepers_are_on() -> None:
+    """Marketplace is a part of Home Assistant that every Docker tier turns off.
+
+    At start it downloads and loads its catalogs. Those made 90 to 118 of the about 133
+    small garbage collections after which Python runs a full one, so the full one came
+    during the keeper tests. It stops the event loop for 0.2 to 0.3 s, and the log gate
+    then blamed the code that ran at that moment. With Marketplace off, the count ends
+    at about 105 to 110, so many more tests in this tier can bring the pause back.
+
+    A disabled entry is how a user turns Marketplace off. With no entry, Home Assistant
+    adds one. This is not an exception in the log gate: a slow callback still fails it.
+    """
+    disabled = {e["domain"]: e["disabled_by"] for e in _payload()["data"]["entries"]}
+    assert disabled == {"car_keeper": None, "home_keeper": None, "marketplace": "user"}
 
 
 def test_seeded_config_entries_still_load_the_integrations() -> None:
