@@ -50,7 +50,7 @@ jobs:
   integration:
     name: Integration (HA ${{ github.event.inputs.ha_tag || 'beta' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -79,23 +79,9 @@ jobs:
         # Car Keeper needs a real Home Keeper for its tab and its tasks.
         run: bash ci/fetch-home-keeper.sh
 
+      # The same start as integration.yml. The script reads HA_TAG.
       - name: Start Home Assistant
-        working-directory: tests/integration
-        run: docker compose up -d
-
-      - name: Wait for Home Assistant to start
-        run: |
-          for i in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8123/api/ 2>/dev/null || true)
-            if [ "$code" = "200" ] || [ "$code" = "401" ]; then
-              echo "Home Assistant is responding (HTTP $code, attempt $i)"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "Home Assistant failed to start within 120s"
-          (cd tests/integration && docker compose logs)
-          exit 1
+        run: bash ci/ha-start.sh
 
       # Informational only: `continue-on-error` so a broken diagnostic can never
       # abort the suite it precedes. A one-line version `print` that raised took out
