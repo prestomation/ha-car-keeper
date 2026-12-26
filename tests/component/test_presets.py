@@ -73,7 +73,7 @@ async def test_an_older_home_keeper_gets_no_call_and_no_issue(
 async def test_presets_register_at_setup_and_go_at_unload(
     hass: HomeAssistant, persons, hk_entry, ws
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     calls = _add_services(hass)
     entry = MockConfigEntry(

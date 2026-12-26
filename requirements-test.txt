@@ -20,15 +20,6 @@ blockbuster
 # Linting / formatting (also enforced in CI by .github/workflows/lint.yml).
 ruff
 
-# The component tier (tests/component) runs against a REAL in-process Home
-# Assistant via this harness. It pulls in pytest-socket, which BLOCKS real
-# network access — so it must NOT be installed for the Docker integration tier
-# (tests/integration), and the two run as separate pytest invocations. The pure
-# unit tier (tests/unit) needs only `pip install pytest PyYAML hypothesis`.
-pytest-homeassistant-custom-component
-# Version limits for the harness, with the reason for each one.
--c constraints-test.txt
-
 # Provides the ``hass_frontend`` module that the ``frontend`` dependency imports
 # at setup. Without it the component tier can't set up the config entry (the
 # integration depends on ``frontend`` for the panel + card). Docker tier doesn't
