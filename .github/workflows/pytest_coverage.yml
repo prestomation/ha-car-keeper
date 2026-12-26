@@ -43,6 +43,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-test.txt
+          pip install -r requirements-ha-test.txt
 
       # The unit + component tiers only. The Docker integration tier needs a live
       # container and real sockets, which pytest-socket (pulled in by the HA
@@ -54,14 +55,14 @@ jobs:
       # component tier, that stub shadows the real integration and HA sets it up
       # to find no `async_setup_entry`. `--cov-append` on the second run
       # accumulates into the same `.coverage` the comment action reads.
-      # `-p no:homeassistant`: the harness plugin loads into every pytest run,
+      # `-p no:pytest_homeassistant`: the harness plugin loads into every pytest run,
       # and its autouse async fixture errors on each unit test.
       - name: Run unit tests with coverage
         env:
           # The derandomized profile, as in ci/test-python-unit.sh.
           CK_HYPOTHESIS_PROFILE: ci
         run: |
-          python -m pytest tests/unit -p no:homeassistant \
+          python -m pytest tests/unit -p no:pytest_homeassistant \
             --cov=custom_components/car_keeper --cov-report=
 
       - name: Run component tests with coverage
