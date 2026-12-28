@@ -23,4 +23,4 @@ for pair in "old:$OLD_REF" "new:$NEW_REF"; do
 done
 cd "$ROOT"
 HK_OLD_DIR="$WORK/old" HK_NEW_DIR="$WORK/new" \
-  python -m pytest tests/upgrade -v -rxX -p no:socket -p no:pytest_socket -p no:homeassistant "$@"
+  python -m pytest tests/upgrade -v -rxX -p no:socket -p no:pytest_socket -p no:pytest_homeassistant "$@"

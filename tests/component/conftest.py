@@ -1,6 +1,6 @@
 """Fixtures for the component tier: a real Home Assistant in the test process.
 
-``pytest-homeassistant-custom-component`` gives a real ``hass`` with real
+``pytest-homeassistant`` gives a real ``hass`` with real
 registries and config entries, and mocks the I/O. This tier pulls in
 ``pytest-socket``, so it never runs in the same pytest call as the Docker tier.
 
@@ -29,8 +29,6 @@ if str(_FAKE) not in sys.path:
 # ``sys.path``, and that directory has a regular ``custom_components`` package
 # that would hide Car Keeper and the fake.
 import custom_components  # noqa: E402, F401
-
-pytest_plugins = "pytest_homeassistant_custom_component"
 
 ALICE = "p_alice"
 BOB = "p_bob"
@@ -66,7 +64,7 @@ async def persons(hass, hass_admin_user, hass_read_only_user) -> dict[str, Any]:
 @pytest.fixture
 async def hk_entry(hass):
     """A loaded config entry of the fake Home Keeper."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     entry = MockConfigEntry(domain="home_keeper", title="Home Keeper")
     entry.add_to_hass(hass)
@@ -78,7 +76,7 @@ async def hk_entry(hass):
 @pytest.fixture
 async def setup_entry(hass, persons, hk_entry):
     """Set up Car Keeper from a new config entry and return the entry."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     from custom_components.car_keeper.const import DOMAIN
 
