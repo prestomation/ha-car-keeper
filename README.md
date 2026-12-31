@@ -48,16 +48,18 @@ service history.
 
 ## Installation
 
-Car Keeper is a custom repository for [HACS](https://hacs.xyz/). It requires Home
+Car Keeper is a custom repository for Home Assistant Marketplace. It requires Home
 Assistant 2026.1 or later and Home Keeper.
 
 1. Install [Home Keeper](https://github.com/prestomation/ha-home-keeper#installation).
-2. In HACS, add `https://github.com/prestomation/ha-car-keeper` as a custom repository of
-   the type **Integration**, or
-   [open it in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=prestomation&repository=ha-car-keeper&category=integration).
-3. Download Car Keeper and restart Home Assistant.
+2. Go to **Settings → Marketplace** and add `https://github.com/prestomation/ha-car-keeper`
+   as a custom repository of the type **Integration**, or
+   [open it in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=prestomation&repository=ha-car-keeper&category=integration).
+3. Install Car Keeper and restart Home Assistant.
 4. Add the integration from **Settings → Devices & services → Add integration → Car
    Keeper**.
+
+With Home Assistant before 2026.11, use HACS: the same link opens it there.
 
 The Home Keeper panel then has a **Cars** tab. The data is stored locally in 1 JSON
 document, `.storage/car_keeper`.
