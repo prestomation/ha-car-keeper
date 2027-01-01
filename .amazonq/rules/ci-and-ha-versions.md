@@ -36,8 +36,9 @@ summary: What each CI workflow gates, the mutation and typing gates, vale, and h
 - **Each workflow sets `permissions: contents: read` at the top.** A job that needs more
   asks for it in its own block. A job with no block gets the repository default token,
   so `test_ci_action_pins.py` counts it as a write job and requires pinned actions.
-- `pytest_coverage.yml` runs the PR's code with no write token. `post_coverage_to_pr.yml`
-  runs from the base branch on `workflow_run` and never checks the PR out.
+- In `pytest_coverage.yml`, the `tests` job runs the PR's code and can write only PR
+  comments. The `coverage-data` job pushes the coverage data, and never runs on a PR.
+  `post_coverage_to_pr.yml` runs from the base branch and never checks the PR out.
 - **A Dependabot PR waits for a person.** No workflow merges it. Review it, check that
   every check is green, then squash merge it like any other PR.
 - **Each job that starts the Home Assistant container runs `ci/fetch-home-keeper.sh`
@@ -142,13 +143,13 @@ bash ci/test-mutation-frontend.sh          # Stryker, changed line ranges only
 - The job is diff-scoped (`filter_mode: added`), but a rule applies to a whole block. An
   edit to 1 line of a paragraph puts the whole paragraph in scope. Compare the set of hits
   in each edited file with `origin/main`, not only the lines you touched.
-- **A clean local run is weak evidence.** The action pins its own binary. Match the
-  `tokens` regexes in `styles/ai-tells/<Rule>.yml` against the block by hand. Keep at most
-  1 comma in a bullet after a modal or a pronoun, or `VerbTricolon` can fire.
+- **`lint.yml` holds the only vale version.** `ci/setup-ci-deps.sh` reads it, so a local run
+  uses the vale of CI. An old vale misses errors: compare `vale --version` with the pin.
+  Keep at most 1 comma in a bullet after a modal or a pronoun, or `VerbTricolon` can fire.
 - Run `vale sync && vale <paths>` locally. Disable an accepted false positive in
   `.vale.ini` (`ai-tells.RuleName = NO`) or inline with `<!-- vale ai-tells.RuleName = NO -->`.
   Use the same form for the other styles, such as `STE.Personification = NO`.
-- No bot bumps the pinned `ai-tells.zip` in `.vale.ini`. Bump it by hand now and then.
+- No bot bumps `ai-tells.zip` in `.vale.ini` or the vale version. Bump them now and then.
 - `STE.zip` is not pinned. `.vale.ini` reads the `latest` release of
   `prestomation/style-guides`, so a change to a shared rule reaches this repository at once.
 
