@@ -109,6 +109,10 @@ FAILURES = (
 DONE_AFTER_TIMEOUT = frozenset({"stock"})
 
 
+class HomeKeeperAway(HomeAssistantError):
+    """Home Keeper has no loaded entry, such as in the time of a reload."""
+
+
 def _item_id(data: dict[str, Any]) -> str | None:
     source = (data.get("source") or {}).get(DOMAIN) or {}
     item_id = source.get("item_id")
@@ -266,7 +270,9 @@ class HomeKeeperSync:
     def _fail(self, step: str, err: Exception) -> None:
         """Remember a failed step. The log has each failure 1 time."""
         text = repr(err)
-        level = logging.DEBUG if self._told.get(step) == text else logging.WARNING
+        # An older Home Keeper reloads its entry after some changes. That is no error.
+        is_known = isinstance(err, HomeKeeperAway) or self._told.get(step) == text
+        level = logging.DEBUG if is_known else logging.WARNING
         if step not in self._failed:
             _LOGGER.log(
                 level,
@@ -290,6 +296,10 @@ class HomeKeeperSync:
                     blocking=True,
                     return_response=response,
                 )
+        except HomeAssistantError as err:
+            if self._hass.config_entries.async_loaded_entries(HOME_KEEPER_DOMAIN):
+                raise
+            raise HomeKeeperAway(str(err)) from err
         finally:
             await asyncio.sleep(0)
 

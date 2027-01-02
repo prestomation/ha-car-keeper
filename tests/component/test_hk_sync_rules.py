@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 import sync_invariants
 from ha_harness import MockConfigEntry, async_fire_time_changed
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, Event, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
@@ -300,6 +301,27 @@ async def test_a_stock_move_runs_1_time_after_a_time_limit(world, monkeypatch) -
     world.fake["hang"].clear()
     await world.sync.async_pass()
     assert len(world.calls("adjust_part_stock")) == 1
+
+
+async def test_a_reload_of_home_keeper_is_no_error(
+    world, hass, hk_entry, caplog
+) -> None:
+    """An older Home Keeper reloads its entry after some changes."""
+    job = await world.job(interval_months=6)
+    first = await world.log(job)
+    # The reload starts, and the link does not know it yet.
+    object.__setattr__(hk_entry, "state", ConfigEntryState.UNLOAD_IN_PROGRESS)
+    assert world.entry.runtime_data.home_keeper.available
+    caplog.clear()
+    await world.change("delete_service", service_id=first)
+    await world.change("update_item", item_id=job, name="New name")
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    assert world.store.state["sync"]["undo"]
+    object.__setattr__(hk_entry, "state", ConfigEntryState.LOADED)
+    async_fire_time_changed(hass, dt_util.utcnow() + dt.timedelta(hours=1))
+    await world.settle()
+    assert "New name" in world.task(job)["name"]
+    assert world.store.state["sync"]["undo"] == []
 
 
 # ── 5. Old services and the stock ────────────────────────────────────────────
