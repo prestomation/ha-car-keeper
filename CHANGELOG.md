@@ -9,7 +9,7 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Car card history](https://prestomation.github.io/ha-car-keeper/docs/guide/views/cards).**
+- **[Car card history](https://prestomation.github.io/ha-car-keeper/docs/guide/cards).**
   The car card now has **Service history**. Every user can see the past services of the car
   there, with the total cost.
 
