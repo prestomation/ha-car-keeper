@@ -300,7 +300,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
         void this._saveAdd();
         return;
       case 'settings-save':
-        void this._save(form, 'set_settings', settingsData(this._state, values), t('toast.saved'));
+        this._saveTouched(form, 'set_settings', settingsData(this._state, values));
         return;
       default:
         return;

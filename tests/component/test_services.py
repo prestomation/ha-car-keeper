@@ -293,3 +293,18 @@ async def test_export_and_import(setup_entry, call) -> None:
 async def test_settings(setup_entry, call) -> None:
     reply = await call("set_settings", {"templates": {"wipers": {"months": 6}}})
     assert reply["settings"]["templates"] == {"wipers": {"months": 6}}
+
+
+async def test_settings_keep_each_override_that_a_call_leaves_out(
+    setup_entry, call
+) -> None:
+    await call("set_settings", {"templates": {"wipers": {"months": 6, "km": 5000}}})
+    await call("set_settings", {"templates": {"coolant": {"enabled": False}}})
+    reply = await call("set_settings", {"templates": {"wipers": {"months": 9}}})
+    assert reply["settings"]["templates"] == {
+        "wipers": {"months": 9, "km": 5000},
+        "coolant": {"enabled": False},
+    }
+    # Null gives the built-in values again.
+    reply = await call("set_settings", {"templates": {"wipers": None, "adblue": None}})
+    assert reply["settings"]["templates"] == {"coolant": {"enabled": False}}

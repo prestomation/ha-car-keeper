@@ -317,27 +317,14 @@ describe('the data of the car page forms', () => {
     });
   });
 
-  it('sends the source and the sensor of the odometer together', () => {
-    const data = (car, values) => {
-      const { car_id: _id, ...rest } = carData(car, values);
-      return rest;
-    };
-    expect(data(sensor, { 'car-source': 'manual' })).toEqual({
-      odometer_source: 'manual',
-      odometer_entity_id: 'sensor.a',
-    });
-    expect(data(civic, { 'car-entity': ' sensor.b ' })).toEqual({
-      odometer_source: 'manual',
+  it('sends the source and the sensor of the odometer, each only when touched', () => {
+    expect(carData(sensor, { 'car-source': 'manual' })).toEqual({ car_id: 'civic', odometer_source: 'manual' });
+    expect(carData(civic, { 'car-source': 'entity', 'car-entity': ' sensor.b ' })).toEqual({
+      car_id: 'civic',
+      odometer_source: 'entity',
       odometer_entity_id: 'sensor.b',
     });
-    expect(data(civic, { 'car-source': 'entity' })).toEqual({
-      odometer_source: 'entity',
-      odometer_entity_id: null,
-    });
-    expect(data(sensor, { 'car-entity': '' })).toEqual({
-      odometer_source: 'entity',
-      odometer_entity_id: null,
-    });
+    expect(carData(sensor, { 'car-entity': '' })).toEqual({ car_id: 'civic', odometer_entity_id: null });
   });
 
   it('sends only the controls of a job that the user touched', () => {
@@ -374,22 +361,14 @@ describe('the data of the car page forms', () => {
     });
   });
 
-  it('sends each starter job of the settings, with the touched controls on top', () => {
-    const stored = settingsData(GARAGE, {});
-    expect(stored.unit).toBe(GARAGE.settings.unit);
-    expect(Object.keys(stored.templates)).toEqual(GARAGE.starter_jobs.map((j) => j.id));
-    expect(stored.templates.engine_oil).toEqual({ enabled: true, km: 15000, months: 12 });
-    expect(stored.templates.adblue).toEqual({ enabled: true, km: 10000, months: null });
-    expect(stored.templates.registration).toEqual({ enabled: true, months: 12 });
-    const typed = settingsData(GARAGE, {
-      'set-unit': 'mi',
-      'tpl-engine_oil-on': false,
-      'tpl-engine_oil-km': ' 9000 ',
-      'tpl-engine_oil-months': '',
+  it('sends only the touched controls of the settings', () => {
+    expect(settingsData(GARAGE, {})).toBeNull();
+    expect(settingsData({ settings: { unit: 'km' } }, {})).toBeNull();
+    expect(settingsData(GARAGE, { 'set-unit': 'mi' })).toEqual({ unit: 'mi' });
+    const typed = { 'tpl-engine_oil-on': false, 'tpl-engine_oil-km': ' 9000 ', 'tpl-wipers-months': '' };
+    expect(settingsData(GARAGE, typed)).toEqual({
+      templates: { engine_oil: { enabled: false, km: 9000 }, wipers: { months: null } },
     });
-    expect(typed.unit).toBe('mi');
-    expect(typed.templates.engine_oil).toEqual({ enabled: false, km: 9000, months: null });
-    expect(settingsData({ settings: { unit: 'km' } }, {})).toEqual({ unit: 'km', templates: {} });
   });
 
   it('checks a typed reading', () => {

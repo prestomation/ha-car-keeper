@@ -301,7 +301,9 @@ async def _delete_service(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
 async def _set_settings(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
     changes = dict(data)
     if "templates" in changes:
-        changes["templates"] = templates.clean_overrides(changes["templates"])
+        changes["templates"] = templates.merge_overrides(
+            ctx.store.state["settings"]["templates"], changes["templates"]
+        )
     settings = await ctx.store.set_settings(changes)
     return {"settings": settings}
 

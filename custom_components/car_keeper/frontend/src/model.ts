@@ -238,7 +238,7 @@ export function addData(form: AddForm): Rec {
 type Values = Record<string, DraftValue>;
 
 /** The service field of each control, and how its text becomes the value of it. */
-type Fields = Record<string, [field: string, kind: 'text' | 'number' | 'date' | 'flag']>;
+type Fields = Record<string, [field: string, kind: 'text' | 'number' | 'optional' | 'flag']>;
 
 const CAR_FIELDS: Fields = {
   name: ['name', 'text'],
@@ -251,9 +251,18 @@ const CAR_FIELDS: Fields = {
   plate: ['plate', 'text'],
   engine: ['engine_code', 'text'],
   transmission: ['transmission_code', 'text'],
-  registered: ['first_registered', 'date'],
+  registered: ['first_registered', 'optional'],
   'lead-distance': ['lead_distance', 'number'],
   'lead-days': ['lead_days', 'number'],
+  source: ['odometer_source', 'text'],
+  entity: ['odometer_entity_id', 'optional'],
+};
+
+/** The override of 1 starter job in the settings. */
+const TEMPLATE_FIELDS: Fields = {
+  on: ['enabled', 'flag'],
+  km: ['km', 'number'],
+  months: ['months', 'number'],
 };
 
 const ITEM_FIELDS: Fields = {
@@ -261,7 +270,7 @@ const ITEM_FIELDS: Fields = {
   kind: ['kind', 'text'],
   distance: ['interval_distance', 'number'],
   months: ['interval_months', 'number'],
-  due: ['due_date', 'date'],
+  due: ['due_date', 'optional'],
   'lead-distance': ['lead_distance', 'number'],
   'lead-days': ['lead_days', 'number'],
   notes: ['notes', 'text'],
@@ -277,7 +286,7 @@ function touched(form: string, fields: Fields, values: Values): Rec {
     const text = String(value).trim();
     if (kind === 'flag') data[name] = value;
     else if (kind === 'text') data[name] = text;
-    // An empty number or date clears the field.
+    // An empty number, date or sensor clears the field.
     else if (!text) data[name] = null;
     else data[name] = kind === 'number' ? Number(text) : text;
   }
@@ -287,12 +296,6 @@ function touched(form: string, fields: Fields, values: Values): Rec {
 /** The `update_car` data of the touched controls, or null when there is no change. */
 export function carData(car: Rec, values: Values): Rec | null {
   const data = touched('car', CAR_FIELDS, values);
-  const { 'car-source': source, 'car-entity': entity } = values;
-  if (source !== undefined || entity !== undefined) {
-    // The source and the sensor go together: the backend binds the 2 in 1 step.
-    data.odometer_source = source ?? car.odometer.source;
-    data.odometer_entity_id = String(entity ?? car.odometer.entity_id ?? '').trim() || null;
-  }
   return Object.keys(data).length ? { car_id: car.id, ...data } : null;
 }
 
@@ -307,24 +310,17 @@ export function newItemData(carId: string, values: Values): Rec {
   return { car_id: carId, name: '', ...touched('item-new', ITEM_FIELDS, values) };
 }
 
-/** The `set_settings` data: each starter job, with the touched controls on top. */
-export function settingsData(state: State, values: Values): Rec {
-  const number = (key: string, stored: unknown): unknown => {
-    const value = values[key];
-    if (value === undefined) return stored ?? null;
-    const text = String(value).trim();
-    return text ? Number(text) : null;
-  };
+/** The `set_settings` data of the touched controls, or null when there is no change. */
+export function settingsData(state: State, values: Values): Rec | null {
   const templates: Rec = {};
   for (const job of ((state as Rec).starter_jobs ?? []) as Rec[]) {
-    const key = `tpl-${job.id}`;
-    templates[job.id] = {
-      enabled: values[`${key}-on`] ?? job.enabled,
-      ...(job.kind === 'date' ? {} : { km: number(`${key}-km`, job.km) }),
-      months: number(`${key}-months`, job.months),
-    };
+    const override = touched(`tpl-${job.id}`, TEMPLATE_FIELDS, values);
+    if (Object.keys(override).length) templates[job.id] = override;
   }
-  return { unit: values['set-unit'] ?? state.settings.unit, templates };
+  const data: Rec = {};
+  if (values['set-unit'] !== undefined) data.unit = values['set-unit'];
+  if (Object.keys(templates).length) data.templates = templates;
+  return Object.keys(data).length ? data : null;
 }
 
 /** The `set_odometer` data, or null when the typed reading is not valid. */

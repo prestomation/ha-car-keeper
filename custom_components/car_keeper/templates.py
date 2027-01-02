@@ -113,6 +113,24 @@ def clean_overrides(value: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+def merge_overrides(stored: Mapping[str, Any], changes: Any) -> dict[str, Any]:
+    """The ``templates`` setting *stored* with *changes* on top.
+
+    A starter job or a key that *changes* leaves out stays. None for a starter job
+    gives its built-in values again.
+    """
+    if not isinstance(changes, Mapping):
+        raise CarKeeperError("invalid_field", field="templates")
+    clean = clean_overrides({k: {} if v is None else v for k, v in changes.items()})
+    out = dict(stored)
+    for template_id, override in clean.items():
+        if changes[template_id] is None:
+            out.pop(template_id, None)
+        elif override:
+            out[template_id] = {**(stored.get(template_id) or {}), **override}
+    return out
+
+
 def for_fuel(fuel: str, overrides: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The enabled starter jobs that a car with *fuel* needs."""
     return [t for t in effective(overrides) if t["enabled"] and fuel in t["fuels"]]

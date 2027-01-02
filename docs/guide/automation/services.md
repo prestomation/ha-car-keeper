@@ -45,6 +45,20 @@ data:
 This call adds the oil change and the registration. The reply has
 `left_out: [insurance]`.
 
+## Starter job settings
+
+`car_keeper.set_settings` changes only the starter jobs and the fields that you give in
+`templates`. Use `null` for a starter job to get its built-in values again.
+
+```yaml
+action: car_keeper.set_settings
+data:
+  templates:
+    engine_oil:
+      km: 12000
+    wipers: null
+```
+
 ## More about the services
 
 The full list of the services and their fields is in the

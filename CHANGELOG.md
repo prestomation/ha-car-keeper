@@ -27,6 +27,9 @@ is the single source of truth (see `RELEASE.md`).
 - **Breaking: no unit option.** The setup question and the **Configure** form for
   the distance unit of a new car are gone. Use the Settings page of the Cars tab for it. A unit
   that you selected before stays.
+- **Breaking: starter job settings.** The service `set_settings` now keeps each starter job
+  and each field that `templates` leaves out. Before, it replaced all of them. Use `null` for a
+  starter job to get its built-in values again.
 
 ### Fixed
 
@@ -41,6 +44,8 @@ is the single source of truth (see `RELEASE.md`).
   the reply, the error shows as a message.
 - **Unit change in open forms.** If another admin changes the distance unit of a car, its
   open forms drop the typed text and say so, so no distance is saved in the wrong unit.
+- **Settings of 2 admins.** A save in Settings now sends only your changes, so it no longer
+  takes back a change that another admin made before it.
 - **Dates near year 9999.** A service with such a date no longer stops Car Keeper.
 - **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
   yet".

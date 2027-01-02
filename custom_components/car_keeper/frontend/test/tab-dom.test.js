@@ -566,10 +566,8 @@ describe('Cars tab', () => {
     type('tpl-engine_oil-km', '12000');
     await click('[data-k="settings-save"]');
     const call = fake.calls('set_settings')[0];
-    expect(call.unit).toBe('km');
-    expect(call.templates.wipers).toMatchObject({ enabled: false });
-    expect(call.templates.engine_oil).toMatchObject({ km: 12000, months: 12, enabled: true });
-    expect(call.templates.registration).not.toHaveProperty('km');
+    expect(call).not.toHaveProperty('unit');
+    expect(call.templates).toEqual({ wipers: { enabled: false }, engine_oil: { km: 12000 } });
   });
 
   it('lists the car presets and says that Home Keeper holds them', async () => {
@@ -754,6 +752,31 @@ describe('Cars tab', () => {
     expect($('[data-k="item-civic-engine_oil-task"]').checked).toBe(false);
     expect($('[data-k="item-new-name"]').value).toBe('Wax');
     expect($('[data-k="odometer"]').value).toBe('42');
+  });
+
+  // A different admin or an import changed the record, and this tab does not know it yet.
+  it('sends only the changed controls of each form', async () => {
+    const { el, $, click, type, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    await click('[data-k="edit-civic-engine_oil"]');
+    type('car-plate', 'NEW 1');
+    $('[data-k="item-civic-engine_oil-task"]').click();
+    Object.assign(fake.state.cars.civic, { name: 'Other', vin: 'OTHER' });
+    await click('[data-k="car-save"]');
+    const { type: _t, id: _i, ...car } = fake.calls('update_car')[0];
+    expect(car).toEqual({ car_id: 'civic', plate: 'NEW 1' });
+    await click('[data-k="item-civic-engine_oil-save"]');
+    const { type: _u, id: _j, ...item } = fake.calls('update_item')[0];
+    expect(Object.keys(item).sort()).toEqual(['add_task', 'item_id']);
+    el.route = { path: '/settings' };
+    await flush();
+    await click('[data-k="settings-save"]');
+    expect(fake.calls('set_settings')).toEqual([]);
+    type('tpl-engine_oil-km', '12000');
+    await click('[data-k="settings-save"]');
+    const { type: _v, id: _k, ...settings } = fake.calls('set_settings')[0];
+    expect(settings).toEqual({ templates: { engine_oil: { km: 12000 } } });
   });
 
   it('keeps the typed settings when the store changes', async () => {

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import ex.templates as t
 import pytest
 from ex.models import CarKeeperError
@@ -129,3 +131,26 @@ def test_effective_and_clean_overrides() -> None:
         with pytest.raises(CarKeeperError) as info:
             t.clean_overrides(bad)
         assert info.value.key == key, bad
+
+
+def test_merge_overrides_keeps_what_the_changes_leave_out() -> None:
+    stored = {"wipers": {"months": 6, "km": 5000}, "coolant": {"enabled": False}}
+    before = copy.deepcopy(stored)
+    assert t.merge_overrides(stored, {}) == stored
+    assert t.merge_overrides(stored, {"wipers": {"km": None}, "adblue": {}}) == {
+        "wipers": {"months": 6, "km": None},
+        "coolant": {"enabled": False},
+    }
+    assert t.merge_overrides(stored, {"wipers": None, "adblue": None}) == {
+        "coolant": {"enabled": False}
+    }
+    assert t.merge_overrides({}, {"adblue": {"months": 3}}) == {"adblue": {"months": 3}}
+    assert stored == before
+
+
+@pytest.mark.parametrize(
+    "bad", [None, [], {"nope": None}, {"wipers": 3}, {"wipers": {"km": 0}}]
+)
+def test_merge_overrides_refuses_bad_changes(bad) -> None:
+    with pytest.raises(CarKeeperError):
+        t.merge_overrides({}, bad)

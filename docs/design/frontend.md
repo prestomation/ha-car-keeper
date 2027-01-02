@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 0b9f038f57c9
+source_hash: 5332dc7bf309
 ---
 
 # Cars tab and cards
@@ -97,7 +97,7 @@ rules after each step.
 settings. A draft holds only the touched controls. `drafts.shown` puts them on top of the
 stored record, so a sensor reading or a sync write never takes typed text away.
 
-- A save sends only the touched controls, except for the settings, which are 1 value.
+- A save sends only the touched controls, and the backend keeps each field that is absent.
 - The draft ends when the save and the next read are done. A failed save keeps it, with the
   error in the form. Text typed after the save started stays.
 - An error that the tab finds before a call changes nothing while a save is in flight.
