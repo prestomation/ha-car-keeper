@@ -239,6 +239,19 @@ def test_the_part_list_is_one_that_home_keeper_takes() -> None:
     assert tp.task_parts({}, None) == []
 
 
+@pytest.mark.parametrize(
+    ("quantities", "sent"),
+    [([1.1, 2.2], 3.3), ([0.1234567], 0.123), ([0.0004], None), ([0.0004] * 2, 0.001)],
+)
+def test_a_part_link_has_the_decimals_of_home_keeper(quantities, sent) -> None:
+    item = _item(hk_task_id="t1", parts=[_link("p", quantity=q) for q in quantities])
+    task = _linked()
+    task["source"] = {**task["source"], "parts": [_link("p", quantity=sent)]}
+    if sent is None:
+        del task["source"]["parts"]
+    assert _plan([item], [task])["consumables"] == []
+
+
 def test_a_task_takes_20_parts() -> None:
     parts = [_link(f"p{n}", quantity=1) for n in range(22)]
     item = _item(parts=[*parts, _link("zero", quantity=0)])

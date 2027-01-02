@@ -446,6 +446,13 @@ async def test_a_part_list_that_home_keeper_refuses_is_corrected(world) -> None:
     assert world.entry_of(service, job)["stock_drawn"]
     # Car Keeper keeps the list as the user gave it.
     assert len(world.item(job)["parts"]) == 3
+    # Home Keeper stores 3 decimals, and an exact sum of these is 3.3000000000000003.
+    parts = [{**part, "quantity": 1.1}, {**part, "quantity": 2.2}]
+    await world.change("update_item", item_id=job, parts=parts)
+    assert world.task(job)["source"]["parts"] == [{**part, "quantity": 3.3}]
+    sent = len(world.calls("set_task_consumable"))
+    await world.sync.async_pass()
+    assert len(world.calls("set_task_consumable")) == sent
 
 
 async def test_a_completion_with_no_reply_goes_with_its_service(

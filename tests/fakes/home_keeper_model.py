@@ -45,6 +45,11 @@ def add_months(when: dt.datetime, months: int) -> dt.datetime:
     return when.replace(year=year, month=month, day=day)
 
 
+def _rounded(quantity: float) -> float:
+    """A part quantity as Home Keeper stores it: with 3 decimals."""
+    return round(quantity, 3)
+
+
 class HomeKeeperModel:
     """The store of Home Keeper.
 
@@ -305,12 +310,18 @@ class HomeKeeperModel:
                 raise Refused(f"asset {key[0]!r} has no part {key[1]!r}")
             if key in seen:
                 raise Refused("the part is in the list twice")
-            if link.get("quantity") is not None and link["quantity"] <= 0:
+            # Home Keeper rounds, and then it refuses a quantity of 0.
+            if link.get("quantity") is not None and _rounded(link["quantity"]) <= 0:
                 raise Refused("quantity must be greater than zero")
             seen.add(key)
         source = {k: v for k, v in task["source"].items() if k != "parts"}
         if parts:
-            source["parts"] = copy.deepcopy(parts)
+            source["parts"] = [
+                {**p, "quantity": _rounded(p["quantity"])}
+                if p.get("quantity") is not None
+                else dict(p)
+                for p in parts
+            ]
         if source != task["source"]:
             task["source"] = source
             self._event("task_updated", task)
@@ -369,13 +380,13 @@ class HomeKeeperModel:
             if part is None or part.get("stock") is None:
                 continue
             before = part["stock"]
-            part["stock"] = max(0, before - (link.get("quantity") or 1))
+            part["stock"] = _rounded(max(0, before - (link.get("quantity") or 1)))
             if part["stock"] != before:
                 entry.setdefault("stock_drawn", []).append(
                     {
                         "asset_id": link["asset_id"],
                         "part_id": link["part_id"],
-                        "quantity": before - part["stock"],
+                        "quantity": _rounded(before - part["stock"]),
                     }
                 )
         self._event(
@@ -411,7 +422,7 @@ class HomeKeeperModel:
         for drawn in entry.get("stock_drawn") or []:
             part = self.part(drawn["asset_id"], drawn["part_id"])
             if part is not None and part.get("stock") is not None:
-                part["stock"] += drawn["quantity"]
+                part["stock"] = _rounded(part["stock"] + drawn["quantity"])
         self._event("task_uncompleted", task, ts=ts, origin=origin)
 
     def move_completion(self, task_id: str, old_ts: str, new_completed_at: Any) -> None:
@@ -512,7 +523,7 @@ class HomeKeeperModel:
         part = self.part(asset_id, part_id)
         if part is None:
             raise Refused(f"asset {asset_id!r} has no part {part_id!r}")
-        part["stock"] = max(0, (part.get("stock") or 0) + delta)
+        part["stock"] = _rounded(max(0, (part.get("stock") or 0) + delta))
         return float(part["stock"])
 
     def listing(self) -> list[dict[str, Any]]:
