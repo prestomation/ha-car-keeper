@@ -21,7 +21,17 @@ the VIN or the plate.
 
 A service in Car Keeper marks the task done in Home Keeper. A task done in Home Keeper
 logs a service in Car Keeper, with its date and reading. An undo in Home Keeper takes the
-job off its service.
+job off its service. A change of the date, the reading, the cost or the note goes to the
+other side too.
+
+For a job that nobody did yet, Home Keeper counts the time from the day that it got the task.
+A task with only a time interval shows a first completion on the start date of the job. You can
+move it to the date of your last service, and the job follows.
+
+You can also select another due date for a task in Home Keeper. Car Keeper keeps that date until
+you change the interval of the job.
+
+A job that is off also turns its task in Home Keeper off. The task keeps its history.
 
 If you delete the task in Home Keeper, the job stays in Car Keeper with no task.
 
@@ -36,7 +46,13 @@ the job on the page of the car instead. Set the parts with the `parts` field of
 
 Add the parts of a car to its appliance in Home Keeper, such as an oil filter. Then link
 a part to a job with the `parts` field of `car_keeper.update_item`. Home Keeper takes the
-part off the stock when the job is done.
+part off the stock when the job is done. A service that you logged before the job had a task
+takes no parts.
+
+A Home Keeper task takes at most 20 different parts. Car Keeper sends the first 20. If Home
+Keeper refuses the parts of a job, the services of that job wait for 1 to 2 hours. Then they go
+to Home Keeper without the new parts, and the Home Assistant log has a warning. Correct the
+stock of these parts in Home Keeper.
 
 A service can also use more parts. The `parts_used` field of `car_keeper.log_service`
 takes them off the stock.

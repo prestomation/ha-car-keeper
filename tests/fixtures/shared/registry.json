@@ -30,28 +30,6 @@
           "groupDigits"
         ]
       ]
-    },
-    {
-      "name": "schedule",
-      "corpus": "tests/fixtures/shared/schedule.json",
-      "python": "custom_components/car_keeper/schedule.py",
-      "typescript": "custom_components/car_keeper/frontend/src/schedule.ts",
-      "pytest": "tests/unit/test_schedule.py",
-      "vitest": "custom_components/car_keeper/frontend/test/shared-corpus.test.js",
-      "functions": [
-        [
-          "evaluate",
-          "evaluate"
-        ],
-        [
-          "daily_distance",
-          "dailyDistance"
-        ],
-        [
-          "add_months",
-          "addMonths"
-        ]
-      ]
     }
   ]
 }

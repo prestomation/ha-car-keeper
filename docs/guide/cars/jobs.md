@@ -21,7 +21,8 @@ miles) and 30 days. To change it:
 3. Type the distance, the days or both, then select **Save**.
 
 The warning window of a job replaces the one of its car. An empty field on a job uses the
-value of the car.
+value of the car. For a short interval, the window of the car is at most a quarter of the
+interval. A window that you set on the job stays as it is.
 
 ## Add or edit a job
 
@@ -36,6 +37,10 @@ Clear **On** to keep a job with no reminders.
 
 Select **Done** on a job. The dialog selects that job. Select the other jobs of the same
 visit, and give the date, the reading, the cost and the shop.
+
+With no reading, a service of today takes the odometer. For an earlier date, the job counts
+from the last reading that Car Keeper knows for that date. If there is no reading for that
+date or before it, give one. Without it, the job has no distance limit.
 
 ![The Log service dialog](../../images/log-service-desktop.png)
 

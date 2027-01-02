@@ -31,12 +31,15 @@ export function carRecordCounts(state: State, carId: string): { jobs: number; se
   return { jobs, services };
 }
 
+const loggedAt = (service: Rec): number => Date.parse(service.logged) || 0;
+
 /** The service records of a car, the newest first. */
 export function serviceRows(state: State, carId: string): Rec[] {
   return Object.values(state.services)
     .filter((s) => s.car_id === carId)
     .sort((a, b) =>
-      a.date === b.date ? String(b.logged).localeCompare(String(a.logged)) : a.date < b.date ? 1 : -1,
+      // The text of a time does not sort when the clock goes back in autumn.
+      a.date === b.date ? loggedAt(b) - loggedAt(a) : a.date < b.date ? 1 : -1,
     );
 }
 

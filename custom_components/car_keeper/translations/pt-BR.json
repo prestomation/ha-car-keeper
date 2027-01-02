@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "O hodômetro de {car} desceu",
       "description": "O sensor do hodômetro de {car} reportou {value} {unit} 2 vezes, abaixo da última leitura de {current} {unit}. O Car Keeper mantém a última leitura. Se o sensor estiver errado, corrija o sensor. Se o carro tiver um novo painel de instrumentos, abra o carro na aba Carros, selecione “Corrigir hodômetro” e defina um desvio."
+    },
+    "odometer_gone": {
+      "title": "O sensor do hodômetro de {car} não responde",
+      "description": "O sensor {entity} está sem leitura há alguns dias. O hodômetro de {car} não muda, então os trabalhos dele não vencem por distância. Verifique se a integração do sensor funciona ou selecione outro sensor para o carro."
     }
   },
   "services": {

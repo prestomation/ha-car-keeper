@@ -17,11 +17,15 @@ tab and no Home Keeper tasks. The store, the services, the cards and the
 entities still work. ``ConfigEntryNotReady`` is not used, because a retry cannot
 install or update Home Keeper. When the check passes, the issue is deleted, the
 tab is registered and Car Keeper registers as a companion.
+
+Home Keeper reloads its entry for some changes of its own. So when it stops, the sync
+stops at once, but the tab stays and the issue waits for :data:`RELOAD_GRACE_S`.
 """
 
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import hashlib
 import importlib
 import logging
@@ -36,10 +40,17 @@ from homeassistant.config_entries import (
     ConfigEntryChange,
 )
 from homeassistant.const import EVENT_COMPONENT_LOADED
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    HassJob,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_call_later
 from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from .backend_i18n import all_strings, resolve_string
@@ -71,6 +82,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 DIST_DIR = Path(__file__).parent / "frontend" / "dist"
+#: The seconds that Home Keeper has to come back before the tab goes.
+RELOAD_GRACE_S = 20.0
 PANEL_TABS_MODULE = "custom_components.home_keeper.panel_tabs"
 
 
@@ -177,6 +190,7 @@ class HomeKeeperLink:
         self._unregister_tab: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
         self._listeners: list[Callable[[], None]] = []
+        self._grace: CALLBACK_TYPE | None = None
         self.reason: str | None = ISSUE_HOME_KEEPER_NOT_SET_UP
         # A state change of an entry sends several signals. The lock runs the
         # checks 1 at a time, so a stale check never wins.
@@ -230,11 +244,19 @@ class HomeKeeperLink:
 
     @callback
     def async_stop(self) -> None:
-        """Stop the listeners and remove the tab."""
+        """Stop the listeners, and remove the tab and the repair issue."""
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        self._cancel_grace()
         self._remove_tab()
+        async_set_issue(self._hass, None)
+
+    @callback
+    def _cancel_grace(self) -> None:
+        if self._grace is not None:
+            self._grace()
+            self._grace = None
 
     @callback
     def _schedule(self) -> None:
@@ -257,6 +279,21 @@ class HomeKeeperLink:
         reason = await async_check(self._hass)
         was_available = self.available
         self.reason = reason
+        # The removal of the Home Keeper entry removes the tabs too. It is no reload.
+        is_reload = bool(self._hass.config_entries.async_entries(HOME_KEEPER_DOMAIN))
+        if (
+            reason == ISSUE_HOME_KEEPER_NOT_SET_UP
+            and is_reload
+            and self._unregister_tab is not None
+        ):
+            if self._grace is None:
+                self._grace = async_call_later(
+                    self._hass,
+                    RELOAD_GRACE_S,
+                    HassJob(self._grace_over, cancel_on_shutdown=True),
+                )
+            return
+        self._cancel_grace()
         async_set_issue(self._hass, reason)
         if reason is not None:
             self._remove_tab()
@@ -267,6 +304,13 @@ class HomeKeeperLink:
             await async_register_companion(self._hass, self._entry)
             for listener in list(self._listeners):
                 listener()
+
+    @callback
+    def _grace_over(self, _now: dt.datetime) -> None:
+        """Home Keeper did not come back: it was no reload."""
+        self._grace = None
+        self._remove_tab()
+        async_set_issue(self._hass, self.reason)
 
     async def _register_tab(self) -> bool:
         module = await async_panel_tabs(self._hass)

@@ -18,13 +18,12 @@ from __future__ import annotations
 import copy
 import datetime as dt
 
-import ex.history as h
+import ex.document as document
 import ex.import_export as ie
 import ex.models as m
 import ex.projections as pr
 import ex.readings as r
 import ex.records as rec
-import ex.units as u
 from ex.models import CarKeeperError
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, initialize, invariant, rule
@@ -73,11 +72,7 @@ class ImportMachine(RuleBasedStateMachine):
         return self.clock.isoformat()
 
     def _store(self, outcome: r.Outcome) -> None:
-        self.car["odometer"] = outcome.odometer
-        if outcome.reading is not None:
-            self.state["readings"]["c"] = r.add(
-                self.state["readings"]["c"], outcome.reading
-            )
+        document.write_reading(self.state, "c", outcome, origin=None)
 
     @rule(value=VALUES, hours=HOURS)
     def typed(self, value: float, hours: int) -> None:
@@ -91,74 +86,63 @@ class ImportMachine(RuleBasedStateMachine):
         odometer, now = self.car["odometer"], self._now(hours)
         self._store(r.from_entity(odometer, value, "km", self.car["unit"], now))
 
-    @rule(value=VALUES, hours=HOURS)
-    def correct(self, value: float, hours: int) -> None:
-        self._store(r.corrected(self.car["odometer"], value, self._now(hours)))
+    @rule(value=st.none() | VALUES, offset=VALUES, hours=HOURS)
+    def correct(self, value: float | None, offset: float, hours: int) -> None:
+        now = self._now(hours)
+        document.correct_odometer(self.state, "c", value, now=now, offset=offset)
 
     @rule(unit=UNITS)
     def change_unit(self, unit: str) -> None:
-        """The same steps as ``CarStore.update_car`` with a new unit."""
-        old = self.car["unit"]
-        if unit == old:
-            return
-        self.car["unit"] = unit
-        self.car["odometer"] = r.convert_odometer(self.car["odometer"], old, unit)
-        rows = self.state["readings"]["c"]
-        self.state["readings"]["c"] = r.convert_readings(rows, old, unit)
-        item = self.state["items"]["i"]
-        item["interval_distance"] = u.round_interval(
-            u.convert(item["interval_distance"], old, unit)
-        )
+        if unit != self.car["unit"]:
+            document.change_unit(self.state, copy.deepcopy(self.car), unit)
 
-    @rule(hours=HOURS)
-    def log(self, hours: int) -> None:
+    @rule(hours=HOURS, typed=st.booleans())
+    def log(self, hours: int, typed: bool) -> None:
         now = self._now(hours)
         self.services += 1
-        service = m.build_service(
-            {"date": now[:10], "reading": self.car["odometer"]["value"]}
-            | {"items": ["i"]},
+        reading = self.car["odometer"]["value"] if typed else None
+        document.log_service(
+            self.state,
+            "c",
+            {"date": now[:10], "reading": reading, "items": ["i"]},
             service_id=f"s{self.services}",
-            car=self.car,
-            items=self.state["items"],
             today=now[:10],
             now=now,
-        )
-        self.state["services"][service["id"]] = service
-        self.state["items"].update(
-            h.refresh(self.state["items"], self.state["services"], ["i"])
         )
 
     @rule()
     def export(self) -> None:
         self.exports.append(ie.export_document(self.state, "x"))
 
-    def _import(self, state: dict, document: dict) -> tuple[dict, dict]:
-        plan = ie.plan_import(state, document, entity_ids=set(), today=TODAY)
+    def _import(self, state: dict, file: dict) -> tuple[dict, dict]:
+        plan = ie.plan_import(state, file, entity_ids=set(), today=TODAY)
         assert plan["report"]["ok"], plan["report"]["problems"]
-        return ie.apply_plan(state, plan), plan["report"]["counts"]
+        out = copy.deepcopy(state)
+        document.import_plan(out, plan)
+        return out, plan["report"]["counts"]
 
     @rule(pick=st.randoms(use_true_random=False))
     def import_old(self, pick) -> None:
-        document = copy.deepcopy(pick.choice(self.exports))
+        file = copy.deepcopy(pick.choice(self.exports))
         before = copy.deepcopy(self.state)
-        self.state, _ = self._import(before, document)
+        self.state, _ = self._import(before, file)
         old, new = before["cars"]["c"]["odometer"], self.car["odometer"]
-        given = document["data"]["cars"][0]["odometer"]
+        given = file["data"]["cars"][0]["odometer"]
         if old["updated"] and (given["updated"] or "") <= old["updated"]:
             assert (new["value"], new["updated"]) == (old["value"], old["updated"])
         else:
             assert new["updated"] == given["updated"]
         assert self.car["unit"] == before["cars"]["c"]["unit"]
-        again, counts = self._import(self.state, document)
+        again, counts = self._import(self.state, file)
         assert again == self.state
         assert all(c["created"] == c["updated"] == 0 for c in counts.values())
 
     @rule(pick=st.randoms(use_true_random=False))
     def fork(self, pick) -> None:
         """Keep an export of this installation, and go on from an old export."""
-        document = copy.deepcopy(pick.choice(self.exports))
+        file = copy.deepcopy(pick.choice(self.exports))
         self.export()
-        self.state, _ = self._import(m.empty_state(), document)
+        self.state, _ = self._import(m.empty_state(), file)
 
     @invariant()
     def the_odometer_is_the_newest_reading(self) -> None:

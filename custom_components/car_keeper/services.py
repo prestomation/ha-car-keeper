@@ -249,7 +249,6 @@ async def _correct_odometer(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
         offset=data.get("offset"),
         by=ctx.actor.user_id,
     )
-    ctx.coordinator.clear_odometer_issue(data["car_id"])
     return {"car": ctx.car_reply(data["car_id"])}
 
 
@@ -302,12 +301,7 @@ async def _delete_service(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _set_settings(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
-    changes = dict(data)
-    if "templates" in changes:
-        changes["templates"] = templates.merge_overrides(
-            ctx.store.state["settings"]["templates"], changes["templates"]
-        )
-    settings = await ctx.store.set_settings(changes)
+    settings = await ctx.store.set_settings(dict(data))
     return {"settings": settings}
 
 
@@ -383,7 +377,7 @@ async def _list_services(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
     services = []
     for car_id in car_ids:
         services += projections.project_car(state, car_id, day)["services"]
-    services.sort(key=lambda s: (s["date"], s.get("logged") or ""), reverse=True)
+    services.sort(key=projections.newest, reverse=True)
     return {"services": services}
 
 

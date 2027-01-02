@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "Kilometertælleren for {car} gik ned",
       "description": "Kilometertællersensoren for {car} rapporterede {value} {unit} 2 gange, under den seneste aflæsning på {current} {unit}. Car Keeper beholder den seneste aflæsning. Hvis sensoren er forkert, så ret sensoren. Hvis bilen har et nyt instrumentbræt, så åbn bilen på fanen Biler, vælg »Ret kilometertæller«, og angiv en forskydning."
+    },
+    "odometer_gone": {
+      "title": "Kilometertællersensoren for {car} er væk",
+      "description": "Sensoren {entity} har ikke haft en aflæsning i nogle dage. Kilometertælleren for {car} ændrer sig ikke, så bilens opgaver forfalder ikke efter afstand. Kontrollér, at sensorens integration virker, eller vælg en anden sensor til bilen."
     }
   },
   "services": {

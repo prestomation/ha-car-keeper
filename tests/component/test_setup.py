@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import sys
 
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 
 from custom_components.car_keeper.api_surface import SERVICE_NAMES
 from custom_components.car_keeper.const import DOMAIN, LANGUAGES
@@ -104,7 +106,9 @@ async def _car_keeper_entry(hass):
 
 async def test_repair_issue_cycle(hass, persons, monkeypatch) -> None:
     """No Home Keeper entry, then a loaded one, then an old one, then none."""
-    from ha_harness import MockConfigEntry
+    from ha_harness import MockConfigEntry, async_fire_time_changed
+
+    from custom_components.car_keeper import home_keeper
 
     entry = await _car_keeper_entry(hass)
     link = entry.runtime_data.home_keeper
@@ -136,7 +140,12 @@ async def test_repair_issue_cycle(hass, persons, monkeypatch) -> None:
     await link.async_refresh()
     assert _issues(hass) == set() and len(hass.data[TABS].tabs()) == 1
 
+    # Home Keeper stops: after the time of a reload, the tab goes and the issue shows.
     assert await hass.config_entries.async_unload(hk.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _issues(hass) == set() and not link.available
+    later = dt_util.utcnow() + dt.timedelta(seconds=home_keeper.RELOAD_GRACE_S + 1)
+    async_fire_time_changed(hass, later)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert _issues(hass) == {"home_keeper_not_set_up"}
     assert hass.data[TABS].tabs() == []

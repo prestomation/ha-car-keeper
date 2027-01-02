@@ -17,7 +17,12 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from . import projections
-from .const import DOMAIN, ISSUE_ODOMETER_DECREASED, PANEL_VERSION
+from .const import (
+    DOMAIN,
+    ISSUE_ODOMETER_DECREASED,
+    ISSUE_ODOMETER_GONE,
+    PANEL_VERSION,
+)
 from .store import CarStore
 
 if TYPE_CHECKING:
@@ -31,6 +36,11 @@ _LOGGER = logging.getLogger(__name__)
 def odometer_issue_id(car_id: str) -> str:
     """The repair issue id of a car whose sensor reports lower values."""
     return f"{ISSUE_ODOMETER_DECREASED}_{car_id}"
+
+
+def odometer_gone_issue_id(car_id: str) -> str:
+    """The repair issue id of a car whose sensor is gone."""
+    return f"{ISSUE_ODOMETER_GONE}_{car_id}"
 
 
 class CarCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -103,6 +113,29 @@ class CarCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def clear_odometer_issue(self, car_id: str) -> None:
         """Delete the odometer issue of a car."""
         ir.async_delete_issue(self.hass, DOMAIN, odometer_issue_id(car_id))
+
+    @callback
+    def raise_odometer_gone_issue(self, car_id: str) -> None:
+        """Ask an admin to look at an odometer sensor that reports nothing."""
+        car = self.store.state["cars"][car_id]
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            odometer_gone_issue_id(car_id),
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_ODOMETER_GONE,
+            translation_placeholders={
+                "car": car["name"],
+                "entity": str(car["odometer"]["entity_id"]),
+            },
+        )
+
+    @callback
+    def clear_odometer_gone_issue(self, car_id: str) -> None:
+        """Delete the issue of a sensor that is gone."""
+        ir.async_delete_issue(self.hass, DOMAIN, odometer_gone_issue_id(car_id))
 
 
 def find_coordinator(hass: HomeAssistant) -> CarCoordinator | None:

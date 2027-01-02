@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "Le compteur de {car} a baissé",
       "description": "Le capteur du compteur de {car} a signalé {value} {unit} 2 fois, sous le dernier relevé de {current} {unit}. Car Keeper garde le dernier relevé. Si le capteur est faux, corrigez le capteur. Si la voiture a un nouveau combiné d'instruments, ouvrez la voiture dans l'onglet Voitures, sélectionnez « Corriger le compteur » et définissez un décalage."
+    },
+    "odometer_gone": {
+      "title": "Le capteur du compteur kilométrique de {car} ne répond plus",
+      "description": "Le capteur {entity} n'a aucun relevé depuis quelques jours. Le compteur de {car} ne change pas, donc ses travaux n'arrivent pas à échéance selon la distance. Vérifiez que l'intégration du capteur fonctionne, ou sélectionnez un autre capteur pour la voiture."
     }
   },
   "services": {

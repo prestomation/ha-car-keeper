@@ -4,17 +4,17 @@ summary: How Car Keeper checks Home Keeper, adds the Cars tab, and keeps an appl
 implements:
   - custom_components/car_keeper/home_keeper.py
   - custom_components/car_keeper/task_plan.py
+  - custom_components/car_keeper/sync_steps.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 1b19e1134eb0
+source_hash: 107b7cf2fe19
 ---
 
 # Home Keeper link
 
-Car Keeper owns the cars, the jobs and the service history. Home Keeper owns the
-reminders: the to-do list, the calendar, the notifications, the parts stock and the
-device page. Car Keeper uses only the Home Keeper services, its events and the Python
-API of the panel tab.
+Car Keeper owns the cars, the jobs and the service history. Home Keeper owns the reminders: the
+to-do list, the calendar, the notifications, the parts stock and the device page. Car Keeper uses
+only the Home Keeper services, its events and the Python API of the panel tab.
 
 ## Goals
 
@@ -39,16 +39,16 @@ API of the panel tab.
 ### The check and the tab
 
 `home_keeper.async_check` returns `home_keeper_missing`, `home_keeper_not_set_up`,
-`home_keeper_too_old` or None. Too old is a version below
-`const.HOME_KEEPER_MIN_VERSION` (`0.35.0`), or no `panel_tabs` module. 0.35.0 is the first
-version with managed appliances, the panel tab API, the companion export and the
-`parts` list of `set_task_consumable`.
+`home_keeper_too_old` or None. Too old is a version below `const.HOME_KEEPER_MIN_VERSION`
+(`0.35.0`), or no `panel_tabs` module. 0.35.0 is the first version with managed appliances, the
+panel tab API, the companion export and the `parts` list of `set_task_consumable`.
 
-`HomeKeeperLink` runs the check at setup, on each change of a Home Keeper config entry
-and when the component loads. On a pass it registers the tab (id `cars`, element
-`home-keeper-cars-tab`, host API 1) and calls `register_companion`. On a failure it
-removes the tab and shows the repair issue of the reason. Each time Home Keeper becomes
-available, it tells its listeners, and the sync is 1 of them.
+`HomeKeeperLink` runs the check at setup, on each change of a Home Keeper config entry and when
+the component loads. On a pass it registers the tab (id `cars`, element `home-keeper-cars-tab`,
+host API 1) and calls `register_companion`. On a failure it removes the tab and shows the repair
+issue of the reason. Home Keeper reloads its entry for some of its own changes. So when its entry
+stops, the sync stops at once, but the tab and the issue wait for `RELOAD_GRACE_S`. When it is
+available again, the sync runs. A stop removes the tab and the issue.
 
 ### The plan
 
@@ -58,81 +58,93 @@ available, it tells its listeners, and the sync is 1 of them.
 |---|---|
 | A car with a device | 1 managed appliance with the name, the make, the model and the area. Never the VIN or the plate: `list_assets` is open to each user. |
 | A job with a distance interval | A `sensor` task in `usage` mode on the attribute `reading` of the odometer sensor. `target` is the interval, `baseline` the reading of the base. A time interval is `also_every` with `combinator: any`. |
-| A job with only a time interval | A `floating` task in months, with `last_completed` from the base. |
+| A job with only a time interval | A `floating` task in months. |
+| The start of a time job that nobody did | `last_completed` of the new task, because Home Keeper makes a floating task with no completion due at once. It fires no completed event. |
+| A last service that the user gave (`start.done`) | 1 completion at noon of that day. |
+| A job that is off | The same task with `enabled: false`. |
 | A date job | A `one-off` task, due at the next due date. |
-| The parts of a job | The part links of the task (`set_task_consumable`). |
+| The parts of a job | The part links of the task (`set_task_consumable`), as a list that Home Keeper takes: no part that is gone, each part 1 time, no quantity of 0, at most 20. |
 | A job of a service | 1 completion with `origin: car_keeper`, the reading on a sensor task, and the cost on the first job of the service only. |
 
-A Home Keeper record is Car Keeper's when `managed_by.integration` is `car_keeper`. An
-appliance names its car in `managed_by.car_id`. A task names its job in
-`source.car_keeper.item_id`. The steps are `adds`, `binds`, `updates`, `releases` for the
-appliances, and `adds`, `binds`, `forgets`, `updates`, `meters`, `consumables`,
-`completes`, `records`, `deletes` for the tasks. Each completion of a task gets its own
-time, at or after the time of its service, so 2 services of 1 job on 1 day never share
-one. A completion of Home Keeper that no service holds, in the minute after the time of
-a service with no completion, is the one that the service lost. A `records` step writes
-it to the store, so a lost store write never completes a task 2 times. The plan
-compares times as UTC instants (`task_plan.instant`).
+A Home Keeper record is Car Keeper's when `managed_by.integration` is `car_keeper`. An appliance
+names its car in `managed_by.car_id`. A task names its job in `source.car_keeper.item_id`.
+`task_plan.TASK_STEPS` is the order of the task steps. These rules of Home Keeper set it:
 
-The attribute `reading` is in the unit of the car. Home Assistant converts the state to
-the unit of the home, so a task never reads the state. A task of 0.1.0b1 has no
-attribute. An `updates` step adds it, with the baseline. For a job with no start reading,
-the baseline is the old one in the unit of the car (`task_plan.old_baseline`). If a task is
-due only because of the converted state (`task_plan.due_by_mistake`), 2 updates change its
-type to `use` and back, because Home Keeper then clears the due date with no completion. A
-job that is due, or that has no start reading, keeps its due date. If the sync stops after
-the first update, the next pass sees the wrong type and sends the second one.
+- **A completion takes the linked parts off the stock.** A service that was logged before its
+  task was made is history. Its completion is a `replays` step, while the task has no links.
+- **A completion ends a one-off task, and only another value of `due` arms it.** So `arms`
+  comes last. A task that ended on its next date gets the day after it first.
+- **A task that refuses a replay (`stuck`)** gets its links back, and its new completions go on.
+- **`complete_task` with no reading takes the odometer of now.** An `edits` step takes it out.
+
+**No step completes a job that nobody did.** Home Keeper counts the time limit of a usage task with
+no completion from the day that the task was made. If the job is older, the limit is later by those
+days. A floating task with no history gets its due date from `snooze_task` (`defers`), 1 time for
+each interval and date of the job (`hk_due`). So a date that a user selects in Home Keeper stays.
+
+`hk_task_id` with no task means that a user deleted the task, but only while the job wants one.
+For a job that is off, the plan clears the link. Each completion of a task has its own time. A
+service gets that time before the call, with the mark `open`, and a move also keeps the old time
+in `was`. So if the reply of a call is lost, the next pass finds the completion again.
+
+A task reads the attribute of the odometer sensor, because the state is in the unit of the home.
+A task of 0.1.0b1 has none, and a change of the unit of a car leaves the old number in Home
+Keeper. An `updates` step sends the binding with the baseline, converted for a job with no start
+reading (`task_plan.old_baseline`). If a task is due only because of the other unit
+(`task_plan.due_by_mistake`), 2 updates change its type to `use` and back, because Home Keeper
+then clears the due date with no completion.
 
 ### The sync
 
-`HomeKeeperSync` (`hk_sync.py`) runs a pass when Home Keeper becomes available, after
-each store change, and when a device or an entity of Car Keeper is created. A pass sends
-the queue of the store (`sync.undo`, `sync.stock`), then plans and runs the steps, and
-plans again until a plan is empty. 1 pass runs at a time. A change during a pass makes 1
-more pass. The pass yields to the event loop after each Home Keeper call and each store
-write, so a big pass never holds the loop.
+`HomeKeeperSync` (`hk_sync.py`) runs a pass when Home Keeper becomes available, after each store
+change, and when a device or an entity of Car Keeper is created. A pass sends the queue of the
+store (`sync.undo`, `sync.stock`), then plans and runs the steps, and plans again until a plan is
+empty. 1 pass runs at a time. A change during a pass makes 1 more pass. The pass yields to the
+event loop after each call and each store write.
+
+`sync_steps.py` is pure. It has the order of a pass (`StepLog`), the calls of each step, and the
+meaning of each event (`Completions`). A step that fails stops only a step that needs it
+(`sync_steps.NEEDS`): a new completion waits for the part links, because it takes the parts. After
+`LINKS_WAIT` (1 hour) it goes with the links that the task has. The log has each failure 1 time,
+but not the one of a reload (`HomeKeeperAway`). The next pass comes after 1 minute, and each failed
+pass doubles that time, up to 1 hour. Each call has `CALL_TIMEOUT_S`. A refused entry of the queue
+is dropped: its task or its part is gone. So is a stock move after a time limit, because the count
+moves before Home Keeper saves.
 
 | What occurs | What the sync does |
 |---|---|
 | A service is deleted, or a job is taken off it | `delete_completion` of the queued completion. |
 | The parts of a service change | `adjust_part_stock` of each queued move. |
+| A date, reading, cost, note, person or job of a service changes | The store marks its completions with `edit`. An `edits` step moves the completion, or sends all its fields, because Home Keeper clears a field that is not there. A photo, and a cost that a user gave to another job of the service, stay. |
 | A completion in Home Keeper, with another origin | `log_service` with the date, the reading and the cost of the event, and origin `home_keeper`. |
+| A completion is moved in Home Keeper | 1 `update_service`. Home Keeper sends an undo and a completion in 1 turn of the loop, and the sync takes the 2 as a pair. |
+| A completion is edited in Home Keeper | 1 `update_service`, with the fields from `list_tasks`. A change of the service that waits wins. These events have no origin, so the sync remembers its own changes. |
+| The completion for the start of a job is moved, edited or undone in Home Keeper | The `start` changes. No service is logged, and an undone one does not come back. |
 | A completion is undone in Home Keeper | The job comes off its service. A service with no job left is deleted. |
 | A task is deleted in Home Keeper | The job keeps its data, and `add_task` goes off. |
 | A car is deleted, or Car Keeper is removed | The appliance is released (`managed_by: null`). The user keeps it with its stock. |
 
-A refused queue entry is dropped, because a second try fails the same way. A failed pass
-logs a warning and waits for the next change.
-
 ### Tests
 
-`tests/unit/test_reconcile_stateful.py` is the state machine test of the plan. Its rules
-change both sides: jobs, services, and a Home Keeper user who completes or deletes a
-task. After each rule the sync runs against a fake to a fixed point. The invariants: it
-settles in 3 rounds or less, each job that wants a task has exactly 1, and each job of
-each service has its completion on the current task. The component tier runs the sync
-against a fake Home Keeper. The Docker tier runs it against the real one.
+`tests/unit/test_reconcile_stateful.py` runs the plan and `sync_steps.py` against a model of Home
+Keeper (`tests/fakes/home_keeper_model.py`): changes on both sides, and calls that fail before or
+after they work. A random walk in the component tier checks the same `sync_invariants.py` with
+the real store and events. The Docker tier uses the real Home Keeper.
 
 ## Trade-offs
 
-- **A usage task on Car Keeper's own odometer sensor** over **a triggered task**: Home
-  Keeper shows the distance left with no new code. A car with no sensor works, because
-  the sensor shows the typed reading.
-- **Few locked fields** over **a lock on each field**: Home Keeper drops a locked field
-  from each update, also from the owner. So a task locks only `device_id` and an
-  appliance only `name`, and a pass writes the other fields of the car again.
-- **A lost completion found by its time** over **a mark on each completion**: Home Keeper
-  keeps no origin on a completion. So a completion by hand in Home Keeper, in the minute
-  after a service that lost its own, counts as that one. It needs a missed Home Keeper
-  event too, because the event logs a service that holds the completion.
-- **A pass that plans from both sides** over **1 call for each change**: a pass also
-  repairs what was lost while Home Keeper was not loaded.
+- **A usage task on Car Keeper's own odometer sensor** over **a triggered task**: Home Keeper
+  shows the distance left with no new code, also for a typed reading.
+- **Few locked fields** over **a lock on each field**: Home Keeper drops a locked field from each
+  update, also from the owner. So a pass writes the other fields of the car again.
+- **A late time limit** over **a completion that nobody did**: it starts automations.
+- **No stock move for a service older than its task** over **a guess** if it was counted.
+- **A pass that plans from both sides** over **1 call for each change**: a pass also repairs.
 
 ## One-way doors
 
 - The tab id `cars`, the element `home-keeper-cars-tab` and the host API version 1.
 - The repair issue ids, which match the abort reasons.
-- `managed_by` with `integration`, `config_entry_id`, `deletion_protected`,
-  `locked_fields` and `car_id`. The task source `car_keeper` with `car_id`, `item_id`
-  and `device_id`.
-- The completion origin `car_keeper`, and the service origin `home_keeper`.
+- `managed_by` with `integration`, `config_entry_id`, `deletion_protected`, `locked_fields` and
+  `car_id`. The task source `car_keeper` with `car_id`, `item_id` and `device_id`.
+- The origin `car_keeper` of a completion and a snooze, and the service origin `home_keeper`.

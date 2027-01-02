@@ -17,6 +17,8 @@ to store, or no reading. A transition never changes its input.
   second lower value asks an admin to look (``Outcome.issue``).
 * :func:`corrected` sets any value, also a lower one, and can set the offset.
 
+:func:`is_gone` says when a sensor that reports no number needs the user.
+
 The readings of a car are a list in time order. A sensor keeps at most 1 reading a
 day: a new sensor reading replaces a sensor reading of the same day.
 
@@ -26,11 +28,12 @@ This module is pure. It imports no Home Assistant code. The caller passes ``now`
 from __future__ import annotations
 
 import copy
+import datetime as dt
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 from . import units
+from .history import moment
 from .models import CarKeeperError
 
 MANUAL = "manual"
@@ -58,6 +61,28 @@ def new_odometer(
 def reading(value: float, ts: str, source: str, by: str | None) -> dict[str, Any]:
     """1 stored reading."""
     return {"ts": ts, "value": units.round_reading(value), "source": source, "by": by}
+
+
+#: The time with no number, with no break, after which a sensor needs the user. A car
+#: that sleeps, or a cloud that is down for some hours, makes no message.
+GONE_AFTER = dt.timedelta(days=3)
+#: The key of the odometer with the time from which its sensor has no number.
+GONE_SINCE = "gone_since"
+
+
+def silent(odometer: dict[str, Any], now: str) -> dict[str, Any]:
+    """The odometer of a sensor that has no number *now*. It keeps the first time."""
+    return {GONE_SINCE: now, **copy.deepcopy(odometer)}
+
+
+def is_gone(odometer: dict[str, Any], now: str) -> bool:
+    """True when the sensor of *odometer* has had no number for a long time."""
+    since = odometer.get(GONE_SINCE)
+    if since is None:
+        return False
+    return dt.datetime.fromisoformat(now) - dt.datetime.fromisoformat(since) >= (
+        GONE_AFTER
+    )
 
 
 @dataclass(frozen=True)
@@ -116,6 +141,7 @@ def from_entity(
         return Outcome(copy.deepcopy(odometer))
     if number != number or number < 0 or not units.known(raw_unit or car_unit):
         return Outcome(copy.deepcopy(odometer))
+    odometer = {k: v for k, v in odometer.items() if k != GONE_SINCE}
     value = units.round_reading(
         units.convert(number, raw_unit or car_unit, car_unit)
         + float(odometer.get("offset") or 0)
@@ -164,12 +190,21 @@ def corrected(
 def bound(
     odometer: dict[str, Any], source: str, entity_id: str | None
 ) -> dict[str, Any]:
-    """The odometer with a new source. The value and the readings stay."""
+    """The odometer with a new source. The value and the readings stay.
+
+    The same source changes nothing, so what Car Keeper knows of its sensor stays.
+    """
     if source not in SOURCES:
         raise CarKeeperError("invalid_field", field="source")
     if source == ENTITY and not entity_id:
         raise CarKeeperError("field_required", field="entity_id")
     out = copy.deepcopy(odometer)
+    if source == ENTITY and (source, entity_id) == (
+        out.get("source"),
+        out.get("entity_id"),
+    ):
+        return out
+    out.pop(GONE_SINCE, None)
     out["source"] = source
     out["entity_id"] = entity_id if source == ENTITY else None
     out["lower"] = None
@@ -189,14 +224,8 @@ def add(readings: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, A
             r for r in out if not (r["source"] == ENTITY and str(r["ts"])[:10] == day)
         ]
     out.append(dict(new))
-    out.sort(key=lambda r: str(r["ts"]))
+    out.sort(key=lambda r: moment(r["ts"]))
     return out
-
-
-def moment(ts: Any) -> datetime:
-    """The time *ts* of a reading. A time with no time zone is in UTC."""
-    at = datetime.fromisoformat(str(ts))
-    return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
 def is_newer(new: dict[str, Any], old: dict[str, Any]) -> bool:
@@ -232,7 +261,7 @@ def merge(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any
             and moment(row["ts"]) >= moment(new["ts"])
         ):
             return rows
-    return sorted(add(rows, new), key=lambda r: moment(r["ts"]))
+    return add(rows, new)
 
 
 def convert_odometer(odometer: dict[str, Any], old: str, new: str) -> dict[str, Any]:

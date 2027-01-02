@@ -95,6 +95,7 @@ EVENT_DATA_IMPORTED = f"{DOMAIN}_data_imported"
 # The repair issue of an odometer sensor that reports lower values. The issue id
 # is ``odometer_decreased_<car id>``.
 ISSUE_ODOMETER_DECREASED = "odometer_decreased"
+ISSUE_ODOMETER_GONE = "odometer_gone"
 # The due check runs each hour, so a date limit changes status on the day.
 DUE_CHECK_INTERVAL_S = 60 * 60
 

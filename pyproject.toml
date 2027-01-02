@@ -9,7 +9,7 @@ addopts = "-p no:respx"
 # mode puts each test file's own directory on sys.path, so it would break the moment
 # a unit test moved into a subdirectory. This adds no *source* path, so it does not
 # change how mutmut derives a mutant's module name.
-pythonpath = ["tests/unit"]
+pythonpath = ["tests/unit", "tests/fakes"]
 # Note: asyncio_mode is set per-invocation by the component/integration runners
 # (it requires the pytest-asyncio plugin, which only the HA harness installs).
 # The pure unit tier (tests/unit) needs no asyncio config.
@@ -84,6 +84,8 @@ only_mutate = [
     "custom_components/car_keeper/projections.py",
     "custom_components/car_keeper/import_export.py",
     "custom_components/car_keeper/task_plan.py",
+    "custom_components/car_keeper/document.py",
+    "custom_components/car_keeper/sync_steps.py",
     "custom_components/car_keeper/presets.py",
     "custom_components/car_keeper/card_resource.py",
 ]

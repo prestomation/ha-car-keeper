@@ -29,7 +29,12 @@ MAX_READING = 10_000_000
 #: The bookkeeping fields of a record, with their start value.
 BOOKKEEPING: dict[str, dict[str, Any]] = {
     "cars": {"hk_asset_id": None, "photo": None},
-    "items": {"hk_task_id": None, "notified": None, "last_done": None},
+    "items": {
+        "hk_task_id": None,
+        "hk_due": None,
+        "notified": None,
+        "last_done": None,
+    },
     "services": {"hk_completions": {}},
 }
 #: The path of a field in its record, and the error of that field.
@@ -44,7 +49,10 @@ _CAR_FIXES: Fixes = {
     "fuel": ("fuel", "other"),
 }
 _ODOMETER_FIXES: Fixes = {
-    **{key: (key, None) for key in ("value", "updated", "offset", "lower")},
+    **{
+        key: (key, None)
+        for key in ("value", "updated", "offset", "lower", readings.GONE_SINCE)
+    },
     "source": ("source", readings.MANUAL),
     "entity_id": ("source", readings.MANUAL),
 }
@@ -54,7 +62,7 @@ _ITEM_FIXES: Fixes = {
     # ``quantity`` is the field of an error in 1 part of the list.
     "quantity": ("parts", None),
 }
-_START_FIXES: Fixes = {"date": ("date", None), "reading": ("reading", None)}
+_START_FIXES: Fixes = {key: (key, None) for key in ("date", "reading", "ts")}
 _SERVICE_FIXES: Fixes = {
     **{key: (key, None) for key in models.SERVICE_FIELDS},
     "parts_used": ("parts_used", None),
@@ -116,6 +124,7 @@ def _odometer_values(data: dict[str, Any]) -> dict[str, Any]:
     value = models.number(data, "value", high=MAX_READING)
     offset = models.number(data, "offset", low=-MAX_READING, high=MAX_READING)
     lower = models.number(data, "lower", low=-MAX_READING, high=MAX_READING)
+    gone = _stamp(data, readings.GONE_SINCE) if source == readings.ENTITY else None
     return {
         "source": source,
         "entity_id": entity_id,
@@ -123,6 +132,7 @@ def _odometer_values(data: dict[str, Any]) -> dict[str, Any]:
         "updated": _stamp(data, "updated"),
         "offset": units.round_reading(offset or 0),
         "lower": None if lower is None else units.round_reading(lower),
+        **({readings.GONE_SINCE: gone} if gone else {}),
     }
 
 
@@ -167,9 +177,13 @@ def check_item(
         return models.item_values(fields, need_limit=False)
 
     def build_start(fields: dict[str, Any]) -> dict[str, Any]:
+        ts = _stamp(fields, "ts")
         return {
             "date": models.date_field(fields, "date") or today,
             "reading": models.number(fields, "reading", high=MAX_READING),
+            # A start of an older version has no ``done``.
+            **({"done": bool(fields["done"])} if "done" in fields else {}),
+            **({"ts": ts} if ts else {}),
         }
 
     values, errors = _collect(build, data, _ITEM_FIXES)
@@ -284,7 +298,13 @@ def repair(state: dict[str, Any], today: str) -> tuple[dict[str, Any], list[str]
             changed.append(f"{section}.{record_id}")
             return
         new = {**BOOKKEEPING[section], **old, **values, "id": record_id}
-        keys = [k for k, v in new.items() if k not in old or old[k] != v]
+        # A bookkeeping field of a newer version is not a repair.
+        keys = [
+            k
+            for k, v in new.items()
+            if (k not in old and k not in BOOKKEEPING[section])
+            or (k in old and old[k] != v)
+        ]
         changed.extend(f"{section}.{record_id}.{k}" for k in sorted(keys))
         out[section][record_id] = new
 
@@ -323,5 +343,5 @@ def repair(state: dict[str, Any], today: str) -> tuple[dict[str, Any], list[str]
     out["settings"]["templates"] = _good_overrides(overrides)
     if out["settings"]["templates"] != overrides:
         changed.append("settings.templates")
-    items.update(history.refresh(items, out["services"], list(items)))
+    items.update(history.refresh(items, out["services"], list(items), out["readings"]))
     return out, changed

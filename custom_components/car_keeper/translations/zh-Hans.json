@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "{car} 的里程数减少了",
       "description": "{car} 的里程表传感器 2 次报告 {value} {unit}，低于上次读数 {current} {unit}。Car Keeper 保留上次读数。如果传感器有误，请修复传感器。如果车辆更换了新仪表盘，请在“车辆”标签页中打开该车辆，选择“更正里程”并设置偏移量。"
+    },
+    "odometer_gone": {
+      "title": "{car} 的里程表传感器没有读数",
+      "description": "传感器 {entity} 已有数天没有读数。{car} 的里程表不会变化，因此其保养项目不会按里程到期。请确认该传感器的集成工作正常，或为该车选择其他传感器。"
     }
   },
   "services": {

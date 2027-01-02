@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 
+import ex.document as document
 import ex.history as h
 import ex.import_export as ie
 import ex.models as m
@@ -106,7 +107,9 @@ def documents(draw) -> dict:
             )
             state["services"][service["id"]] = service
     state["items"].update(
-        h.refresh(state["items"], state["services"], list(state["items"]))
+        h.refresh(
+            state["items"], state["services"], list(state["items"]), state["readings"]
+        )
     )
     state["settings"]["templates"] = draw(
         st.sampled_from([{}, {"engine_oil": {"km": 9000}}])
@@ -375,7 +378,9 @@ def _garage(unit: str = "km") -> dict:
     state["readings"]["c"] = [
         {"ts": "2026-01-01", "value": 20000.0, "source": "manual", "by": None}
     ]
-    state["items"].update(h.refresh(state["items"], state["services"], ["i"]))
+    state["items"].update(
+        h.refresh(state["items"], state["services"], ["i"], state["readings"])
+    )
     return state
 
 
@@ -383,7 +388,9 @@ def _import(state: dict, **data) -> tuple[dict, dict]:
     plan = ie.plan_import(
         state, {"format": 1, "data": data}, entity_ids=set(), today=TODAY
     )
-    return ie.apply_plan(state, plan), plan["report"]
+    out = copy.deepcopy(state)
+    document.import_plan(out, plan)
+    return out, plan["report"]
 
 
 def _paths(report: dict) -> list[tuple[str, str]]:
@@ -831,6 +838,66 @@ def test_an_import_over_a_document_is_an_error_or_readable(
     pr.project_state(out, today=TODAY, tab=True, revision=1)
 
 
+def _linked() -> dict:
+    state = _garage()
+    state["services"]["s"]["hk_completions"] = {"i": {"task_id": "t", "ts": "x"}}
+    state["services"]["s"]["reading_filled"] = True
+    return state
+
+
+def test_home_keeper_follows_an_import_that_changes_a_service() -> None:
+    state = _linked()
+    same, _ = _import(state, services=[{"id": "s", "car_id": "c", "shop": "Other"}])
+    service = same["services"]["s"]
+    assert service["hk_completions"] == {"i": {"task_id": "t", "ts": "x"}}
+    assert service["reading_filled"] is True and same["sync"]["undo"] == []
+    for change in ({"cost": 77.0}, {"notes": "New"}):
+        out, _ = _import(state, services=[{"id": "s", "car_id": "c", **change}])
+        service = out["services"]["s"]
+        assert service["hk_completions"]["i"]["edit"] is True
+        assert service["reading_filled"] is True
+    for change in ({"reading": 1234.0}, {"date": "2026-01-15"}):
+        out, _ = _import(state, services=[{"id": "s", "car_id": "c", **change}])
+        service = out["services"]["s"]
+        assert service["hk_completions"]["i"]["edit"] is True
+        assert "reading_filled" not in service
+    assert state == _linked(), "the import changed its input"
+
+
+def test_an_import_that_takes_a_job_off_undoes_its_completion() -> None:
+    out, _ = _import(_linked(), services=[{"id": "s", "car_id": "c", "items": []}])
+    assert out["services"]["s"]["hk_completions"] == {}
+    assert out["sync"] == {"undo": [{"task_id": "t", "ts": "x"}], "stock": []}
+
+
+def test_the_state_of_a_sensor_stays_in_its_install() -> None:
+    state = _garage()
+    since = "2026-05-01T00:00:00+00:00"
+    sensor = {"source": "entity", "entity_id": "sensor.a", "gone_since": since}
+    state["cars"]["c"]["odometer"].update(sensor)
+    repaired, changed = rec.repair(state, TODAY)
+    assert changed == [] and repaired == state
+    out, _ = _import(state, cars=[{"id": "c", "notes": "New"}])
+    assert out["cars"]["c"]["odometer"]["gone_since"] == since
+    typed = {"source": "manual", "entity_id": None}
+    out, _ = _import(state, cars=[{"id": "c", "odometer": typed}])
+    assert "gone_since" not in out["cars"]["c"]["odometer"]
+    car = ie.export_document(state, "x")["data"]["cars"][0]
+    plan = ie.plan_import(
+        m.empty_state(),
+        {"format": 1, "data": {"cars": [car]}},
+        entity_ids={"sensor.a"},
+        today=TODAY,
+    )
+    odometer = plan["writes"]["cars"]["c"]["odometer"]
+    assert odometer["entity_id"] == "sensor.a" and "gone_since" not in odometer
+    bad = {**state["cars"]["c"]["odometer"], "gone_since": "soon"}
+    state["cars"]["c"]["odometer"] = bad
+    repaired, changed = rec.repair(state, TODAY)
+    assert changed == ["cars.c.odometer"]
+    assert "gone_since" not in repaired["cars"]["c"]["odometer"]
+
+
 def test_a_part_of_the_start_keeps_the_other_part() -> None:
     state = _garage()
     state["items"]["i"]["start"] = {"date": "2026-01-02", "reading": 500.0}
@@ -862,3 +929,89 @@ def test_each_read_accepts_each_date(state: dict, ts: str) -> None:
     assert report["ok"]
     fixed, _ = rec.repair(state, TODAY)
     pr.project_state(fixed, today=TODAY, tab=True, revision=1)
+
+
+def test_an_import_sorts_the_readings_by_their_time() -> None:
+    state = m.empty_state()
+    summer = {"ts": "2026-11-01T01:50:00-07:00", "value": 1, "source": "manual"}
+    winter = {"ts": "2026-11-01T01:10:00-08:00", "value": 2, "source": "manual"}
+    state["cars"]["c"] = m.build_car(
+        {"name": "Car"}, car_id="c", today="2026-10-01", default_unit="km"
+    )
+    state["readings"]["c"] = [summer]
+    exported = ie.export_document(state, VERSION)
+    exported["data"]["readings"]["c"] = [winter]
+    plan = ie.plan_import(state, exported, entity_ids=set(), today=TODAY)
+    assert [row["value"] for row in plan["readings"]["c"]] == [1, 2]
+
+
+def test_a_new_date_of_a_start_drops_the_time_of_its_completion() -> None:
+    state = _garage()
+    new, at = "2026-01-05", "2026-02-01T18:00:00-08:00"
+    start = {"date": "2026-02-01", "reading": 500.0, "done": True, "ts": at}
+    state["items"]["i"]["start"] = start
+    assert rec.repair(state, TODAY)[1] == []
+    for part, want in (
+        ({"reading": 600.0}, {**start, "reading": 600.0}),
+        ({"date": "2026-02-01"}, start),
+        (
+            {"date": "2026-01-05"},
+            {"date": "2026-01-05", "reading": 500.0, "done": True},
+        ),
+        ({"date": new, "ts": "2026-01-05T09:00:00-08:00"}, None),
+    ):
+        out, report = _import(state, items=[{"id": "i", "car_id": "c", "start": part}])
+        assert report["ok"]
+        assert out["items"]["i"]["start"] == (want or {**start, **part})
+    state["items"]["i"]["start"] = {**start, "ts": "soon"}
+    repaired, changed = rec.repair(state, TODAY)
+    assert changed == ["items.i.start"] and "ts" not in repaired["items"]["i"]["start"]
+
+
+def test_a_document_of_an_older_version_needs_no_repair() -> None:
+    state = _garage()
+    state["items"]["i"]["start"] = {"date": "2026-02-01", "reading": 500.0}
+    state["items"]["i"].pop("hk_due", None)
+    repaired, changed = rec.repair(state, TODAY)
+    assert changed == []
+    assert repaired["items"]["i"]["hk_due"] is None
+    assert "done" not in repaired["items"]["i"]["start"]
+
+
+def _numbers(record: dict, path: tuple = ()) -> dict[tuple, float]:
+    """Each number of a record by its path."""
+    out = {}
+    for key, value in record.items():
+        if isinstance(value, dict):
+            out.update(_numbers(value, (*path, key)))
+        elif isinstance(value, int | float) and not isinstance(value, bool):
+            out[*path, key] = value
+    return out
+
+
+def test_an_import_converts_the_same_fields_as_a_change_of_the_unit() -> None:
+    state = _garage()
+    state["cars"]["c"]["odometer"].update(value=90000.0, offset=500.0, lower=700.0)
+    state["cars"]["c"]["lead_distance"] = 1000
+    state["items"]["i"].update(interval_distance=10000, lead_distance=900, lead_days=9)
+    state["items"]["i"]["start"] = {"date": "2026-01-02", "reading": 800.0}
+    state["services"]["s"].update(reading=60000.0, cost=40.0)
+    state["readings"]["c"] = [_reading("2026-01-01T00:00:00+00:00", 90000.0)]
+    new = copy.deepcopy(state)
+    document.change_unit(new, copy.deepcopy(new["cars"]["c"]), "mi")
+    records = [
+        (ie.export_document(s, "x")["data"][name][0], name)
+        for name in ("cars", "items", "services")
+        for s in (state, new)
+    ]
+    rows = [(s["readings"]["c"][0], "readings") for s in (state, new)]
+    paths = set()
+    for (old, name), (converted, _) in zip(
+        [*records[::2], rows[0]], [*records[1::2], rows[1]], strict=True
+    ):
+        before, after = _numbers(old), _numbers(converted)
+        assert _numbers(ie._convert(old, "km", "mi")) == after, name
+        paths |= {path for path, value in after.items() if value != before[path]}
+    # Each field of the 3 lists is in this document, so none can leave a list unseen.
+    assert {path[-1] for path in paths} == {*ie._INTERVALS, *ie._READINGS}
+    assert {path[0] for path in paths if len(path) > 1} == set(ie._NESTED)

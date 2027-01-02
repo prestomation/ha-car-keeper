@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "Tachometr vozu {car} klesl",
       "description": "Senzor tachometru vozu {car} hlásil 2krát {value} {unit}, méně než poslední hodnota {current} {unit}. Car Keeper ponechá poslední hodnotu. Pokud je chybný senzor, opravte senzor. Pokud má auto nový přístrojový panel, otevřete auto na kartě Auta, vyberte „Opravit tachometr“ a nastavte posun."
+    },
+    "odometer_gone": {
+      "title": "Senzor tachometru vozu {car} chybí",
+      "description": "Senzor {entity} už několik dní nehlásí žádný stav. Stav tachometru vozu {car} se nemění, takže jeho úkony se podle ujeté vzdálenosti nestanou splatnými. Zkontrolujte, zda integrace senzoru funguje, nebo pro auto vyberte jiný senzor."
     }
   },
   "services": {

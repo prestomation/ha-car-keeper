@@ -58,7 +58,7 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **Confirmed deletes** | `frontend/test/destructive-scan-parity.test.js` | A delete or an import that runs with no `confirmDestructive` question, by a function name or by a service string such as `this._run('delete_car', ...)`. |
 | **Open reads** | `tests/unit/test_projections.py` | A read that hides a field from a user who is not an admin. |
 | **Home Assistant log gate** | `integration.yml`, `ci/check-ha-log.py` | A warning or an error from `custom_components.car_keeper`, a "Detected blocking call", a slow callback, a coroutine that nobody awaited or a deprecation notice in the log of the Docker container. Home Keeper's own records do not count. |
-| **State machines** | `tests/unit/test_*_stateful.py` | A transition of the odometer, the job status, the service history, the Home Keeper sync or the preset registration that breaks an invariant of its Hypothesis model. CI runs them with `CK_STATEFUL_EXAMPLES=1000`. |
+| **State machines** | `tests/unit/test_*_stateful.py` | A transition of the odometer, the job status, the service history, the full document, the Home Keeper sync or the preset registration that breaks an invariant of its Hypothesis model. CI runs them with `CK_STATEFUL_EXAMPLES=1000`. |
 | **Fixed property runs** | `tests/unit/hypothesis_profiles.py`, `tests/frontend/fc-profile.js` | A property test that passes or fails by luck. CI runs Hypothesis derandomized and fast-check with a fixed seed. An unknown profile name fails the run. |
 | **Fixed points** | `tests/unit/test_import_export.py` | An import of an export that loses or changes a field, and a second import that changes the data. |
 | **Live state of the tab and the cards** | `frontend/test/refresh-model.test.js` (fast-check) | A second `get_state` call while 1 is in flight, an old reply over a new one, a change that no read follows, and a subscription that stays open out of the document or does not come back with it. |
@@ -83,7 +83,8 @@ that the release names, and closes it on a stable release (`ci/release-issues.py
 
 **Nightly, gating nothing:** `ha-beta.yml` runs the Docker, browser and upgrade tiers against
 the Home Assistant beta and type-checks against a pre-release, then files and closes 1
-reusable issue.
+reusable issue. It also runs each model test with new random inputs (`CK_STATEFUL_EXAMPLES=5000`
+and `CK_FC_PROFILE=long`). A failure files a second issue, which a person closes.
 
 **In review:** the PR body (`.github/pull_request_template.md`) has these parts.
 

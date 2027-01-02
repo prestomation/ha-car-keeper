@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 7e3a4e961c9b
+source_hash: 298555bb8e96
 ---
 
 # Odometer and due rule
@@ -23,7 +23,7 @@ date of today, so the unit tier and the mutation gate check it with no Home Assi
 - **G2. An odometer that does not lie.** A reading never goes down without an admin
   correction, and each reading says where it came from.
 - **G3. Works with no sensor.** A typed odometer has every feature.
-- **G4. One rule in 2 languages.** The due rule and the units have a TypeScript copy, and a
+- **G4. The server decides what is due.** Only the units have a TypeScript copy, and a
   golden corpus holds the 2 copies together.
 - **G5. State machines are tested as state machines.** Each one has a Hypothesis model test.
 
@@ -54,21 +54,27 @@ transition of `readings.py` returns the next odometer and the reading to store.
 
 `readings.add` keeps the readings in time order, with at most 1 sensor reading a day.
 `OdometerFollower` (`odometer.py`) copies the state of each bound sensor into the store, and
-shows the repair issue `odometer_decreased_<car id>`. A correction deletes it.
+shows the repair issue `odometer_decreased_<car id>`. A correction deletes it. When the
+entity registry renames a bound sensor, the car takes the new entity ID. An hourly check
+writes `gone_since` for a sensor with no number. After 3 days of that (`readings.is_gone`),
+it shows `odometer_gone_<car id>` until a number comes.
 
 ### The due rule
 
 `schedule.evaluate` returns `status`, `first`, `distance_limit`, `distance_left`,
 `date_limit`, `days_left` and `eta_days` for 1 item.
 
-- The base is `last_done`, else `start`. The distance limit is the base reading plus
+- The base is `last_done`, else `start`. A `start` that is a real service (`done`) wins when
+  it is later (`schedule.counts_from`). The distance limit is the base reading plus
   `interval_distance`. The date limit is the base date plus `interval_months`.
   A date after the year 9999 is no limit, so each stored date stays readable.
 - A date item is due at `due_date`. A service near or after it moves it to the next due
   date of `interval_months`. Without an interval, the job is done for good
   (`schedule.date_due`).
 - A limit is `overdue` at or past it, `soon` inside the warning window, else `ok`. The
-  warning window is the value of the item, else of the car (`projections.lead`).
+  warning window is the value of the item. Else it is the value of the car, at most a
+  quarter of the interval, so a job of each month is not always soon (`projections.lead`).
+  The full window says if a service counts for a due date (`schedule.date_due`).
 - The rule divides the distance left by the daily distance to compare it with a date. The
   limit with fewer days is `first`. With no daily distance, the date limit is first.
 - `schedule.daily_distance` is the average of the readings of the last 90 days, with a span
@@ -84,6 +90,14 @@ job: the latest date, then the highest reading, then the latest time of logging.
 service goes in the history and does not move `last_done` back. `history.stock_moves`
 gives the change of each part count between 2 versions of a service, so a delete gives the
 parts back.
+
+A service of today with no reading takes the odometer, with the mark `reading_filled`. A change
+of its date removes such a reading. An older one stays as the user typed it, and its job counts
+from the best known reading of that date (`history.reading_at`): the last one on or before it.
+The car had that distance or more, so the job comes too early, never too late. With no earlier
+reading, the job has only its time limit, because a later reading makes it too late. A
+correction to a lower value removes the higher readings before it. Each new reading, service or
+start computes `last_done` of all jobs of the car again.
 
 ### Starter jobs
 
@@ -105,16 +119,16 @@ new car overdue the day after. `templates.left_out` names the date jobs with no 
 | Service visits | `tests/unit/test_history_stateful.py` | `last_done` is the latest service. The stock moves add up to the parts in use. |
 
 `tests/fixtures/shared/registry.json` lists the shared rules. The Python tests write the
-corpus, and `shared-corpus.test.js` replays it against `units.ts` and `schedule.ts`.
+corpus, and `shared-corpus.test.js` replays it against `units.ts`.
 
 ## Trade-offs
 
 - **A repair issue after 2 lower values** over **a refusal of each lower value**: a cloud
   that reports an old value 1 time makes no noise, and a new instrument cluster is found.
-- **2 copies of the due rule** over **a status only from the server**: the tab can show the
-  limits of a reading that the user types. The corpus is the cost.
+- **A status only from the server** over **a copy of the due rule in the frontend**: the tab
+  shows new limits after a save, and the rule is in 1 place.
 
 ## One-way doors
 
 - The starter job ids, which items keep in `template_id`.
-- The repair issue id `odometer_decreased_<car id>`.
+- The repair issue ids `odometer_decreased_<car id>` and `odometer_gone_<car id>`.

@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "El cuentakilómetros de {car} ha bajado",
       "description": "El sensor del cuentakilómetros de {car} informó {value} {unit} 2 veces, por debajo de la última lectura de {current} {unit}. Car Keeper mantiene la última lectura. Si el sensor es erróneo, corrige el sensor. Si el coche tiene un cuadro de instrumentos nuevo, abre el coche en la pestaña Coches, selecciona «Corregir cuentakilómetros» y define un desplazamiento."
+    },
+    "odometer_gone": {
+      "title": "El sensor del cuentakilómetros de {car} no responde",
+      "description": "El sensor {entity} no tiene ninguna lectura desde hace unos días. El cuentakilómetros de {car} no cambia, así que sus trabajos no vencen por distancia. Comprueba que la integración del sensor funciona o selecciona otro sensor para el coche."
     }
   },
   "services": {

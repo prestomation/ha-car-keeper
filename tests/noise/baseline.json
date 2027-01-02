@@ -130,7 +130,7 @@
       "budget": {
         "logbook_rows": 0,
         "unavailable_flips": 0,
-        "events": 2,
+        "events": 3,
         "storage_writes": 1,
         "entry_reloads": 0
       }

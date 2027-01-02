@@ -58,18 +58,13 @@ class JobsTodoList(CarEntity, TodoListEntity):
         return sorted(out, key=lambda t: str(t.summary).casefold())
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
-        """A check logs a service for the job at today and the odometer of now."""
+        """A check logs a service of today for the job. The store adds the odometer."""
         if item.status != TodoItemStatus.COMPLETED:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="todo_only_check"
             )
-        car = self.car
-        data = {
-            "items": [item.uid],
-            "reading": (car.get("odometer") or {}).get("value"),
-        }
         try:
-            await self.coordinator.store.log_service(self.car_id, data)
+            await self.coordinator.store.log_service(self.car_id, {"items": [item.uid]})
         except CarKeeperError as err:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,

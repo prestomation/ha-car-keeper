@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "Il contachilometri di {car} è sceso",
       "description": "Il sensore del contachilometri di {car} ha riportato {value} {unit} 2 volte, sotto l'ultima lettura di {current} {unit}. Car Keeper mantiene l'ultima lettura. Se il sensore è errato, correggi il sensore. Se l'auto ha un nuovo quadro strumenti, apri l'auto nella scheda Auto, seleziona «Correggi contachilometri» e imposta uno scostamento."
+    },
+    "odometer_gone": {
+      "title": "Il sensore del contachilometri di {car} non risponde",
+      "description": "Il sensore {entity} non ha alcuna lettura da alcuni giorni. Il contachilometri di {car} non cambia, quindi i suoi interventi non scadono in base alla distanza. Verifica che l'integrazione del sensore funzioni oppure seleziona un altro sensore per l'auto."
     }
   },
   "services": {

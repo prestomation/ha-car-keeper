@@ -10,7 +10,7 @@ report. It is an upsert: a record matches by its id, then a car by its VIN, then
 by its name, and an item by its car and its name. It never deletes a record that
 is not in the document, and it keeps each field that the document does not give. Each
 record passes the same check as a stored record (``records``). The store writes the plan
-(``CarStore.import_plan``), so an import of an export gives the same document.
+(``document.import_plan``), so an import of an export gives the same document.
 
 This module is pure. It imports no Home Assistant code.
 """
@@ -35,11 +35,13 @@ NOT_EXPORTED: dict[str, dict[str, str]] = {
     },
     "items": {
         "hk_task_id": "The Home Keeper task id of 1 install. The sync makes it again.",
+        "hk_due": "The date of a task of 1 install. The sync makes it again.",
         "notified": "The last due event that fired. The due check makes it again.",
         "last_done": "Computed again from the service records.",
     },
     "services": {
         "hk_completions": "The Home Keeper completions of 1 install.",
+        "reading_filled": "A mark of a reading that the user did not type.",
     },
 }
 
@@ -253,9 +255,14 @@ class _Plan:
     ) -> dict[str, Any]:
         """The stored record with the given fields on top, also inside a dict."""
         out = {**(old or {}), **given}
-        for key in ("odometer", "start"):
-            if old and isinstance(given.get(key), Mapping):
-                out[key] = {**old[key], **given[key]}
+        for key in _NESTED:
+            part = given.get(key)
+            if not old or not isinstance(part, Mapping):
+                continue
+            out[key] = {**old[key], **part}
+            if out[key].get("date") != old[key].get("date") and "ts" not in part:
+                # The time of a Home Keeper completion belongs to the date before.
+                out[key].pop("ts", None)
         return out
 
     # ── Cars: by id, then by VIN, then by name ───────────────────────────────
@@ -291,6 +298,9 @@ class _Plan:
             self.add_error(f"{path}.unit", "import_bad_value", field="unit")
         if len(self.problems) > before:
             return False
+        if isinstance(given.get("odometer"), dict):
+            # The state of a sensor belongs to 1 install.
+            given["odometer"].pop(readings.GONE_SINCE, None)
         if "fuel" in given:
             given["fuel"] = _old_id(models.OLD_FUEL_IDS, given["fuel"])
         # A car of this install keeps its unit, because its other records are in it.
@@ -305,6 +315,8 @@ class _Plan:
             values["odometer"] = self.newest_odometer(
                 given.get("odometer") or {}, values["odometer"], old["odometer"]
             )
+            if values["odometer"]["entity_id"] != old["odometer"]["entity_id"]:
+                values["odometer"].pop(readings.GONE_SINCE, None)
         odometer = values["odometer"]
         entity_id = odometer["entity_id"]
         known = self.entity_ids | ({old["odometer"]["entity_id"]} if old else set())
@@ -548,6 +560,8 @@ def apply_plan(state: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     if plan.get("settings"):
         out["settings"] = {**out["settings"], **plan["settings"]}
     out["items"].update(
-        history.refresh(out["items"], out["services"], list(out["items"]))
+        history.refresh(
+            out["items"], out["services"], list(out["items"]), out["readings"]
+        )
     )
     return out

@@ -1,14 +1,11 @@
-"""Unit tests for the due rule, and the schedule corpus that schedule.ts replays."""
+"""Unit tests for the due rule."""
 
 from __future__ import annotations
-
-import random
 
 import ex.schedule as s
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from shared_corpus import check_corpus
 
 TODAY = "2026-10-15"
 
@@ -204,88 +201,6 @@ def test_more_distance_never_improves_the_status(extra: int, step: int) -> None:
     assert s.RANK[b["status"]] >= s.RANK[a["status"]]
 
 
-def _day(rng: random.Random, year: int, first: int, last: int) -> str:
-    return f"{year}-{rng.randint(first, last):02d}-{rng.randint(1, 28):02d}"
-
-
-def _corpus_cases() -> list[dict]:
-    rng = random.Random(599)
-    cases = []
-    for _ in range(300):
-        kind = rng.choice(["job", "job", "job", "date"])
-        start = {
-            "date": f"2025-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
-            "reading": rng.choice([None, rng.randint(0, 200000)]),
-        }
-        item = {
-            "kind": kind,
-            "enabled": rng.random() > 0.05,
-            "interval_distance": rng.choice([None, rng.randint(1000, 30000)]),
-            "interval_months": rng.choice([None, rng.randint(1, 36)]),
-            "start": start,
-            "last_done": rng.choice(
-                [
-                    None,
-                    {
-                        "date": _day(rng, 2026, 1, 9),
-                        "reading": rng.choice([None, rng.randint(0, 200000)]),
-                    },
-                ]
-            ),
-            "due_date": f"2026-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}"
-            if kind == "date"
-            else None,
-        }
-        odometer = rng.choice([None, float(rng.randint(0, 250000))])
-        daily = rng.choice([None, 0.0, round(rng.uniform(1, 120), 1)])
-        today = f"2026-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}"
-        lead = (rng.randint(0, 2000), rng.randint(0, 60))
-        cases.append(
-            {
-                "item": item,
-                "odometer": odometer,
-                "daily": daily,
-                "today": today,
-                "lead_distance": lead[0],
-                "lead_days": lead[1],
-                "out": s.evaluate(
-                    item,
-                    odometer,
-                    daily,
-                    today,
-                    lead_distance=lead[0],
-                    lead_days=lead[1],
-                ),
-            }
-        )
-    readings_cases = []
-    for _ in range(60):
-        rows = sorted(
-            (
-                {
-                    "ts": _day(rng, 2026, 6, 10) + "T08:00:00+00:00",
-                    "value": rng.randint(0, 50000),
-                }
-                for _ in range(rng.randint(0, 6))
-            ),
-            key=lambda r: r["ts"],
-        )
-        today = f"2026-{rng.randint(9, 12):02d}-{rng.randint(1, 28):02d}"
-        readings_cases.append(
-            {"readings": rows, "today": today, "out": s.daily_distance(rows, today)}
-        )
-    months = [
-        {"date": d, "months": m, "out": s.add_months(d, m)}
-        for d in ("2026-01-31", "2024-02-29", "2026-08-31", "2026-12-15")
-        for m in (1, 2, 6, 12, 13, 25)
-    ]
-    return [{"evaluate": cases, "daily_distance": readings_cases, "add_months": months}]
-
-
-def test_schedule_corpus() -> None:
-    check_corpus("schedule", _corpus_cases())
-
-
 @pytest.mark.parametrize("status", s.STATUSES)
 def test_ranks_are_ordered(status: str) -> None:
     assert s.RANK[status] == s.STATUSES.index(status)
@@ -303,3 +218,21 @@ def test_a_limit_that_is_reached_is_overdue_with_any_daily_distance(daily) -> No
     assert _eval(by_distance, odometer=limit - 0.1, daily=daily)["status"] == s.SOON
     on_a_date = _job(kind="date", due_date=TODAY, interval_distance=None)
     assert _eval(on_a_date, daily=daily)["status"] == s.OVERDUE
+
+
+def test_the_daily_distance_uses_the_first_and_the_last_reading() -> None:
+    rows = [
+        {"ts": "2026-09-01T08:00:00+00:00", "value": 1000},
+        {"ts": "2026-09-05T08:00:00+00:00", "value": 1900},
+        {"ts": "2026-09-21T08:00:00+00:00", "value": 2000},
+    ]
+    assert s.daily_distance(rows, TODAY) == 50.0
+
+
+def test_the_limit_with_fewer_days_is_first() -> None:
+    # 0.5 km at 1 km a day is half a day, and the date limit is today.
+    job = _job(start={"date": "2025-10-15", "reading": 0.0}, interval_distance=100)
+    assert _eval(job, odometer=99.5, daily=1.0)["first"] == "date"
+    job["start"]["date"] = "2025-10-16"
+    assert _eval(job, odometer=99.5, daily=1.0)["first"] == "distance"
+    assert _eval(job, odometer=99.5, daily=None)["first"] == "date"

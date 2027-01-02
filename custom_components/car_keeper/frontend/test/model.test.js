@@ -80,6 +80,17 @@ describe('rows', () => {
     expect(serviceRows(state, 'model3')).toEqual([]);
   });
 
+  it('orders the services of the hour that comes 2 times in autumn', () => {
+    const state = structuredClone(GARAGE);
+    const row = { ...state.services.s1, date: '2026-11-01' };
+    state.services = {
+      none: { ...row, id: 'none', logged: null },
+      summer: { ...row, id: 'summer', logged: '2026-11-01T01:50:00-07:00' },
+      winter: { ...row, id: 'winter', logged: '2026-11-01T01:10:00-08:00' },
+    };
+    expect(serviceRows(state, 'civic').map((s) => s.id)).toEqual(['winter', 'summer', 'none']);
+  });
+
   it('finds the next job and the starter jobs of a fuel', () => {
     expect(nextItem(GARAGE, GARAGE.cars.civic).id).toBe('civic-registration');
     expect(nextItem(GARAGE, { summary: {} })).toBeUndefined();

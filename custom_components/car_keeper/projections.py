@@ -18,16 +18,32 @@ import copy
 from typing import Any
 
 from . import schedule, templates
+from .history import moment
+
+#: The part of an interval that the default warning window covers at most.
+LEAD_SHARE = 4
+#: The days of an average month.
+MONTH_DAYS = 30.4375
 
 
 def lead(item: dict[str, Any], car: dict[str, Any]) -> tuple[float, int]:
-    """The warning window of *item*: its own value, else the value of its car."""
+    """The warning window of *item*: its own value, else the value of its car.
+
+    The value of the car covers at most a quarter of the interval of the job. So a job
+    of each month with a window of 30 days is not always soon. The value of the item
+    stays as the user typed it.
+    """
     distance = item.get("lead_distance")
+    if distance is None:
+        distance = car.get("lead_distance") or 0
+        if item.get("interval_distance"):
+            distance = min(distance, item["interval_distance"] / LEAD_SHARE)
     days = item.get("lead_days")
-    return (
-        float(distance if distance is not None else car.get("lead_distance") or 0),
-        int(days if days is not None else car.get("lead_days") or 0),
-    )
+    if days is None:
+        days = car.get("lead_days") or 0
+        if item.get("interval_months"):
+            days = min(days, item["interval_months"] * MONTH_DAYS / LEAD_SHARE)
+    return float(distance), int(days)
 
 
 def evaluate_item(
@@ -43,7 +59,17 @@ def evaluate_item(
         today,
         lead_distance=distance,
         lead_days=days,
+        # A service counts for a due date inside the full window. A shorter one would
+        # open a date again that an earlier service closed.
+        near_days=int(item["lead_days"])
+        if item.get("lead_days") is not None
+        else int(car.get("lead_days") or 0),
     )
+
+
+def newest(service: dict[str, Any]) -> tuple[str, float]:
+    """The sort key of the service records: the date, then the time of logging."""
+    return (service["date"], moment(service.get("logged")))
 
 
 def car_summary(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any]:
@@ -132,7 +158,7 @@ def project_car(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any
     services = [
         copy.deepcopy(s) for s in state["services"].values() if s["car_id"] == car_id
     ]
-    services.sort(key=lambda s: (s["date"], s.get("logged") or ""), reverse=True)
+    services.sort(key=newest, reverse=True)
     return {
         "car": car,
         "items": items,

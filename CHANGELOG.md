@@ -61,6 +61,56 @@ is the single source of truth (see `RELEASE.md`).
 - **Starter jobs on a phone.** The table in Settings now shows its full right column.
 - **Event example.** The example in the guide no longer prints "None km left".
 
+## [0.1.0b4]
+
+### Fixed
+
+- **Service logged again.** If you delete a service and log it again while Home Keeper is
+  away, its Home Keeper task now keeps the new completion.
+- **Second due events.** A change of the distance unit of a car no longer fires a second
+  event for a job that is due soon or overdue.
+- **Lower odometer repair.** The repair message about a sensor that reports lower values
+  now goes away when you delete the car or change its odometer source.
+- **Readings at the clock change.** Readings and services from the hour that comes 2 times
+  in autumn are now in the right order. This also corrects the readings that you have.
+- **Import of changed services.** When an import changes a service, Home Keeper now gets
+  the change too.
+
+## [0.1.0b3]
+
+### Changed
+
+- **Shorter default warning.** The warning window of a car is now at most a quarter of the
+  interval of a job, so a monthly job is not always due soon. A window that you set on the
+  job stays as it is.
+
+### Fixed
+
+- **Date job reminders.** A date job, such as the registration, gets its next reminder in
+  Home Keeper after each service. A reminder that stopped comes back after the update.
+- **Jobs turned off.** A job that you set off and on again keeps its Home Keeper task with
+  its history. If such a job has no task now, select **Make a Home Keeper task** again.
+- **Services without a reading.** A job keeps its distance limit when you log a service with
+  no reading and the car has an older reading. Jobs that lost the limit get it back after the
+  update.
+- **Sync after an error.** 1 task that Home Keeper refuses no longer stops the sync for all
+  cars. Car Keeper tries it again by itself.
+- **Parts stock.** A new Home Keeper task no longer takes parts off the stock for services
+  that you logged before. Check the stock of your parts, because Car Keeper cannot correct
+  an old count.
+- **Time limit of distance jobs.** A Home Keeper task with a distance and a time now counts
+  the time from the last service, also when you logged it before the task was made.
+- **Corrected services.** A new date, cost, reading or note of a service now goes to Home
+  Keeper. A change in Home Keeper keeps the shop and the parts of the service.
+- **Distance unit changes.** A job with no start reading keeps the right distance limit in
+  Home Keeper when you change the unit of its car.
+- **Home Keeper reloads.** The Cars tab and the repair issue no longer change for a moment
+  when Home Keeper reloads, and no repair issue stays after you disable Car Keeper.
+- **Lost odometer sensors.** When you rename the odometer sensor of a car, the car follows
+  it. A repair issue shows if the sensor has no reading for some days.
+- **Events of deleted cars.** A deleted car now fires `car_keeper_service_removed` for each
+  of its service records.
+
 ## [0.1.0b2]
 
 ### Fixed

@@ -75,6 +75,10 @@
     "odometer_decreased": {
       "title": "Vägmätaren för {car} gick ned",
       "description": "Vägmätarsensorn för {car} rapporterade {value} {unit} 2 gånger, under den senaste avläsningen på {current} {unit}. Car Keeper behåller den senaste avläsningen. Om sensorn är fel, rätta sensorn. Om bilen har en ny instrumentpanel, öppna bilen på fliken Bilar, välj ”Rätta vägmätare” och ange en förskjutning."
+    },
+    "odometer_gone": {
+      "title": "Vägmätarsensorn för {car} är borta",
+      "description": "Sensorn {entity} har inte haft någon avläsning på några dagar. Vägmätaren för {car} ändras inte, så bilens jobb förfaller inte efter körsträcka. Kontrollera att sensorns integration fungerar, eller välj en annan sensor för bilen."
     }
   },
   "services": {

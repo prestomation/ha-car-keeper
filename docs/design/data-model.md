@@ -5,9 +5,10 @@ implements:
   - custom_components/car_keeper/models.py
   - custom_components/car_keeper/records.py
   - custom_components/car_keeper/store.py
+  - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: d95df8c7f591
+source_hash: 8b95c54db03c
 ---
 
 # Data model
@@ -73,41 +74,51 @@ from the unit system of Home Assistant (`CarStore.load`). The Cars tab and
   error. The import and the load use them.
 - A new car gets the warning window of its unit: 1,000 km or 600 miles, and 30 days.
 - A new item counts from `start`: today and the odometer of today, or the last date and
-  reading that the admin gives.
+  reading that the admin gives. With a last date, `done` is true: the start is a real service.
+  `ts` is the time that a Home Keeper user gave its completion.
 - `last_done` is not input. It follows from the history (`history.refresh`).
 - `parts` of an item and `parts_used` of a service are Home Keeper parts
   `{asset_id, part_id, quantity}` (`models.clean_parts`).
-- `hk_asset_id`, `hk_task_id`, `notified` and `hk_completions` are bookkeeping of the syncs
-  and of the due check. `hk_completions` maps a job to its Home Keeper completion
-  `{task_id, ts}`.
+- `hk_asset_id`, `hk_task_id`, `hk_due`, `notified` and `hk_completions` are bookkeeping of the
+  syncs and of the due check. `hk_due` is the `{task_id, date}` of the due date that the sync gave
+  to a task with no history. `hk_completions` maps a job to its Home Keeper completion
+  `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `old_cost`
+  is the cost before that change. `guess` is a reading that Car Keeper chose. `open` and `was` are
+  there while a call to Home Keeper runs, or after its reply was lost. `stale` is an old reading on
+  a task that is no usage task now. `reading_filled` in a service marks a reading that Car Keeper
+  chose.
 
 ### The store
 
 - A store method changes `state`, then `_commit` saves, adds 1 to `revision`, fires the
   events and tells each listener. A failed listener is logged, and the next one still runs.
+- `document.py` has the rules of each change of a car, a job, a service record or a reading.
+  Each function changes the document and returns the events. 1 model test drives all of them.
+- `document.update_car` applies the fields, then the odometer source, then the unit.
+- `document.set_settings` puts the `templates` of a call on top of the stored ones.
+- `document.import_plan` writes an import. A service that it changes gets `edit: true`, or an
+  entry in `sync.undo` for a job that goes. An import moves no stock.
 - An update that changes no field fires no event.
-- `CarStore.log_service` with a reading above the odometer moves the odometer to it.
-- `CarStore.update_car` with a new `unit` converts the odometer, the readings, the
-  intervals, the warning distances and the service readings 1 time.
-- `CarStore.delete_car` deletes the items, the service records and the readings of the car.
-- `CarStore.delete_service`, and an `update_service` that takes a job off, queue the Home
+- `document.change_unit` converts each distance of a car 1 time, also in the due points of
+  `notified`. So a change of the unit fires no second due event.
+- `document.delete_car` deletes the items, the service records and the readings of the car,
+  with 1 event for each. The parts do not go back to the stock.
+- `document.delete_service`, and an `update_service` that takes a job off, queue the Home
   Keeper completion in `sync.undo`. A change of `parts_used` queues the moves of
   `history.stock_moves` in `sync.stock`. A change with origin `home_keeper` queues no undo.
-- `CarStore.check_due` stores in `notified` the last due point that fired an event, so each
+- `document.check_due` stores in `notified` the last due point that fired an event, so each
   `item_due_soon` and `item_overdue` fires 1 time for each due point.
 - `store.now` and `store.today` are the only clocks.
 
 ### Export and import
 
 `import_export.export_document` returns `{format, version, data, skipped}`. `NOT_EXPORTED`
-names each stored field that the export leaves out, with the reason: the Home Keeper ids,
-the photo, `notified` and `last_done`, which the history gives again. The `sync` queue is
-not exported.
+names each stored field that the export leaves out, with the reason, such as the Home Keeper
+ids and the photo. The `sync` queue is not exported.
 
 `import_export.plan_import` is an upsert. A car matches by id, then by VIN, then by name.
 An item matches by id, then by its car and its name. It never deletes a record. A sensor
 that the install does not have makes a typed odometer, with a warning.
-`import_export.apply_plan` writes the plan and computes `last_done` again.
 
 - **Merge.** A key that the document does not give stays, also in `odometer` and `start`. A
   null clears only a field that can be empty (`import_export.NULLABLE`).
@@ -117,13 +128,10 @@ that the install does not have makes a typed odometer, with a warning.
 - **Unit.** A stored car keeps its unit. Each distance of the document is converted to it.
 - **Check.** Each record passes the checks of `records`. 1 error blocks the whole import, and
   the report has the path and the message of each error.
-- **Old ids.** The ids of 0.1.0b1 change as in the storage migration.
 
 A Hypothesis model test (`tests/unit/test_import_stateful.py`) imports old exports over a
-document that changes. Property tests prove that no import writes a record that a load must
-repair, and 3 fixed points: an import of an export into an empty document gives the document,
-an import into the same document changes nothing, and an export of an import of an export is
-the first export.
+document that changes. Property tests prove that a load repairs no imported record, and that an
+import of an export gives the same document.
 
 ## Trade-offs
 
@@ -136,6 +144,7 @@ the first export.
 
 - The storage key `car_keeper`, the version `1.1`, the section names and the record fields.
 - The `sync` entries `{task_id, ts}` and `{asset_id, part_id, delta}`, and the value
-  `{task_id, ts}` of `hk_completions`.
+  `{task_id, ts, edit, guess, open, was, stale}` of `hk_completions`. The key `gone_since` of an
+  odometer. The keys `done` and `ts` of `start`.
 - The values of `fuel`, `kind` and the reading `source`.
 - The export `format` 1 and the keys of `data`.
