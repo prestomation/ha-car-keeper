@@ -130,6 +130,6 @@ export const CARD_STYLES = `${TOKENS}${SHARED}
   .ck-history::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 6px;
     border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
   .ck-history[aria-expanded='true']::after { transform: translateY(2px) rotate(225deg); }
-  .ck-history:focus-visible { outline: 2px solid var(--ck-primary); outline-offset: 2px; }
+  .ck-history:focus-visible { outline: 2px solid var(--ck-primary); outline-offset: -2px; }
   .ck-item { overflow-wrap: anywhere; }
 `;

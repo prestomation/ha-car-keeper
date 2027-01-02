@@ -20,7 +20,7 @@ there.
 
 **Service history** is at the end of the card. Select it to see the past services, the newest
 first, with the total cost. Select it again to close it. Every user can read it. An admin
-corrects a service in the Cars tab.
+can delete a service in the Cars tab.
 
 ![The car card with the open service history](../../images/card-history-desktop.png)
 

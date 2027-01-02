@@ -296,6 +296,32 @@ describe('the service history of the car card', () => {
     expect($(OPEN)).toBeNull();
   });
 
+  it('is closed again for another car', async () => {
+    const { $, el, tap } = await show();
+    await tap();
+    el.setConfig({ ...config, title: 'My car' });
+    expect($(OPEN)).not.toBeNull();
+    el.setConfig({ ...config, car_id: 'model3' });
+    expect($(OPEN)).toBeNull();
+  });
+
+  it('comes to the top of the part that scrolls when it opens', async () => {
+    const { $, tap } = await show(undefined, { max_height: 100 });
+    const tops = { 'ck-scroll': 50, 'ck-history': 140 };
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      return { ...real.call(this), top: tops[this.className] ?? 0 };
+    };
+    try {
+      await tap();
+      expect($('.ck-scroll').scrollTop).toBe(90);
+      await tap();
+      expect($('.ck-scroll').scrollTop).toBe(90);
+    } finally {
+      Element.prototype.getBoundingClientRect = real;
+    }
+  });
+
   it('escapes the text of a user', async () => {
     const bad = '<img src=x onerror=alert(1)>';
     const { $, tap } = await show((state) => {

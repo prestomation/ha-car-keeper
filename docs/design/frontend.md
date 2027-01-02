@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 996182864963
+source_hash: 3f43a8f2327e
 ---
 
 # Cars tab and cards
@@ -26,7 +26,7 @@ runtime framework, as in Home Keeper Library.
 
 ## Non-goals
 
-- Management in a card. A card changes data only with the 2 controls of the use of a car.
+- Management in a card. A card has only the 2 controls of the use of a car.
 - A router or a component framework.
 
 ## Design

@@ -10,8 +10,8 @@ is the single source of truth (see `RELEASE.md`).
 ### Added
 
 - **[Car card history](https://prestomation.github.io/ha-car-keeper/docs/guide/views/cards).**
-  The car card now has **Service history**: the date, the reading, the shop, the cost and the
-  jobs of each past service. Every user can see it.
+  The car card now has **Service history**. Every user can see the past services of the car
+  there, with the total cost.
 
 ## [0.1.0b5]
 

@@ -179,7 +179,9 @@ export class CarKeeperCarCard extends BaseCard {
   private _historyOpen = false;
 
   setConfig(config: CardConfig): void {
+    const was = this._config.car_id;
     this._config = cleanConfig(config, true);
+    if (was !== this._config.car_id) this._historyOpen = false;
     this._render();
   }
 
@@ -208,6 +210,12 @@ export class CarKeeperCarCard extends BaseCard {
     if (target.dataset.act === 'history') {
       this._historyOpen = !this._historyOpen;
       this._render();
+      // With a `max_height`, the rows open below the part that shows.
+      const list = this.shadowRoot?.querySelector('.ck-scroll');
+      const line = list?.querySelector('[data-act="history"]');
+      if (list && line && this._historyOpen) {
+        list.scrollTop += line.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      }
       return;
     }
     try {
