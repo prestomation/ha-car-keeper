@@ -91,9 +91,10 @@ def _check_history(
         linked = [i for i in service["items"] if state["items"][i]["hk_task_id"]]
         if linked[0] == item_id:
             assert not is_strict or entry.get("cost") == service["cost"], "the cost"
-    start = (state["items"][item_id]["start"] or {}).get("date")
     for ts in set(there) - held:
-        assert ts[:19] == f"{start}T12:00:00", "a completion has no service"
+        assert tp.is_start(state["items"][item_id], ts, tz), (
+            "a completion has no service"
+        )
 
 
 def _check_task(
@@ -123,8 +124,7 @@ def _check_task(
     timed = want["recurrence_type"] == "floating" or want.get("sensor", {}).get(
         "also_every"
     )
-    if timed and base["date"] and task["next_due"] is None:
-        assert task["last_completed"], "the time limit counts from no date"
+    # Home Keeper counts a usage task with no completion from the day it was made.
     if timed and task["last_completed"] and base["date"]:
         assert tp.local_date(task["last_completed"], tz) == base["date"], "time limit"
 

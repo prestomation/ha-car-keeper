@@ -12,9 +12,11 @@ time takes it from its caller.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from datetime import date as _date
 from typing import Any
 
+from . import history
 from .const import UNIT_KM, UNITS
 from .units import (
     DEFAULT_LEAD_DAYS,
@@ -405,21 +407,35 @@ def build_item(
     car: dict[str, Any],
     today: str,
     template_id: str | None = None,
+    readings: Iterable[Mapping[str, Any]] = (),
+    services: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """A new item of *car*. It counts from today and the odometer of today."""
+    """A new item of *car*. It counts from today and the odometer of today.
+
+    With a ``last_date``, it counts from that real last service, and ``start.done`` is
+    True. With no ``last_reading``, an earlier date takes the best known reading from
+    *readings* and *services* of the car (``history.reading_at``).
+    """
     values = _item_values(data)
     if values["kind"] == "date":
         values["interval_distance"] = None
-    start_date = date_field(data, "last_date") or today
+    last_date = date_field(data, "last_date")
+    start_date = last_date or today
     start_reading = number(data, "last_reading", high=10_000_000)
-    if start_reading is None:
+    if start_reading is None and start_date < today:
+        start_reading = history.reading_at(start_date, readings, services)
+    elif start_reading is None:
         start_reading = (car.get("odometer") or {}).get("value")
     return {
         "id": item_id,
         "car_id": car["id"],
         **values,
         "template_id": template_id,
-        "start": {"date": start_date, "reading": start_reading},
+        "start": {
+            "date": start_date,
+            "reading": start_reading,
+            "done": last_date is not None,
+        },
         "last_done": None,
         "hk_task_id": None,
         "notified": None,

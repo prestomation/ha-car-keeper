@@ -24,6 +24,10 @@ logs a service in Car Keeper, with its date and reading. An undo in Home Keeper 
 job off its service. A change of the date, the reading, the cost or the note goes to the
 other side too.
 
+For a job that nobody did yet, Home Keeper counts the time from the day that it got the task.
+A task with only a time interval shows a first completion on the start date of the job. You can
+move it to the date of your last service, and the job follows.
+
 A job that is off also turns its task in Home Keeper off. The task keeps its history.
 
 If you delete the task in Home Keeper, the job stays in Car Keeper with no task.

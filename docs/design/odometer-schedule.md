@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 49a8d97ebbaf
+source_hash: 960484564834
 ---
 
 # Odometer and due rule
@@ -64,7 +64,8 @@ it shows `odometer_gone_<car id>` until a number comes.
 `schedule.evaluate` returns `status`, `first`, `distance_limit`, `distance_left`,
 `date_limit`, `days_left` and `eta_days` for 1 item.
 
-- The base is `last_done`, else `start`. The distance limit is the base reading plus
+- The base is `last_done`, else `start`. A `start` that is a real service (`done`) wins when
+  it is later (`schedule.counts_from`). The distance limit is the base reading plus
   `interval_distance`. The date limit is the base date plus `interval_months`.
 - A date item is due at `due_date`. A service near or after it moves it to the next due
   date of `interval_months`. Without an interval, the job is done for good
@@ -89,10 +90,11 @@ parts back.
 
 A service of today with no reading takes the odometer, with the mark `reading_filled`. A change
 of its date removes such a reading. An older one stays as the user typed it, and its job counts
-from the best known reading of that date (`history.reading_at`): the last one on or before it,
-else the first one after it. The car had that distance or more, so the job comes too early,
-never too late. A correction to a lower value removes the higher readings before it. Each new
-reading, service or start computes `last_done` of all jobs of the car again.
+from the best known reading of that date (`history.reading_at`): the last one on or before it.
+The car had that distance or more, so the job comes too early, never too late. With no earlier
+reading, the job has only its time limit, because a later reading makes it too late. A
+correction to a lower value removes the higher readings before it. Each new reading, service or
+start computes `last_done` of all jobs of the car again.
 
 ### Starter jobs
 

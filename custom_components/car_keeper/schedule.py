@@ -7,7 +7,8 @@ date of today. It returns the limits of the item and its status:
   rounded to 1 decimal as a reading is.
 * The **date limit** is the date of the base plus ``interval_months``, or the
   ``due_date`` of a date item.
-* The base is ``last_done``, or ``start`` for an item that was never done.
+* The base is ``last_done``, or ``start`` for an item that was never done
+  (:func:`counts_from`).
 * A limit is ``overdue`` when the odometer or today is at or past it, ``soon``
   inside the warning window, else ``ok``. The status of the item is the worst of
   its limits. The status of a car is the worst of its items.
@@ -86,6 +87,20 @@ def daily_distance(readings: Iterable[Mapping[str, Any]], today: str) -> float |
     return max(0.0, (points[-1][1] - points[0][1]) / span)
 
 
+def counts_from(item: Mapping[str, Any]) -> dict[str, Any]:
+    """The date and the reading that the limits of *item* count from.
+
+    It is the last service, or the start for an item that was never done. A start that
+    the user gave as the last service (``done``) counts like a service: the later one
+    wins.
+    """
+    done = item.get("last_done") or {}
+    start = item.get("start") or {}
+    if start.get("done") and str(start["date"]) > str(done.get("date") or ""):
+        return dict(start)
+    return dict(done or start)
+
+
 def date_due(item: Mapping[str, Any], near_days: int) -> str | None:
     """The next due date of a date item, or None when it is done for good.
 
@@ -134,7 +149,7 @@ def evaluate(
     counts for it (:func:`date_due`), and it is *lead_days* if the caller gives none.
     The reply keys are always there. A limit that the item does not have is None.
     """
-    base = item.get("last_done") or item.get("start") or {}
+    base = counts_from(item)
     out: dict[str, Any] = {
         "status": OK,
         "first": None,

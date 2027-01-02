@@ -11,9 +11,10 @@ reading of its last service, or it has no distance limit. So ``last_done`` of a 
 with no reading takes the best reading that Car Keeper knows for that date
 (:func:`reading_at`). The service record itself stays as the user typed it. The best
 reading is the last one on or before the date. The car had that distance or more, so the
-job is due too early and never too late. With no earlier reading, it is the first one
-after the date. An admin correction to a lower value removes each higher reading before
-it, because that reading was wrong or came from the old instrument cluster.
+job is due too early and never too late. With no earlier reading, there is none: a later
+one is too high, and the job would be due too late. Then the job has only its time
+limit. An admin correction to a lower value removes each higher reading before it,
+because that reading was wrong or came from the old instrument cluster.
 
 A service can use parts. :func:`stock_moves` gives the change of each part count
 between 2 versions of a service, so an edit or a delete gives the parts back.
@@ -42,7 +43,7 @@ def reading_at(
     services: Iterable[Mapping[str, Any]] = (),
     start: Mapping[str, Any] | None = None,
 ) -> float | None:
-    """The best known reading of a car on *day*, or None if no reading is known.
+    """The best known reading of a car on *day*, or None with none on or before it.
 
     *readings* are the readings of the car and *services* its service records. *start*
     is the ``start`` of a job, which the user can type. The module text gives the rule.
@@ -64,10 +65,7 @@ def reading_at(
         if correction:
             known = [p for p in known if p[1] <= value]
         known.append((when[:10], value))
-    before = [value for date, value in known if date <= day]
-    if before:
-        return before[-1]
-    return known[0][1] if known else None
+    return next((value for date, value in reversed(known) if date <= day), None)
 
 
 def last_done(

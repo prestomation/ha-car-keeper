@@ -426,7 +426,16 @@ class CarStore:
     ) -> dict[str, Any]:
         """Add a maintenance item to a car."""
         car = self.car(car_id)
-        item = models.build_item(data, item_id=new_id(), car=car, today=today())
+        item = models.build_item(
+            data,
+            item_id=new_id(),
+            car=car,
+            today=today(),
+            readings=self.state["readings"].get(car_id) or [],
+            services=[
+                s for s in self.state["services"].values() if s["car_id"] == car_id
+            ],
+        )
         self.state["items"][item["id"]] = item
         await self._commit([(EVENT_ITEM_ADDED, events.item_event_data(item, origin))])
         return copy.deepcopy(item)
@@ -665,9 +674,12 @@ class CarStore:
                 self._queue_undo_of(done[item_id])
 
     def _queue_undo_of(self, completion: dict[str, Any]) -> None:
-        self.state["sync"]["undo"].append(
-            {"task_id": completion["task_id"], "ts": completion["ts"]}
-        )
+        # A move that waits for its reply can have the completion at 1 of 2 times.
+        self.state["sync"]["undo"] += [
+            {"task_id": completion["task_id"], "ts": ts}
+            for ts in (completion["ts"], completion.get("was"))
+            if ts
+        ]
 
     @staticmethod
     def _mark_edited(service: dict[str, Any]) -> None:
@@ -736,6 +748,27 @@ class CarStore:
                 )
             )
         await self._commit(fired)
+
+    async def change_start(
+        self, item_id: str, start: dict[str, Any], *, origin: str | None = None
+    ) -> None:
+        """A Home Keeper user changed the completion for the start of a job."""
+        item = self.state["items"].get(item_id)
+        if item is None or item["start"] == start:
+            return
+        item["start"] = start
+        self._refresh_last_done(item["car_id"])
+        item = self.state["items"][item_id]
+        await self._commit(
+            [
+                (
+                    EVENT_ITEM_UPDATED,
+                    events.changed_data(
+                        events.item_event_data(item, origin), ["start"]
+                    ),
+                )
+            ]
+        )
 
     async def remove_completion(self, task_id: str, ts: str) -> None:
         """A completion was undone in Home Keeper: take its job off the service.
