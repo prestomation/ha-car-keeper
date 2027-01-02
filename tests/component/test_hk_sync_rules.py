@@ -691,6 +691,22 @@ async def test_2_undos_of_1_task_at_the_same_time(world) -> None:
     assert world.store.state["services"] == {}
 
 
+async def test_a_service_is_saved_2_times(world, monkeypatch) -> None:
+    """The service, then its completion. A wait for a reply is no write to the disk."""
+    job = await world.job(interval_distance=10000)
+    saves = []
+    save = world.store._storage.async_save
+
+    async def _save(data) -> None:
+        saves.append(data)
+        await save(data)
+
+    monkeypatch.setattr(world.store._storage, "async_save", _save)
+    service = await world.log(job)
+    assert world.service(service)["hk_completions"][job].keys() == {"task_id", "ts"}
+    assert len(saves) == 2
+
+
 async def test_an_old_reading_goes_when_the_task_takes_readings_again(world) -> None:
     job = await world.job(interval_distance=10000, interval_months=12)
     service = await world.log(job, reading=20500)

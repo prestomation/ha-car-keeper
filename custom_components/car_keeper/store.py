@@ -715,7 +715,9 @@ class CarStore:
 
         *seen* is the service that the completion has (``history.completion_view``). A
         change of the service after that is sent in the next pass. If the service or its
-        job is gone by now, the completion is undone.
+        job is gone by now, the completion is undone. A completion with ``open`` waits
+        for the reply of its call, so it is not saved: after a restart, the plan finds a
+        lost completion by its time.
         """
         service = self.state["services"].get(service_id)
         if service is None or item_id not in service["items"]:
@@ -725,6 +727,8 @@ class CarStore:
             if seen is not None and seen != history.completion_view(service):
                 out["edit"] = True
             service.setdefault("hk_completions", {})[item_id] = out
+            if completion.get("open"):
+                return
         await self._commit([])
 
     async def unlink_task(self, item_id: str) -> None:
