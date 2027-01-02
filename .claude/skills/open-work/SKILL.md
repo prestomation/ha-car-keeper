@@ -11,7 +11,7 @@ report finds those, shows the items that need the maintainer or an agent now, an
 of the CHANGELOG for the next stable release. Use only the GitHub read tools (`list_*`,
 `issue_read`, `pull_request_read`). Never comment, close, label, edit or merge (see
 `AGENTS.md`, "Never comment on a GitHub issue"). A step that the report suggests, such as a
-reminder, is for the maintainer. Do not do it. Write the report in ASD-STE100 English.
+reminder, is for the maintainer. Do not do it. Write the report as the shared style guides say.
 
 ## 1. Collect the data
 
