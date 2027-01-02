@@ -9,7 +9,7 @@ import { LiveState } from './live';
 import { setLanguage, t } from './i18n';
 import { carRows, distance, itemRows, nextItem, type Rec } from './model';
 import { CARD_STYLES } from './styles';
-import { escapeHTML as e } from './utils';
+import { escapeHTML as e, notify } from './utils';
 import { limitText } from './views';
 
 export const GARAGE_CARD_TAG = 'car-keeper-garage-card';
@@ -46,6 +46,9 @@ function chip(status: string): string {
   const key = ['ok', 'soon', 'overdue'].includes(status) ? status : 'ok';
   return `<span class="ck-chip ${key}" data-status="${key}">${e(t(`status.${key}`))}</span>`;
 }
+
+/** How long the message with Undo stays after Done, in ms. */
+export const UNDO_MS = 10_000;
 
 abstract class BaseCard extends HTMLElement {
   protected _hass?: Hass;
@@ -211,11 +214,32 @@ export class CarKeeperCarCard extends BaseCard {
           this._message = t('toast.reading_saved');
         }
       } else if (target.dataset.act === 'done') {
-        await call(this._hass, 'log_service', { car_id: car.id, items: [target.dataset.id] });
-        this._message = t('toast.logged');
+        const id = target.dataset.id ?? '';
+        const name = this._state?.items[id]?.name ?? '';
+        const reply = await call(this._hass, 'log_service', { car_id: car.id, items: [id] });
+        this._message = '';
+        // The ID is the one of this tap, so a record that comes later is safe.
+        notify(this, t('toast.job_done', { name }), UNDO_MS, {
+          text: t('toast.undo'),
+          action: () => void this._undo(reply.service.id),
+        });
       }
     } catch (err) {
       this._message = String((err as { message?: string })?.message ?? err);
+    }
+    await this._live.reload();
+  }
+
+  /** Delete the record of a tap on Done, from Undo in the message. */
+  private async _undo(serviceId: string): Promise<void> {
+    this._message = '';
+    try {
+      await call(this._hass!, 'delete_service', { service_id: serviceId });
+    } catch (err) {
+      const { code, message } = err as { code?: string; message?: string };
+      // The record can go before the tap on Undo, on another device. That is no fault.
+      const isGone = code === 'service_not_found';
+      notify(this, isGone ? t('toast.service_gone') : String(message ?? err), UNDO_MS);
     }
     await this._live.reload();
   }

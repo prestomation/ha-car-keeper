@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Delete service record",
-      "description": "Deletes a service record. Admin only.",
+      "description": "Deletes a service record.",
       "fields": {
         "service_id": {
           "name": "Service record",

@@ -42,7 +42,6 @@ def test_the_gates_are_the_design() -> None:
         "delete_item",
         "apply_templates",
         "update_service",
-        "delete_service",
         "set_settings",
         "export_data",
         "import_data",
@@ -60,7 +59,6 @@ _FIELDS = {
     "delete_item": {"item_id": "x"},
     "apply_templates": {"car_id": "x", "starter_jobs": []},
     "update_service": {"service_id": "x"},
-    "delete_service": {"service_id": "x"},
     "import_data": {"document": {}},
 }
 
@@ -69,6 +67,23 @@ _FIELDS = {
 async def test_admin_only_services_refuse_a_user(setup_entry, call, service) -> None:
     with pytest.raises(Unauthorized):
         await call(service, _FIELDS.get(service, {}), as_="user")
+
+
+async def test_a_user_undoes_a_service(setup_entry, call) -> None:
+    """Home Keeper lets each user delete a completion, so Car Keeper does the same."""
+    car_id = (await call("add_car", {"name": "Civic", "odometer": 100}))["car"]["id"]
+    job = {"car_id": car_id, "name": "Oil", "interval_distance": 50}
+    item_id = (await call("add_item", job))["item"]["id"]
+    before = await call("get_car", {"car_id": car_id})
+    done = {"car_id": car_id, "items": [item_id]}
+    service = (await call("log_service", done, as_="user"))["service"]
+    record = {"service_id": service["id"]}
+    assert await call("delete_service", record, as_="user") == record
+    assert await call("get_car", {"car_id": car_id}) == before
+    # A change of a record is still for an admin.
+    service = (await call("log_service", done, as_="user"))["service"]
+    with pytest.raises(Unauthorized):
+        await call("update_service", {"service_id": service["id"]}, as_="user")
 
 
 async def test_a_starter_date_job_with_no_date_is_left_out(setup_entry, call) -> None:
@@ -297,7 +312,7 @@ async def test_export_and_import(setup_entry, call) -> None:
     car = await _car(call)
     await call("add_item", {"car_id": car["id"], "name": "Oil", "interval_months": 6})
     exported = await call("export_data")
-    assert exported["format"] == 1 and exported["version"] == "0.1.0b5"
+    assert exported["format"] == 1 and exported["version"] == "0.1.0b7"
     assert exported["data"]["cars"][0]["vin"] == "1HGCM82633A004352"
     preview = await call("import_data", {"document": exported, "dry_run": True})
     assert preview["ok"] and preview["dry_run"] and preview["records"] == 0

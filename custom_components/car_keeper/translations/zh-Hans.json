@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "删除保养记录",
-      "description": "删除保养记录。仅限管理员。",
+      "description": "删除保养记录。",
       "fields": {
         "service_id": {
           "name": "保养记录",

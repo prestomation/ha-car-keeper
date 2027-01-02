@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Serviceeintrag löschen",
-      "description": "Löscht einen Serviceeintrag. Nur für Administratoren.",
+      "description": "Löscht einen Serviceeintrag.",
       "fields": {
         "service_id": {
           "name": "Serviceeintrag",

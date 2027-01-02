@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Slet servicejournal",
-      "description": "Sletter en servicejournal. Kun for administratorer.",
+      "description": "Sletter en servicejournal.",
       "fields": {
         "service_id": {
           "name": "Servicejournal",

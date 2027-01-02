@@ -6,7 +6,7 @@
  *
  * The tour: open the Cars tab in Home Keeper, see the garage, open a car, type a
  * reading, see the correction form and the due date of a job, log a service, see the Home Keeper presets in the settings, look at Add car,
- * and open the cards on a dashboard. `BEAT` pauses let each step read in the video.
+ * open the cards on a dashboard, mark a job done and take it back. `BEAT` pauses let each step read in the video.
  *
  * The recording needs its own context: `recordVideo` is set when a context is made.
  */
@@ -76,7 +76,14 @@ test('record the Car Keeper walkthrough', async ({ browser }) => {
     await tab.locator('[data-k="add-date-registration"]').fill('2031-03-01');
     await beat(page, 2);
     // 6. The garage card and the car card on a dashboard.
-    await openCarCard(page);
+    const card = await openCarCard(page);
+    await beat(page, 2);
+    // 7. Done on the card, then Undo in the message.
+    await card.locator('[data-act="done"]').first().click();
+    const undo = page.locator('ha-toast').getByText('Undo', { exact: true });
+    await undo.waitFor();
+    await beat(page, 2);
+    await undo.click();
     await beat(page, 2);
   } finally {
     const video = page.video();

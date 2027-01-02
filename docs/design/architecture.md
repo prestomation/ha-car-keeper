@@ -10,7 +10,7 @@ implements:
   - custom_components/car_keeper/coordinator.py
   - custom_components/car_keeper/manifest.json
 related: [data-model, home-keeper-link, services-events, frontend]
-source_hash: 6192f3991641
+source_hash: 1a1bc13a15eb
 ---
 
 # Architecture

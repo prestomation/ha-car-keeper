@@ -16,7 +16,8 @@ reading and log a service.
   and the events show the same values as the read services.
 - **Record management is admin-only.** Only an admin can add, change or delete a car, a
   job, a template, a document, a rule or a setting, and run an export or an import.
-- **The use of a car is open.** Every user can type an odometer reading and log a service.
+- **The use of a car is open.** Every user can type an odometer reading, log a service and delete
+  a service record. Only an admin can change a service record.
 
 Since Home Keeper 0.32.0, each user can open the Home Keeper panel, but it shows the **Cars**
 tab only to an admin. Each admin service
@@ -33,12 +34,13 @@ trusts a call with no user, as Home Assistant does. An automation makes that kin
 |---|---|---|
 | `add_car`, `update_car`, `delete_car` | Admin | Record management |
 | `add_item`, `update_item`, `delete_item`, `apply_templates` | Admin | Record management |
-| `update_service`, `delete_service` | Admin | Record management |
+| `update_service` | Admin | Record management |
 | `correct_odometer` | Admin | Record management: a correction can lower the odometer |
 | `set_settings` | Admin | Record management |
 | `export_data`, `import_data` | Admin | Whole-store operation |
 | `set_odometer` | Every user | The use of a car. The value cannot go down. |
 | `log_service` | Every user | The use of a car |
+| `delete_service` | Every user | The undo of a use. Home Keeper lets every user delete a completion too. |
 | `list_cars`, `get_car`, `list_items`, `list_services` | Every user | Every read is open |
 
 The to-do list of a car follows `log_service`: every user who can use the list can check a

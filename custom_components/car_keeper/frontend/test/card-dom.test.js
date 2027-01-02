@@ -155,7 +155,10 @@ describe('car card', () => {
   });
 
   it('types a reading and marks a job done', async () => {
-    const { $, fake } = mount('car-keeper-car-card', config, { state: structuredClone(GARAGE) });
+    const { $, fake } = mount('car-keeper-car-card', config, {
+      state: structuredClone(GARAGE),
+      replies: { log_service: { service: { id: 's9' } } },
+    });
     await flush();
     $('[data-k="odometer"]').value = '-1';
     $('[data-k="save-odometer"]').click();
@@ -169,7 +172,69 @@ describe('car card', () => {
     $('[data-k="done-civic-engine_oil"]').click();
     await flush();
     expect(fake.calls('log_service')[0]).toMatchObject({ car_id: 'civic', items: ['civic-engine_oil'] });
-    expect($('[role="status"]').textContent).toBe('Service logged');
+    // The message of Home Assistant says it, so the card has no text of its own.
+    expect($('[role="status"]')).toBeNull();
+  });
+
+  describe('Undo after Done', () => {
+    const replies = (more = {}) => {
+      let n = 0;
+      return { log_service: () => ({ service: { id: `s${++n}` } }), ...more };
+    };
+    const done = async (more) => {
+      document.body.replaceChildren();
+      const notices = [];
+      const opts = { state: structuredClone(GARAGE), replies: replies(more) };
+      const card = mount('car-keeper-car-card', config, opts);
+      const listen = (ev) => notices.push(ev.detail);
+      document.addEventListener('hass-notification', listen);
+      await flush();
+      card.$('[data-k="done-civic-engine_oil"]').click();
+      await flush();
+      return { ...card, notices };
+    };
+
+    it('deletes the record of its own tap, also after another record', async () => {
+      const { $, fake, notices } = await done();
+      expect(notices).toHaveLength(1);
+      expect(notices[0].message).toBe('Engine oil is done.');
+      expect(notices[0].duration).toBe(10000);
+      expect(notices[0].action.text).toBe('Undo');
+      $('[data-k="done-civic-registration"]').click();
+      await flush();
+      const reads = fake.calls('get_state').length;
+      notices[0].action.action();
+      await flush();
+      expect(fake.calls('delete_service').map((c) => c.service_id)).toEqual(['s1']);
+      expect(fake.calls('get_state').length).toBeGreaterThan(reads);
+      expect(notices).toHaveLength(2);
+    });
+
+    it('says that a record is gone, and shows each other error', async () => {
+      const errors = [
+        { code: 'service_not_found', message: 'No such service.' },
+        { code: 'x', message: 'The connection is lost.' },
+        'odd',
+      ];
+      const { notices } = await done({ delete_service: () => Promise.reject(errors.shift()) });
+      const { action } = notices[0].action;
+      for (let i = 0; i < 3; i++) {
+        action();
+        await flush();
+      }
+      expect(notices.slice(1).map((n) => n.message)).toEqual([
+        'This service was deleted, so there is nothing to undo.',
+        'The connection is lost.',
+        'odd',
+      ]);
+      expect(notices[1]).not.toHaveProperty('action');
+    });
+
+    it('offers no Undo for a Done that failed', async () => {
+      const { $, notices } = await done({ log_service: () => Promise.reject(new Error('No.')) });
+      expect(notices).toEqual([]);
+      expect($('[role="status"]').textContent).toBe('No.');
+    });
   });
 
   it('shows the error of the server', async () => {

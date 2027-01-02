@@ -71,6 +71,8 @@ result in the plan's Security section ([pr-workflow.md](pr-workflow.md)).
 
 - **Open: every read**, through the projection.
 - **Open: the use of a car.** `set_odometer`, `log_service` and a mark of a job as done.
+- **Open: the undo of a use.** `delete_service` takes back a tap on Done. Home Keeper has the same
+  rule: each user can delete a completion. `update_service` stays admin-only.
 - **Admin-only: record management.** Add, update and delete a car, an item, a template, a
   document, a rule or a setting.
 - **Admin-only: bulk and whole-store operations**, such as import and export.

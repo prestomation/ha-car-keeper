@@ -1,5 +1,5 @@
 import { carKeeper } from '../ha-ws';
-import { expect, odometer, openCard, openCarCard, test, trackErrors } from './helpers';
+import { expect, odometer, openCard, openCarCard, test, trackErrors, userState } from './helpers';
 
 test.describe('cards', () => {
   test('the garage card shows each car @responsive', async ({ page }) => {
@@ -25,6 +25,29 @@ test.describe('cards', () => {
     await card.locator('[data-k="save-odometer"]').click();
     await expect(card.locator('[role="status"]')).toHaveText('Reading saved');
     expect(await odometer('civic')).toBe(before + 5);
+    await context.close();
+  });
+
+  test('a user who is not an admin takes Done back with Undo @responsive', async ({ browser, viewport }) => {
+    const before = await userState();
+    const context = await browser.newContext({ storageState: './.auth/sam.json', viewport });
+    const page = await context.newPage();
+    const card = await openCarCard(page);
+    const job = card.locator('[data-item]').first();
+    const id = (await job.getAttribute('data-item')) ?? '';
+    const status = await job.locator('.ck-chip').textContent();
+    await job.locator('[data-act="done"]').click();
+    const toast = page.locator('ha-toast');
+    await expect(toast).toContainText(`${before.items[id].name} is done.`);
+    await expect.poll(async () => Object.keys((await userState()).services).length).toBe(
+      Object.keys(before.services).length + 1,
+    );
+    await toast.getByText('Undo', { exact: true }).click();
+    await expect.poll(async () => Object.keys((await userState()).services).sort()).toEqual(
+      Object.keys(before.services).sort(),
+    );
+    await expect(card.locator(`[data-item="${id}"] .ck-chip`)).toHaveText(status ?? '');
+    expect((await userState()).items[id].last_done).toEqual(before.items[id].last_done);
     await context.close();
   });
 

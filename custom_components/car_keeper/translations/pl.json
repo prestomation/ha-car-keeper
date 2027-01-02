@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Usuń wpis serwisowy",
-      "description": "Usuwa wpis serwisowy. Tylko dla administratorów.",
+      "description": "Usuwa wpis serwisowy.",
       "fields": {
         "service_id": {
           "name": "Wpis serwisowy",

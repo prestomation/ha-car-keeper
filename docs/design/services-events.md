@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/events.py
   - custom_components/car_keeper/projections.py
 related: [architecture, data-model, entities]
-source_hash: 08036cf17dc1
+source_hash: 26e694e83647
 ---
 
 # Services, events and the API surface
@@ -42,9 +42,9 @@ service with its schema from `SERVICE_FIELDS` and its handler from `SERVICE_HAND
 
 | Access | Services |
 |---|---|
-| Admin: record management | `add_car`, `update_car`, `delete_car`, `correct_odometer`, `add_item`, `update_item`, `delete_item`, `apply_templates`, `update_service`, `delete_service`, `set_settings` |
+| Admin: record management | `add_car`, `update_car`, `delete_car`, `correct_odometer`, `add_item`, `update_item`, `delete_item`, `apply_templates`, `update_service`, `set_settings` |
 | Admin: whole-store | `export_data`, `import_data` |
-| Every user: the use of a car | `set_odometer`, `log_service` |
+| Every user: the use of a car | `set_odometer`, `log_service`, `delete_service` |
 | Every user: reads | `list_cars`, `get_car`, `list_items`, `list_services` |
 
 - A call with no user comes from an automation or the core, and it passes the gate.
@@ -99,7 +99,9 @@ field is missing.
 - **Every read open** over **private fields for admins**: the household shares its cars,
   and 1 projection serves every reader. A guest account can read the VIN and the plate.
 - **`log_service` open** over **admin-only**: the person who drives the car to the shop
-  records the visit. An admin can change or delete a wrong record.
+  records the visit. An admin can change a wrong record.
+- **`delete_service` open** over **only the undo of an own record**: Home Keeper lets each user
+  delete a completion, which deletes the service here too. So a limit protects nothing.
 
 ## One-way doors
 

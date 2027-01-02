@@ -40,6 +40,9 @@ How the tab and the cards work is in [frontend](../../docs/design/frontend.md).
 - **Each delete and each import asks first, in the shared `confirmDestructive` dialog.**
   The dialog names the record and what goes with it. There is no undo, so the question
   comes before the call.
+- **Undo after Done asks nothing.** The message of Home Assistant has **Undo** for 10 seconds
+  (`utils.notify`). It deletes the record of its own tap, by the ID in the reply. It never looks for
+  the last record.
 - `frontend/test/destructive-scan-parity.test.js` scans the source for each call of a
   function that deletes, removes or imports, and for each destructive service string such
   as `'delete_car'`. A place outside a `confirmDestructive` call fails, unless the

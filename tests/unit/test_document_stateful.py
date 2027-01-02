@@ -540,6 +540,32 @@ class DocumentMachine(RuleBasedStateMachine):
         if is_synced:
             self._complete(service_id)
 
+    @precondition(lambda self: self.state["items"])
+    @rule(data=st.data(), is_synced=st.booleans())
+    def a_tap_on_done_and_undo_changes_nothing(self, data, is_synced) -> None:
+        """Done on a card logs a service of today with its job only."""
+        self._tick()
+        item = self.state["items"][self._draw(data, "items")]
+        old = copy.deepcopy(self.state)
+        service_id = self._id("s")
+        common = {"today": self.today, "now": self.now.isoformat()}
+        document.log_service(
+            self.state,
+            item["car_id"],
+            {"items": [item["id"]]},
+            service_id=service_id,
+            **common,
+        )
+        undone = []
+        if is_synced:
+            self._complete(service_id)
+            (done,) = self.state["services"][service_id]["hk_completions"].values()
+            undone.append({"task_id": done["task_id"], "ts": done["ts"]})
+        document.delete_service(self.state, service_id)
+        # Only the completion that Home Keeper has still waits for its undo.
+        old["sync"]["undo"] += undone
+        assert self.state == old
+
     @precondition(lambda self: self.state["services"])
     @rule(data=st.data())
     def the_sync_completes_its_tasks(self, data) -> None:

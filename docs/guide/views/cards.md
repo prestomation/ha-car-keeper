@@ -18,6 +18,12 @@ title: Our cars
 The car card shows 1 car with its jobs. A user can type a reading and mark a job done
 there. The card has no other control.
 
+After you tap **Done**, a message shows the name of the job with **Undo** for 10 seconds. **Undo**
+deletes the new service record. The job gets its old status back, and its parts go back to the
+stock in Home Keeper. Every user can use it.
+
+![The message with Undo after a tap on Done](../../images/undo-done-desktop.png)
+
 ```yaml
 type: custom:car-keeper-car-card
 car_id: 0a1b2c3d4e5f

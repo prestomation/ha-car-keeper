@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Slett serviceoppføring",
-      "description": "Sletter en serviceoppføring. Bare for administratorer.",
+      "description": "Sletter en serviceoppføring.",
       "fields": {
         "service_id": {
           "name": "Serviceoppføring",

@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Onderhoudsregel verwijderen",
-      "description": "Verwijdert een onderhoudsregel. Alleen voor beheerders.",
+      "description": "Verwijdert een onderhoudsregel.",
       "fields": {
         "service_id": {
           "name": "Onderhoudsregel",

@@ -380,6 +380,17 @@ class ReconcileMachine(RuleBasedStateMachine):
         document.delete_service(self.state, self._draw(data, self.state["services"]))
         self.sync()
 
+    @precondition(lambda self: self.state["items"])
+    @rule(data=st.data(), is_synced=st.booleans())
+    def undo_a_tap_on_done(self, data, is_synced) -> None:
+        """The undo can come before the first sync of the new service."""
+        item = self.state["items"][self._draw(data, self.state["items"])]
+        service = self._log(item["car_id"], {"items": [item["id"]]})
+        if is_synced:
+            self.sync()
+        document.delete_service(self.state, service["id"])
+        self.sync()
+
     @precondition(lambda self: self.state["services"])
     @rule(data=st.data(), is_fast=st.booleans())
     def log_a_deleted_service_again(self, data, is_fast) -> None:

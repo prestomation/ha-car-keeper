@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Smazat záznam servisu",
-      "description": "Smaže záznam servisu. Pouze pro správce.",
+      "description": "Smaže záznam servisu.",
       "fields": {
         "service_id": {
           "name": "Záznam servisu",

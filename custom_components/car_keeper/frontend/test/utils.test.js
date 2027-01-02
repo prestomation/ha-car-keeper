@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPath, escapeHTML, parseRoute, routeTo } from '../src/utils.ts';
+import { buildPath, escapeHTML, notify, parseRoute, routeTo } from '../src/utils.ts';
 
 describe('escapeHTML', () => {
   it('escapes each special character', () => {
@@ -9,6 +9,38 @@ describe('escapeHTML', () => {
     expect(escapeHTML(null)).toBe('');
     expect(escapeHTML(undefined)).toBe('');
     expect(escapeHTML(0)).toBe('0');
+  });
+});
+
+describe('notify', () => {
+  const catchOn = (target, el, ...args) => {
+    const seen = [];
+    const listen = (ev) => seen.push(ev);
+    target.addEventListener('hass-notification', listen);
+    notify(el, ...args);
+    target.removeEventListener('hass-notification', listen);
+    return seen;
+  };
+
+  it('sends the message of an element in the page up through its shadow root', () => {
+    const host = document.createElement('div');
+    const el = document.createElement('p');
+    host.attachShadow({ mode: 'open' }).appendChild(el);
+    document.body.appendChild(host);
+    const [event] = catchOn(document, el, 'Hi', 500);
+    expect(event.detail).toEqual({ message: 'Hi', duration: 500 });
+    const action = { text: 'Undo', action: () => undefined };
+    expect(catchOn(document, el, 'Hi', 500, action)[0].detail.action).toBe(action);
+    host.remove();
+  });
+
+  it('uses the page for an element that the user left', () => {
+    const away = document.createElement('div');
+    expect(catchOn(away, away, 'Hi', 1)).toHaveLength(1);
+    const app = document.createElement('home-assistant');
+    document.body.appendChild(app);
+    expect(catchOn(app, away, 'Hi', 1)).toHaveLength(1);
+    app.remove();
   });
 });
 
