@@ -388,6 +388,10 @@ class ReconcileMachine(RuleBasedStateMachine):
         service = self._log(item["car_id"], {"items": [item["id"]]})
         if is_synced:
             self.sync()
+            task = self._task_of(item["id"])
+            if task and task["completions"]:
+                # The history gives the date now, also when it goes again.
+                self.chosen.pop(task["id"], None)
         document.delete_service(self.state, service["id"])
         self.sync()
 
