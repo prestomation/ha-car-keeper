@@ -843,7 +843,7 @@ class DocumentMachine(RuleBasedStateMachine):
         self._event(fired, "data_imported")
         assert fired[0][1]["origin"] == "x"
         after = import_export.export_document(self.state, "1")["data"]
-        if what == "reading":
+        if what in ("reading", "service"):
             # An odometer that goes back forgets the lower value of its sensor.
             for car in (*after["cars"], *backup["data"]["cars"]):
                 car["odometer"]["lower"] = None
@@ -1510,3 +1510,22 @@ def test_a_backup_of_a_wrong_service_keeps_1_reading() -> None:
     assert state["services"]["s"]["reading"] == _WRONG
     assert [r["value"] for r in state["readings"]["c"]] == [41000, _WRONG]
     assert state["cars"]["c"]["odometer"]["value"] == _WRONG
+
+
+def test_a_backup_brings_back_a_service_that_hides_another() -> None:
+    """The delete showed the lower reading. The import hides it again."""
+    state = _odometer_state()
+    _log(state, "s", 9, reading=41800.0)
+    _log(state, "low", 10, reading=41500.0)
+    _log(state, "filled", 11)
+    backup = import_export.export_document(state, "1")
+    document.delete_service(state, "s")
+    assert state["cars"]["c"]["odometer"]["value"] == 41500
+    plan = import_export.plan_import(
+        state, backup, entity_ids=set(), today="2026-10-06"
+    )
+    fired = document.import_plan(state, plan)
+    assert _names(fired) == ["data_imported"]
+    assert state["cars"]["c"]["odometer"]["value"] == 41800
+    assert state["services"]["filled"]["reading"] == 41800
+    assert state["readings"]["c"] == backup["data"]["readings"]["c"]

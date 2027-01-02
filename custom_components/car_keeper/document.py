@@ -269,9 +269,21 @@ def _follow_service(
     ``last_done``.
     """
     car_id = old["car_id"]
-    car = state["cars"][car_id]
     before = state["readings"].get(car_id) or []
     after = readings.follow_service(before, old, _rows(state, "services", car_id))
+    return _set_readings(state, car_id, after, origin=origin)
+
+
+def _set_readings(
+    state: dict[str, Any],
+    car_id: str,
+    after: list[dict[str, Any]],
+    *,
+    origin: str | None,
+) -> list[Event]:
+    """Store the readings *after*. The odometer and its copies follow."""
+    car = state["cars"][car_id]
+    before = state["readings"].get(car_id) or []
     state["readings"][car_id] = after
     fired: list[Event] = []
     odometer = readings.last_reading(car["odometer"], before, after)
@@ -832,8 +844,13 @@ def import_plan(
             mark_edited(service, seen)
         if service["reading"] != old["reading"]:
             corrected.append(old)
+    # The import has 1 event, also for an odometer that moves.
+    for car_id in plan["readings"]:
+        rows = readings.without_hidden(state["readings"][car_id])
+        if rows != state["readings"][car_id]:
+            _set_readings(state, car_id, rows, origin=origin)
+            refresh_last_done(state, car_id)
     for old in corrected:
-        # The import has 1 event, also for an odometer that moves.
         _follow_service(state, old, origin=origin)
         refresh_last_done(state, old["car_id"])
     counts = plan["report"]["counts"]

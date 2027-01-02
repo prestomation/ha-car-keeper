@@ -303,6 +303,18 @@ def merge(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any
     return add(rows, new)
 
 
+def without_hidden(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The readings with no reading of a service that is not above the one before it.
+
+    A log stores no such reading. An import can bring back a reading that hides 1.
+    """
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if row["source"] != SERVICE or not out or row["value"] > out[-1]["value"]:
+            out.append(row)
+    return out
+
+
 def value_at(rows: Iterable[Mapping[str, Any]], ts: Any) -> float | None:
     """The odometer at the time *ts*: the last reading of *rows* at or before it."""
     known = [r for r in rows if moment(r["ts"]) <= moment(ts)]
