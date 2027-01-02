@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 0a155e08c472
+source_hash: 95c10e2f8c22
 ---
 
 # Data model
@@ -113,8 +113,7 @@ from the unit system of Home Assistant (`CarStore.load`). The Cars tab and
 ### Export and import
 
 `import_export.export_document` returns `{format, version, data, skipped}`. `NOT_EXPORTED`
-names each stored field that the export leaves out, with the reason, such as the Home Keeper
-ids and the photo. The `sync` queue is not exported.
+names each stored field that the export leaves out, with the reason. The `sync` queue stays.
 
 `import_export.plan_import` is an upsert. A car matches by id, then by VIN, then by name.
 An item matches by id, then by its car and its name. It never deletes a record. A sensor
@@ -122,12 +121,13 @@ that the install does not have makes a typed odometer, with a warning.
 
 - **Merge.** A key that the document does not give stays, also in `odometer` and `start`. A
   null clears only a field that can be empty (`import_export.NULLABLE`).
-- **Odometer.** The newest reading wins, by its time (`readings.is_newer`). With no time, the
-  higher value wins. So an old export never takes the odometer back. `readings.merge` adds
+- **Odometer.** The newest reading wins, by its time, else the higher value
+  (`readings.is_newer`). So an old export never takes the odometer back. `readings.merge` adds
   each reading that the car does not have, and the odometer follows a newer one.
 - **Unit.** A stored car keeps its unit. Each distance of the document is converted to it.
-- **Check.** Each record passes the checks of `records`. 1 error blocks the whole import, and
-  the report has the path and the message of each error.
+- **Settings.** `templates.import_overrides` puts the `templates` of the file on the stored ones.
+- **Check.** Each record passes the checks of `records`. 1 error blocks the whole import. A job
+  with no limit is only a warning, because a load keeps it. So each export can come in again.
 
 A Hypothesis model test (`tests/unit/test_import_stateful.py`) imports old exports over a
 document that changes. Property tests prove that a load repairs no imported record, and that an
@@ -147,4 +147,4 @@ import of an export gives the same document.
   `{task_id, ts, edit, guess, open, was, stale}` of `hk_completions`. The key `gone_since` of an
   odometer. The keys `done` and `ts` of `start`.
 - The values of `fuel`, `kind` and the reading `source`.
-- The export `format` 1 and the keys of `data`.
+- The export `format` 1 and the keys of `data`. The years of a date, 1900 to 2999.

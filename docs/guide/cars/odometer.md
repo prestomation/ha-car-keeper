@@ -8,7 +8,8 @@ distance counts from it.
 Type the new reading in **Odometer** and select **Save**. Every Home Assistant user can do
 this, on the page of the car or on the car card.
 
-A reading cannot go down. A lower value shows an error, and the odometer keeps its value.
+The largest reading is 10,000,000. An odometer cannot go down. A lower value shows an error, and
+the odometer keeps its value.
 A service with a reading above the odometer also moves the odometer.
 
 ## Read a sensor

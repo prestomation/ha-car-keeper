@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: b19dff8c46ec
+source_hash: c17c2a01da6b
 ---
 
 # Odometer and due rule
@@ -47,8 +47,8 @@ transition of `readings.py` returns the next odometer and the reading to store.
 
 | Transition | Rule |
 |---|---|
-| `readings.typed` | A value below the last one fails with `odometer_decreased`. |
-| `readings.from_entity` | Converts the sensor unit to the car unit and adds the offset. A value that is not a number changes nothing. 1 lower value is noise. A second lower value in a row asks for a repair issue. |
+| `readings.typed` | A value below the last one fails with `odometer_decreased`, and one above `MAX_READING` with `invalid_reading`. |
+| `readings.from_entity` | Converts the sensor unit to the car unit and adds the offset. A value that is not a number, or above `MAX_READING`, changes nothing. 1 lower value is noise. A second lower value in a row asks for a repair issue. |
 | `readings.corrected` | An admin sets any value, the offset for a new instrument cluster, or both. An offset alone makes no reading. |
 | `readings.bound` | Changes the source. The value and the readings stay. |
 
@@ -67,7 +67,8 @@ it shows `odometer_gone_<car id>` until a number comes.
 - The base is `last_done`, else `start`. A `start` that is a real service (`done`) wins when
   it is later (`schedule.counts_from`). The distance limit is the base reading plus
   `interval_distance`. The date limit is the base date plus `interval_months`.
-  A date after the year 9999 is no limit, so each stored date stays readable.
+  Each stored date is in the years 1900 to 2999 (`models.date_field`), so no step of the
+  sync goes past the calendar of Python.
 - A date item is due at `due_date`. A service near or after it moves it to the next due
   date of `interval_months`. Without an interval, the job is done for good
   (`schedule.date_due`).

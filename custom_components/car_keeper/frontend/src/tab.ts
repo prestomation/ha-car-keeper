@@ -3,6 +3,7 @@
 // only place that changes the view.
 import { call, type Hass, type State } from './api';
 import { LiveState } from './live';
+import { Press, renderKeepFocus } from './dom';
 import { closeQuestion, confirmDestructive, dialogControls, dialogKey, questionOpen } from './dialog';
 import { draftsStart, draftsStep, textLost, type DraftEvent, type DraftValue } from './drafts';
 import { formatDate, setLanguage, t, tn } from './i18n';
@@ -69,6 +70,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
   private _logShown = false;
   /** The `data-k` of the button that opened the Log service dialog. */
   private _opener = '';
+  private _press?: Press;
   host?: Host;
   narrow = false;
 
@@ -96,6 +98,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     document.addEventListener('keydown', this._onKey);
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
+      this._press = new Press(root, () => this._render());
       root.addEventListener('click', (ev) => this._onClick(ev));
       root.addEventListener('input', (ev) => this._onInput(ev));
       root.addEventListener('change', (ev) => this._onInput(ev));
@@ -105,6 +108,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
 
   disconnectedCallback(): void {
     this._live.disconnected();
+    this._press?.stop();
     document.removeEventListener('keydown', this._onKey);
     if (this.shadowRoot) closeQuestion(this.shadowRoot);
   }
@@ -388,33 +392,13 @@ export class HomeKeeperCarsTab extends HTMLElement {
 
   private _render(): void {
     const root = this.shadowRoot;
-    if (!root) return;
-    // Keep the focus, the caret and the scroll of the control that has them.
-    const active = root.activeElement as HTMLInputElement | null;
-    const focusKey = active?.dataset?.k;
-    let caret: number | null = null;
-    try {
-      caret = active?.selectionStart ?? null;
-    } catch {
-      caret = null;
-    }
-    // An open question stays open when a store change renders the view again. The new
-    // markup takes it out of the document for a moment, and that takes its focus, so
-    // the button that had the focus gets it back.
-    const confirm = root.querySelector('.ck-modal[data-confirm]');
-    const confirmFocus = confirm?.contains(active) ? active : null;
-    root.innerHTML = `<style>${TAB_STYLES}</style><div class="ck-page ${this.narrow ? 'narrow' : ''}">${this._body()}</div>`;
-    if (confirm) root.appendChild(confirm);
-    confirmFocus?.focus();
-    if (focusKey && !confirmFocus) {
-      const el = root.querySelector<HTMLInputElement>(`[data-k="${focusKey}"]`);
-      el?.focus();
-      try {
-        if (caret != null) el?.setSelectionRange(caret, caret);
-      } catch {
-        /* a number input has no caret */
-      }
-    }
+    if (!root || this._press?.hold()) return;
+    // An open question stays open when a store change renders the view again.
+    renderKeepFocus(
+      root,
+      `<style>${TAB_STYLES}</style><div class="ck-page ${this.narrow ? 'narrow' : ''}">${this._body()}</div>`,
+      { keep: root.querySelector('.ck-modal[data-confirm]') },
+    );
     this._focusLog(root);
   }
 

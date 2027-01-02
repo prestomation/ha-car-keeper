@@ -25,7 +25,7 @@ from . import history, models, readings, schedule, templates, units
 from .const import UNITS
 from .models import CarKeeperError
 
-MAX_READING = 10_000_000
+MAX_READING = models.MAX_READING
 #: The bookkeeping fields of a record, with their start value.
 BOOKKEEPING: dict[str, dict[str, Any]] = {
     "cars": {"hk_asset_id": None, "photo": None},
@@ -102,9 +102,10 @@ def _stamp(data: Mapping[str, Any], key: str) -> str | None:
         return None
     try:
         datetime.fromisoformat(value)
-        schedule.parse_date(value)
+        day = schedule.parse_date(value)
     except (TypeError, ValueError):
         raise CarKeeperError("invalid_field", field=key) from None
+    models.day_in_range(day, key)
     return str(value)
 
 
@@ -276,7 +277,7 @@ def _good_overrides(overrides: Mapping[str, Any]) -> dict[str, Any]:
             templates.clean_overrides({template_id: override})
         except CarKeeperError as err:
             if err.key == "interval_required" and "enabled" in override:
-                out[template_id] = {"enabled": override["enabled"]}
+                out[template_id] = templates.usable(template_id, override)
             continue
         out[template_id] = override
     return out

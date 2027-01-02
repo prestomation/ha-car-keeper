@@ -34,7 +34,7 @@ from typing import Any
 
 from . import units
 from .history import moment
-from .models import CarKeeperError
+from .models import MAX_READING, CarKeeperError, number
 
 MANUAL = "manual"
 ENTITY = "entity"
@@ -104,6 +104,12 @@ def _accept(
     return Outcome(out, reading(value, now, source, by))
 
 
+def _check_value(value: float) -> None:
+    """Refuse a value that the load of the document would remove."""
+    if not 0 <= value <= MAX_READING:
+        raise CarKeeperError("invalid_reading", value=value)
+
+
 def typed(
     odometer: dict[str, Any],
     value: float,
@@ -117,13 +123,50 @@ def typed(
     A value below the last one fails with ``odometer_decreased``. An admin corrects
     the odometer with :func:`corrected`.
     """
-    if value < 0:
-        raise CarKeeperError("invalid_reading", value=value)
+    _check_value(value)
     current = odometer.get("value")
     rounded = units.round_reading(value)
     if current is not None and rounded < current:
         raise CarKeeperError("odometer_decreased", value=rounded, current=current)
     return _accept(odometer, value, now, source, by)
+
+
+def sensor_value(
+    odometer: dict[str, Any], raw: Any, raw_unit: str | None, car_unit: str
+) -> float | None:
+    """The state *raw* of a sensor in the unit of the car, with the offset.
+
+    None for a state that is not a number, for a unit that Car Keeper cannot read, and
+    for a value above ``MAX_READING``. Some sensors report 4294967295 for "no value".
+    """
+    try:
+        found = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= found < float("inf") or not units.known(raw_unit or car_unit):
+        return None
+    value = units.convert(found, raw_unit or car_unit, car_unit)
+    value += float(odometer.get("offset") or 0)
+    return units.round_reading(value) if value <= MAX_READING else None
+
+
+def is_no_value(
+    odometer: dict[str, Any], raw: Any, raw_unit: str | None, car_unit: str
+) -> bool:
+    """Whether the state *raw* is the same as an unavailable sensor.
+
+    A negative number and a unit that Car Keeper cannot read are a number of a sensor
+    that works, so they make no message about a sensor that is gone.
+    """
+    try:
+        found = float(raw)
+    except (TypeError, ValueError):
+        return True
+    if found != found or abs(found) == float("inf"):
+        return True
+    if found < 0 or not units.known(raw_unit or car_unit):
+        return False
+    return sensor_value(odometer, raw, raw_unit, car_unit) is None
 
 
 def from_entity(
@@ -132,21 +175,14 @@ def from_entity(
     """A new state of the odometer sensor.
 
     *raw* is the state of the sensor and *raw_unit* its unit. A value that is not a
-    number, or a unit that Car Keeper cannot read, changes nothing. The offset is
-    added after the conversion to the unit of the car.
+    number, a value that is too large, or a unit that Car Keeper cannot read, changes
+    nothing (:func:`sensor_value`).
     """
-    try:
-        number = float(raw)
-    except (TypeError, ValueError):
-        return Outcome(copy.deepcopy(odometer))
-    if number != number or number < 0 or not units.known(raw_unit or car_unit):
+    value = sensor_value(odometer, raw, raw_unit, car_unit)
+    current = odometer.get("value")
+    if value is None or (current is None and value < 0):
         return Outcome(copy.deepcopy(odometer))
     odometer = {k: v for k, v in odometer.items() if k != GONE_SINCE}
-    value = units.round_reading(
-        units.convert(number, raw_unit or car_unit, car_unit)
-        + float(odometer.get("offset") or 0)
-    )
-    current = odometer.get("value")
     if current is None or value >= current:
         if current is not None and value == current:
             out = copy.deepcopy(odometer)
@@ -174,13 +210,13 @@ def corrected(
 
     An offset alone makes no reading. It starts with the next value of the sensor.
     """
+    offset = number({"offset": offset}, "offset", low=-MAX_READING, high=MAX_READING)
     if value is None:
         if offset is None:
             raise CarKeeperError("correction_empty")
         outcome = Outcome({**copy.deepcopy(odometer), "lower": None})
-    elif value < 0:
-        raise CarKeeperError("invalid_reading", value=value)
     else:
+        _check_value(value)
         outcome = _accept(odometer, value, now, CORRECTION, by)
     if offset is not None:
         outcome.odometer["offset"] = units.round_reading(offset)
@@ -269,15 +305,17 @@ def convert_odometer(odometer: dict[str, Any], old: str, new: str) -> dict[str, 
     out = copy.deepcopy(odometer)
     for key in ("value", "offset", "lower"):
         if out.get(key) is not None:
-            out[key] = units.round_reading(units.convert(out[key], old, new))
+            out[key] = convert_value(out[key], old, new)
     return out
+
+
+def convert_value(value: float, old: str, new: str) -> float:
+    """A stored value in the unit *new*. It stays at most ``MAX_READING``."""
+    return min(units.round_reading(units.convert(value, old, new)), MAX_READING)
 
 
 def convert_readings(
     readings: list[dict[str, Any]], old: str, new: str
 ) -> list[dict[str, Any]]:
     """The readings in the unit *new*."""
-    return [
-        {**r, "value": units.round_reading(units.convert(r["value"], old, new))}
-        for r in readings
-    ]
+    return [{**r, "value": convert_value(r["value"], old, new)} for r in readings]

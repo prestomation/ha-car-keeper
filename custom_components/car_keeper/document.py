@@ -172,13 +172,12 @@ def change_unit(state: dict[str, Any], car: dict[str, Any], unit: str) -> None:
 
     def _whole(record: dict[str, Any], key: str) -> None:
         if record.get(key) is not None:
-            record[key] = units.round_interval(units.convert(record[key], old, unit))
+            value = units.round_interval(units.convert(record[key], old, unit))
+            record[key] = min(value, models.MAX_INTERVAL)
 
     def _reading(record: dict[str, Any]) -> None:
         if record.get("reading") is not None:
-            record["reading"] = units.round_reading(
-                units.convert(record["reading"], old, unit)
-            )
+            record["reading"] = readings.convert_value(record["reading"], old, unit)
 
     told = [
         item

@@ -58,6 +58,14 @@ class ImportMachine(RuleBasedStateMachine):
             car=car,
             today="2026-01-01",
         )
+        # A load keeps a job with no limit, and the switch of a starter job with none.
+        self.state["items"]["none"] = {
+            **copy.deepcopy(self.state["items"]["i"]),
+            "id": "none",
+            "name": "No limit",
+            "interval_distance": None,
+        }
+        self.state["settings"]["templates"] = {"adblue": {"km": None, "months": 9}}
         if value is not None:
             self._store(r.typed(car["odometer"], value, self._now(1)))
         # Each export, with the time of the last reading in it.
@@ -143,6 +151,22 @@ class ImportMachine(RuleBasedStateMachine):
         file = copy.deepcopy(pick.choice(self.exports))
         self.export()
         self.state, _ = self._import(m.empty_state(), file)
+
+    @rule(own=st.sampled_from([{}, {"km": 4000}]))
+    def change_a_starter_job(self, own: dict) -> None:
+        self.state["settings"]["templates"] = {"adblue": own} if own else {}
+
+    @invariant()
+    def each_export_can_be_imported(self) -> None:
+        """Also with an old file, where a starter job can have no interval."""
+        file = ie.export_document(self.state, "x")
+        for home in (self.state, m.empty_state()):
+            new, _ = self._import(home, file)
+            assert ie.export_document(new, "x") == file
+        file["data"]["settings"]["templates"]["adblue"] = {"km": None, "months": None}
+        for home in (self.state, m.empty_state()):
+            new, _ = self._import(home, file)
+            assert rec.repair(new, TODAY) == (new, [])
 
     @invariant()
     def the_odometer_is_the_newest_reading(self) -> None:

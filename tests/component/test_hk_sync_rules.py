@@ -954,6 +954,13 @@ async def test_a_sensor_that_is_gone_shows_an_issue(world, hass, freezer) -> Non
     hass.states.async_set(entity_id, "30100", {"unit_of_measurement": "km"})
     await world.settle()
     assert _issues(hass) == set() and "gone_since" not in _odometer()
+    # A value that no odometer has is the same as no value.
+    hass.states.async_set(entity_id, "4294967295", {"unit_of_measurement": "km"})
+    assert await _check(2) == set() and _odometer()["value"] == 30100
+    assert await _check(73) == {f"odometer_gone_{car}"}
+    hass.states.async_set(entity_id, "30200", {"unit_of_measurement": "km"})
+    await world.settle()
+    assert _issues(hass) == set() and _odometer()["value"] == 30200
     # A new sensor and a deleted car remove the issue too.
     hass.states.async_remove(entity_id)
     await _check(2)

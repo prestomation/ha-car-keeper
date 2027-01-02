@@ -396,6 +396,14 @@ class _Plan:
                 car,
                 self.today,
             )
+            limit = models.limit_error(values)
+            same = [(err.key, err.placeholders) for _, err in found]
+            if limit is not None and same == [(limit.key, limit.placeholders)]:
+                # A load keeps such a job, so an export can have it. It is never due.
+                field, err = found.pop()
+                self.problems.append(
+                    _problem("warning", f"{path}.{field}", err.key, **err.placeholders)
+                )
             if self.errors(path, found):
                 self.bad["items"].add(doc_id)
                 continue
@@ -500,12 +508,13 @@ class _Plan:
                 self.add_error("settings.unit", "import_bad_value", field="unit")
         overrides = raw.get("templates")
         if overrides is not None:
+            stored = self.state["settings"]["templates"]
             if isinstance(overrides, Mapping):
                 overrides = {
                     _old_id(models.OLD_TEMPLATE_IDS, k): v for k, v in overrides.items()
                 }
             try:
-                out["templates"] = templates.clean_overrides(overrides)
+                out["templates"] = templates.import_overrides(stored, overrides)
             except CarKeeperError as err:
                 self.add_error("settings.templates", err.key, **err.placeholders)
         return out

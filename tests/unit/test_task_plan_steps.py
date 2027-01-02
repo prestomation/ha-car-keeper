@@ -6,9 +6,12 @@ tests name the exact step for each case.
 
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 import ex.sync_steps as steps
 import ex.task_plan as tp
 import pytest
+from ex.models import CarKeeperError
 from test_task_plan import (
     CAR,
     SEED,
@@ -411,6 +414,13 @@ def test_a_user_changes_the_start_in_home_keeper() -> None:
     assert tp.changed_start({"services": {}}, item, moved, TZ)["reading"] is None
     bad = tp.changed_start(state, item, {"completed_at": "x"}, TZ)
     assert bad["date"] == "2026-01-01"
+    # No service can have such a date, so the start stays as it is.
+    for ts in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:00:00-12:00"):
+        for zone in (TZ, ZoneInfo("Pacific/Tongatapu"), ZoneInfo("Etc/GMT+12")):
+            with pytest.raises(CarKeeperError) as info:
+                tp.changed_start(state, item, {"completed_at": ts}, zone)
+            assert info.value.key == "out_of_range"
+            assert tp.instant(ts) == ts
     assert tp.undone_start(changed) == {
         "date": "2025-12-05",
         "reading": 900.0,
@@ -626,13 +636,6 @@ def test_a_date_job_with_no_next_date() -> None:
 
 
 # ── A completion that a Home Keeper user changes ─────────────────────────────
-
-
-def test_the_last_date_is_a_due_date_too() -> None:
-    """A user can give 9999-12-31 for a date with no end. No later date is possible."""
-    last = "9999-12-31"
-    done = [{"ts": TS, "cost": 80.0}]
-    assert _date_job(due=last, limit=last, completions=done) == ["9999-12-30", last]
 
 
 def _state(**service):

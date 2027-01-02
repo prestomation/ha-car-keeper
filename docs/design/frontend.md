@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 26fb12848451
+source_hash: 2cf30b9271c3
 ---
 
 # Cars tab and cards
@@ -89,7 +89,9 @@ rules after each step.
   opens, and the button that opened it gets the focus back. A route change and a removed tab
   end an open question (`dialog.closeQuestion`).
 - The link to the appliance shows only for a path of Home Assistant (`views.safeLink`).
-- Each control has a `data-k`, so a render keeps the focus, the caret and the typed text.
+- Each control has a `data-k`. `dom.renderKeepFocus` never takes the control with the focus out
+  of the document, so a half-typed date stays. A render waits while a button is down
+  (`dom.Press`), because a click needs the same button for the press and the release.
 
 ### Open forms
 

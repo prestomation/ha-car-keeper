@@ -66,6 +66,49 @@ test.describe('Cars tab', () => {
     await expect(tab.locator('[data-k="car-name"]')).toHaveValue('Civic');
   });
 
+  test('a refresh does not disturb a date that a user types key by key', async ({ page }) => {
+    const before = await odometer('civic');
+    const tab = await openTab(page, '/car/civic');
+    const big = tab.locator('[data-section="odometer"] .ck-big');
+    await tab.locator('[data-k="edit-car"]').click();
+    const date = tab.locator('[data-k="car-registered"]');
+    await date.fill('');
+    await date.focus();
+    let value = before;
+    for (const key of '03142021') {
+      await page.keyboard.press(key);
+      value += 1;
+      await carKeeper('set_odometer', { car_id: 'civic', value });
+      await expect(big).toContainText(value.toLocaleString('en-US'));
+    }
+    await expect(date).toHaveValue('2021-03-14');
+    await expect(date).toBeFocused();
+    await tab.locator('[data-k="car-cancel"]').click();
+  });
+
+  for (const how of ['mouse', 'keyboard']) {
+    test(`a refresh during a press does not take the click away: ${how}`, async ({ page }) => {
+      const before = await odometer('civic');
+      const tab = await openTab(page, '/car/civic');
+      const button = tab.locator('[data-k="edit-car"]');
+      if (how === 'mouse') {
+        await button.hover();
+        await page.mouse.down();
+      } else {
+        await button.focus();
+        await page.keyboard.down(' ');
+      }
+      await carKeeper('set_odometer', { car_id: 'civic', value: before + 3 });
+      await page.waitForTimeout(1500);
+      if (how === 'mouse') await page.mouse.up();
+      else await page.keyboard.up(' ');
+      await expect(tab.locator('[data-k="car-name"]')).toBeVisible();
+      await expect(tab.locator('[data-section="odometer"] .ck-big')).toContainText(
+        (before + 3).toLocaleString('en-US'),
+      );
+    });
+  }
+
   test('shows a reading that came while the connection was away', async ({ page }) => {
     const before = await odometer('civic');
     const tab = await openTab(page, '/car/civic');

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import copy
+from zoneinfo import ZoneInfo
 
 import ex.document as document
 import ex.history as h
@@ -16,7 +17,9 @@ import ex.import_export as ie
 import ex.models as m
 import ex.projections as pr
 import ex.records as rec
+import ex.task_plan as tp
 import ex.units as u
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -28,9 +31,7 @@ NAMES = (
 
 
 #: The first and the last date that a document can hold, and days near them.
-DATES = st.sampled_from(["2026-01-01", "2026-02-15", "9999-06-01", "9999-12-31"]) | (
-    st.just("0001-01-01")
-)
+DATES = st.sampled_from(["2026-01-01", "2026-02-15", "2999-12-31", "1900-01-01"])
 
 
 @st.composite
@@ -591,15 +592,72 @@ def test_a_record_of_another_car_is_refused() -> None:
     ]
 
 
-def test_a_job_with_no_limit_is_refused() -> None:
-    _, report = _import(
-        _garage(), items=[{"id": "j", "car_id": "c", "name": "No limit"}]
-    )
-    assert _paths(report) == [("items[0].interval_months", "interval_required")]
-    _, report = _import(
-        _garage(), items=[{"id": "j", "car_id": "c", "name": "D", "kind": "date"}]
-    )
-    assert _paths(report) == [("items[0].due_date", "field_required")]
+def test_a_job_with_no_limit_comes_in_with_a_warning() -> None:
+    """A load keeps such a job, so an export of Car Keeper can have it."""
+    date = {"id": "k", "car_id": "c", "name": "Date", "kind": "date"}
+    job = {"id": "j", "car_id": "c", "name": "No limit"}
+    out, report = _import(_garage(), items=[job, date])
+    assert report["ok"]
+    assert [(p["level"], p["path"], p["key"]) for p in report["problems"]] == [
+        ("warning", "items[0].interval_months", "interval_required"),
+        ("warning", "items[1].due_date", "field_required"),
+    ]
+    assert report["problems"][1]["params"] == {"field": "due_date"}
+    assert out["items"]["j"]["interval_months"] is None
+    # It goes out and comes in again, here and in an empty home.
+    for home in (out, m.empty_state()):
+        again, report = _import(home, **ie.export_document(out, "x")["data"])
+        assert report["ok"] and "j" in again["items"] and "k" in again["items"]
+    # Each other error still stops the import.
+    for bad, field in (
+        ({**date, "name": " "}, "name"),
+        ({**job, "notes": 3, "parts": 3}, "parts"),
+    ):
+        _, report = _import(_garage(), items=[bad])
+        assert not report["ok"]
+        assert f"items[0].{field}" in [p["path"] for p in report["problems"]]
+
+
+def test_an_import_keeps_the_starter_jobs_that_it_does_not_have() -> None:
+    state = _garage()
+    state["settings"]["templates"] = {
+        "engine_oil": {"km": 9000, "enabled": False},
+        "wipers": {"months": 6},
+        "coolant": {"km": None},
+    }
+    given = {"engine_oil": {"months": 6}, "adblue": {"km": 5000}, "wipers": None}
+    out, report = _import(state, settings={"templates": given})
+    assert report["ok"]
+    assert out["settings"]["templates"] == {
+        "engine_oil": {"km": 9000, "enabled": False, "months": 6},
+        "wipers": {"months": 6},
+        "coolant": {"km": None},
+        "adblue": {"km": 5000},
+    }
+    # The 2 together leave no interval, so the intervals of the file win.
+    state["settings"]["templates"]["coolant"]["enabled"] = False
+    out, report = _import(state, settings={"templates": {"coolant": {"months": None}}})
+    assert report["ok"]
+    coolant = out["settings"]["templates"]["coolant"]
+    assert coolant == {"months": None, "enabled": False}
+
+
+def test_an_import_reads_a_starter_job_with_no_interval_as_a_load_does() -> None:
+    state = _garage()
+    none = {"km": None, "months": None}
+    given = {"engine_oil": {**none, "enabled": False}, "wipers": none}
+    for stored, want in (
+        ({}, {"engine_oil": {"enabled": False}}),
+        (
+            {"engine_oil": {"km": 9000}, "wipers": {"months": 6}},
+            {"engine_oil": {"km": 9000, "enabled": False}, "wipers": {"months": 6}},
+        ),
+    ):
+        state["settings"]["templates"] = stored
+        out, report = _import(state, settings={"templates": given})
+        assert report["ok"] and out["settings"]["templates"] == want
+    _, report = _import(state, settings={"templates": [1]})
+    assert _paths(report) == [("settings.templates", "invalid_field")]
 
 
 JUNK = st.recursive(
@@ -917,18 +975,56 @@ def test_the_repair_computes_last_done_again() -> None:
     assert changed == []
 
 
-@given(
-    documents(),
-    st.sampled_from(["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]),
-)
-def test_each_read_accepts_each_date(state: dict, ts: str) -> None:
+EXTREME = ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]
+
+
+@given(documents(), st.sampled_from(EXTREME))
+def test_a_load_corrects_each_extreme_date(state: dict, ts: str) -> None:
+    good = copy.deepcopy(state)
+    day = ts[:10]
     for car_id, car in state["cars"].items():
         state["readings"][car_id].append(_reading(ts, 7.0))
         car["odometer"]["updated"] = ts
-    _, report = _import(state, **ie.export_document(state, "x")["data"])
-    assert report["ok"]
+        car["first_registered"] = car["created"] = day
+    for item in state["items"].values():
+        item["start"] = {**item["start"], "date": day, "ts": ts}
+        if item["kind"] == "date":
+            item["due_date"] = day
+    for service in state["services"].values():
+        service["date"], service["logged"] = day, ts
+    _, report = _import(m.empty_state(), **ie.export_document(state, "x")["data"])
+    assert report["ok"] is (not state["cars"])
     fixed, _ = rec.repair(state, TODAY)
+    for section in m.RECORD_SECTIONS:
+        assert fixed[section].keys() == good[section].keys(), "no record goes away"
+    assert day not in str(fixed) and ts not in str(fixed)
+    assert rec.repair(fixed, TODAY) == (fixed, [])
     pr.project_state(fixed, today=TODAY, tab=True, revision=1)
+    _, report = _import(m.empty_state(), **ie.export_document(fixed, "x")["data"])
+    assert report["ok"]
+
+
+@pytest.mark.parametrize("zone", ["UTC", "Pacific/Tongatapu", "Etc/GMT+12"])
+@pytest.mark.parametrize("day", ["1900-01-01", "2999-12-31"])
+def test_the_first_and_the_last_date_have_a_time_in_each_zone(day, zone) -> None:
+    service = {"date": day, "logged": None}
+    ts = tp.completed_at(service, ZoneInfo(zone))
+    assert (
+        tp.instant(ts) != day and tp.local_date(tp.instant(ts), ZoneInfo(zone)) == day
+    )
+    assert m.date_field({"d": day}, "d") == day
+
+
+@pytest.mark.parametrize("day", ["1899-12-31", "3000-01-01"])
+def test_a_date_has_a_first_and_a_last_year(day) -> None:
+    with pytest.raises(m.CarKeeperError) as info:
+        m.date_field({"d": day}, "d")
+    assert info.value.key == "out_of_range"
+    assert info.value.placeholders == {
+        "field": "d",
+        "low": "1900-01-01",
+        "high": "2999-12-31",
+    }
 
 
 def test_an_import_sorts_the_readings_by_their_time() -> None:

@@ -50,6 +50,9 @@ than the file, it stays. The older readings of the file go in the history of the
 If the odometer of a car reads a sensor that this Home Assistant does not have, the car
 gets a typed odometer. The import report has a warning for that car.
 
+A job with no interval and no date comes in with a warning. It is never due until you give it
+one.
+
 Car Keeper checks each record of the file with the same rules as the Cars tab. For a record with an error, the report names the
 field. The import then writes no change.
 

@@ -38,6 +38,12 @@ MAX_INTERVAL = 1_000_000
 MAX_MONTHS = 240
 MAX_LEAD_DAYS = 365
 MAX_COST = 10_000_000
+#: The largest odometer value, in the unit of the car. The load and the import check it.
+MAX_READING = 10_000_000
+#: The years of a date. The sync adds months, days and a time zone to a date, and
+#: Python has no date before the year 1 or after the year 9999.
+FIRST_YEAR = 1900
+LAST_YEAR = 2999
 #: The keys of a car that a service can set. ``unit`` and ``odometer`` change
 #: through their own store methods.
 CAR_FIELDS = (
@@ -265,9 +271,18 @@ def date_field(data: dict[str, Any], key: str) -> str | None:
         return None
     try:
         # Python also reads `20260131`. The document holds only `2026-01-31`.
-        return _date.fromisoformat(str(value)[:10]).isoformat()
+        day = _date.fromisoformat(str(value)[:10])
     except ValueError:
         raise CarKeeperError("invalid_date", field=key, value=value) from None
+    return day_in_range(day, key).isoformat()
+
+
+def day_in_range(day: _date, key: str) -> _date:
+    """*day*, if its year is one that Car Keeper can use."""
+    if not FIRST_YEAR <= day.year <= LAST_YEAR:
+        low, high = f"{FIRST_YEAR}-01-01", f"{LAST_YEAR}-12-31"
+        raise CarKeeperError("out_of_range", field=key, low=low, high=high)
+    return day
 
 
 def choice(
@@ -316,7 +331,7 @@ def build_car(
 ) -> dict[str, Any]:
     """A new car. The odometer starts with the ``odometer`` value of *data*."""
     unit = choice(data, "unit", UNITS, default_unit)
-    odometer = number(data, "odometer", high=10_000_000)
+    odometer = number(data, "odometer", high=MAX_READING)
     return {
         "id": car_id,
         **car_values(data, unit),
@@ -436,7 +451,7 @@ def build_item(
     values = item_values(data)
     last_date = date_field(data, "last_date")
     start_date = last_date or today
-    start_reading = number(data, "last_reading", high=10_000_000)
+    start_reading = number(data, "last_reading", high=MAX_READING)
     if start_reading is None and start_date < today:
         start_reading = history.reading_at(start_date, readings, services)
     elif start_reading is None:
@@ -488,7 +503,7 @@ def service_values(
             raise CarKeeperError("item_not_found", id=item_id)
         if str(item_id) not in ids:
             ids.append(str(item_id))
-    reading_value = number(data, "reading", high=10_000_000)
+    reading_value = number(data, "reading", high=MAX_READING)
     return {
         "date": date_field(data, "date") or today,
         "reading": round_reading(reading_value) if reading_value is not None else None,

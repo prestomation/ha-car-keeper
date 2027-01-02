@@ -48,11 +48,12 @@ due and the time zone.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
-from . import history, schedule
+from . import history, models, schedule
 from .const import DOMAIN
 from .units import convert, known, round_reading
 
@@ -402,7 +403,9 @@ def local_date(ts: Any, tz: dt.tzinfo) -> str | None:
     except ValueError:
         return None
     if when.tzinfo is not None:
-        when = when.astimezone(tz)
+        # No service has a time on the first or the last day of the calendar.
+        with contextlib.suppress(OverflowError):
+            when = when.astimezone(tz)
     return when.date().isoformat()
 
 
@@ -957,10 +960,7 @@ class _Plan:
         # did not reach Car Keeper yet. Leave it.
         if latest not in taken or latest < max(skips, default=""):
             return
-        day = dt.date.fromisoformat(due)
-        # The last date of the calendar has no next day.
-        step_by = dt.timedelta(days=-1 if day == dt.date.max else 1)
-        other = (day + step_by).isoformat()
+        other = (dt.date.fromisoformat(due) + dt.timedelta(days=1)).isoformat()
         self.steps["arms"] += [{"task_id": task["id"], "fields": {"due": other}}, step]
 
 
@@ -1165,7 +1165,11 @@ def instant(value: Any) -> str:
         return str(value)
     if when.tzinfo is None:
         return str(value)
-    return when.astimezone(dt.UTC).isoformat()
+    try:
+        return when.astimezone(dt.UTC).isoformat()
+    except OverflowError:
+        # A time at the first or the last day of the calendar stays as it is.
+        return str(value)
 
 
 #: A completion that Home Keeper has counts as the lost one of a service when its
@@ -1319,10 +1323,11 @@ def changed_start(
 
     The user gave a date on which the job was done, so the start is a real last service
     now. With no reading in Home Keeper, a new date takes the reading that Car Keeper
-    knows for it.
+    knows for it. A date that no service can have is an error.
     """
     start = item.get("start") or {}
     day = local_date(data.get("completed_at"), tz) or str(start.get("date"))
+    models.date_field({"completed_at": day}, "completed_at")
     reading = data.get("reading")
     if not isinstance(reading, int | float):
         reading = start.get("reading")

@@ -10,6 +10,7 @@ the services used, and the due points that fired. After each step:
 
 - Each record has its car, and a service has no job that is gone.
 - A load repairs nothing.
+- An import takes each export, in the same home and in an empty one.
 - The settings are the ones that the admin gave, by starter job and key.
 - Each distance is the one that the user typed, in the unit of its car now.
 - The readings are in time order, and the last one is the odometer.
@@ -853,6 +854,18 @@ class DocumentMachine(RuleBasedStateMachine):
     @invariant()
     def a_load_repairs_nothing(self) -> None:
         assert records.repair(self.state, self.today) == (self.state, [])
+
+    @invariant()
+    def each_export_can_be_imported(self) -> None:
+        """In the same home it changes nothing. An empty home gets each record."""
+        backup = import_export.export_document(self.state, "1")
+        for home in (self.state, models.empty_state()):
+            plan = import_export.plan_import(
+                home, backup, entity_ids={"sensor.a", "sensor.b"}, today=self.today
+            )
+            assert plan["report"]["problems"] == []
+            new = import_export.apply_plan(home, plan)
+            assert import_export.export_document(new, "1") == backup
 
     @invariant()
     def each_distance_is_the_typed_one(self) -> None:

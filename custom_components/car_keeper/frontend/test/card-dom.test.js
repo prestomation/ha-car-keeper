@@ -127,6 +127,24 @@ describe('garage card', () => {
 describe('car card', () => {
   const config = { type: 'custom:car-keeper-car-card', car_id: 'civic' };
 
+  it('drops a typed reading when the unit of the car changes', async () => {
+    const state = structuredClone(GARAGE);
+    const { fake, $ } = mount('car-keeper-car-card', config, { state });
+    await flush();
+    $('[data-k="odometer"]').value = '42000';
+    state.cars.civic.name = 'Other';
+    fake.push();
+    await flush();
+    expect($('.ck-title').textContent).toBe('Other');
+    expect($('[data-k="odometer"]').value).toBe('42000');
+    expect($('[role="status"]')).toBeNull();
+    state.cars.civic.unit = state.cars.civic.unit === 'km' ? 'mi' : 'km';
+    fake.push();
+    await flush();
+    expect($('[data-k="odometer"]').value).toBe('');
+    expect($('[role="status"]').textContent).toContain('unit of this car changed');
+  });
+
   it('shows the car, its odometer and its jobs', async () => {
     const { $, el } = mount('car-keeper-car-card', config, { state: structuredClone(GARAGE) });
     await flush();

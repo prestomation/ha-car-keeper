@@ -99,10 +99,44 @@ def clean_overrides(value: Any) -> dict[str, dict[str, Any]]:
 
 def _check_intervals(overrides: Mapping[str, Any], ids: Iterable[str]) -> None:
     """Refuse an override of *ids* that no car can use, because it has no interval."""
-    for row in effective(overrides):
-        has_none = row["km"] is None and row["months"] is None
-        if row["id"] in ids and row["kind"] == "job" and has_none:
-            raise CarKeeperError("interval_required")
+    if not all(_has_interval(k, overrides[k]) for k in ids if k in overrides):
+        raise CarKeeperError("interval_required")
+
+
+def _has_interval(template_id: str, override: Mapping[str, Any]) -> bool:
+    """Whether the starter job has a distance or a time. A date job needs none."""
+    template = BY_ID[template_id]
+    km = override.get("km", template.km)
+    months = override.get("months", template.months)
+    return template.kind != "job" or km is not None or months is not None
+
+
+def usable(template_id: str, override: dict[str, Any]) -> dict[str, Any]:
+    """*override*, or only its switch when the starter job would have no interval."""
+    if _has_interval(template_id, override):
+        return override
+    return {k: v for k, v in override.items() if k == "enabled"}
+
+
+def import_overrides(stored: Mapping[str, Any], given: Any) -> dict[str, Any]:
+    """The ``templates`` setting *stored* with the one of an import on top.
+
+    A starter job or a key that the import does not have stays. When the 2 together
+    leave a starter job with no interval, the intervals of the import win.
+    """
+    if not isinstance(given, Mapping):
+        raise CarKeeperError("invalid_field", field="templates")
+    found = _clean_fields({k: v for k, v in given.items() if v is not None})
+    out = dict(stored)
+    for template_id, raw in found.items():
+        override = usable(template_id, raw)
+        if override:
+            old = stored.get(template_id) or {}
+            out[template_id] = {**old, **override}
+            if not _has_interval(template_id, out[template_id]):
+                switch = {k: v for k, v in old.items() if k == "enabled"}
+                out[template_id] = {**switch, **override}
+    return out
 
 
 def _clean_fields(value: Any) -> dict[str, dict[str, Any]]:

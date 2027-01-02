@@ -4,6 +4,7 @@
 // scrolls inside the card; with no `max_height` the card grows with its content.
 // `min_height` (pixels) keeps the card at least that tall.
 import { call, type Hass, type State } from './api';
+import { Press, renderKeepFocus } from './dom';
 import { LiveState } from './live';
 import { setLanguage, t } from './i18n';
 import { carRows, distance, itemRows, nextItem, type Rec } from './model';
@@ -54,9 +55,11 @@ abstract class BaseCard extends HTMLElement {
   protected _message = '';
   /** The error of the last read. A good read clears it. */
   private _error = '';
+  private _press?: Press;
   protected _live = new LiveState({
     hass: () => this._hass,
     onState: (state) => {
+      this._before(state);
       this._state = state;
       this._error = '';
     },
@@ -81,6 +84,7 @@ abstract class BaseCard extends HTMLElement {
     this._live.connected();
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
+      this._press = new Press(root, () => this._render());
       root.addEventListener('click', (ev) => void this._onClick(ev));
     }
     this._render();
@@ -88,6 +92,7 @@ abstract class BaseCard extends HTMLElement {
 
   disconnectedCallback(): void {
     this._live.disconnected();
+    this._press?.stop();
   }
 
   protected _scroll(inner: string): string {
@@ -101,6 +106,11 @@ abstract class BaseCard extends HTMLElement {
 
   protected async _onClick(_ev: Event): Promise<void> {
     /* the garage card has no control */
+  }
+
+  /** The card gets a new state. */
+  protected _before(_state: State): void {
+    /* the garage card has no typed text */
   }
 
   /** The content for a state that the card has. */
@@ -120,13 +130,14 @@ abstract class BaseCard extends HTMLElement {
 
   protected _render(): void {
     const root = this.shadowRoot;
-    if (!root) return;
-    const focusKey = (root.activeElement as HTMLElement | null)?.dataset?.k;
+    if (!root || this._press?.hold()) return;
     const typed = root.querySelector<HTMLInputElement>('[data-k="odometer"]')?.value ?? '';
-    root.innerHTML = `<style>${CARD_STYLES}</style><ha-card>${this._content()}</ha-card>`;
-    const input = root.querySelector<HTMLInputElement>('[data-k="odometer"]');
-    if (input && typed) input.value = typed;
-    if (focusKey) root.querySelector<HTMLElement>(`[data-k="${focusKey}"]`)?.focus();
+    renderKeepFocus(root, `<style>${CARD_STYLES}</style><ha-card>${this._content()}</ha-card>`, {
+      prepare: (fresh) => {
+        const input = fresh.querySelector<HTMLInputElement>('[data-k="odometer"]');
+        if (input) input.value = typed;
+      },
+    });
   }
 }
 
@@ -171,6 +182,16 @@ export class CarKeeperCarCard extends BaseCard {
 
   private _car(): Rec | undefined {
     return this._state?.cars[this._config.car_id ?? ''];
+  }
+
+  /** A typed reading is in the unit that the car had, so a new unit takes it away. */
+  protected _before(state: State): void {
+    const unit = this._car()?.unit;
+    const next = state.cars[this._config.car_id ?? '']?.unit;
+    const input = this.shadowRoot?.querySelector<HTMLInputElement>('[data-k="odometer"]');
+    if (!input?.value || !unit || !next || unit === next) return;
+    input.value = '';
+    this._message = t('toast.unit_changed');
   }
 
   protected async _onClick(ev: Event): Promise<void> {
