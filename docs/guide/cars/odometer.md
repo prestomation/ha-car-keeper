@@ -10,7 +10,10 @@ this, on the page of the car or on the car card.
 
 The largest reading is 10,000,000. An odometer cannot go down. A lower value shows an error, and
 the odometer keeps its value.
-A service with a reading above the odometer also moves the odometer.
+A service with a reading above the odometer also moves the odometer. If an admin corrects or
+deletes that service, the odometer moves too. It goes to the last reading that is left. If there
+is a newer reading, the odometer stays. A reading that Car Keeper took from the wrong odometer, for
+a service with no typed reading or for a new job, changes too.
 
 ## Read a sensor
 

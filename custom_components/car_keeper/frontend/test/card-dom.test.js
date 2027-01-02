@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../src/card-index.ts';
-import { cleanConfig } from '../src/card.ts';
+import { cleanConfig, DOUBLE_TAP_MS } from '../src/card.ts';
 import { fakeHass, flush } from './fake-hass.js';
 import GARAGE from './fixtures/garage.json';
 
@@ -13,6 +13,9 @@ function mount(tag, config, opts = {}) {
   const $ = (sel) => el.shadowRoot.querySelector(sel);
   return { el, fake, $ };
 }
+
+/** Wait until a tap on Done is no double tap. */
+const later = () => new Promise((resolve) => setTimeout(resolve, DOUBLE_TAP_MS + 50));
 
 describe('cards', () => {
   it('are in the card picker', () => {
@@ -169,6 +172,53 @@ describe('car card', () => {
     $('[data-k="done-civic-engine_oil"]').click();
     await flush();
     expect(fake.calls('log_service')[0]).toMatchObject({ car_id: 'civic', items: ['civic-engine_oil'] });
+    expect($('[role="status"]').textContent).toBe('Service logged');
+  });
+
+  it('logs 1 service for 2 fast taps on Done', async () => {
+    const replies = [];
+    const { $, fake } = mount('car-keeper-car-card', config, {
+      state: structuredClone(GARAGE),
+      replies: { log_service: () => new Promise((resolve) => replies.push(resolve)) },
+    });
+    await flush();
+    const oil = () => $('[data-k="done-civic-engine_oil"]');
+    oil().click();
+    oil().click();
+    await flush();
+    oil().click();
+    // Another job does not wait.
+    $('[data-k="done-civic-registration"]').click();
+    await flush();
+    expect(fake.calls('log_service').map((c) => c.items)).toEqual([
+      ['civic-engine_oil'],
+      ['civic-registration'],
+    ]);
+    for (const reply of replies) reply({});
+    await flush();
+    // The second tap of a double tap can come after a fast reply.
+    oil().click();
+    await flush();
+    expect(fake.calls('log_service').length).toBe(2);
+    await later();
+    oil().click();
+    await flush();
+    expect(fake.calls('log_service').length).toBe(3);
+  });
+
+  it('takes Done again after an error', async () => {
+    let calls = 0;
+    const { $ } = mount('car-keeper-car-card', config, {
+      state: structuredClone(GARAGE),
+      replies: { log_service: () => (calls++ ? {} : Promise.reject(new Error('Not now.'))) },
+    });
+    await flush();
+    $('[data-k="done-civic-engine_oil"]').click();
+    await flush();
+    expect($('[role="status"]').textContent).toBe('Not now.');
+    await later();
+    $('[data-k="done-civic-engine_oil"]').click();
+    await flush();
     expect($('[role="status"]').textContent).toBe('Service logged');
   });
 

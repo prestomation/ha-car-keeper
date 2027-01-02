@@ -20,7 +20,9 @@ to store, or no reading. A transition never changes its input.
 :func:`is_gone` says when a sensor that reports no number needs the user.
 
 The readings of a car are a list in time order. A sensor keeps at most 1 reading a
-day: a new sensor reading replaces a sensor reading of the same day.
+day: a new sensor reading replaces a sensor reading of the same day. The reading of a
+service follows its service: an edit or a delete of the service changes it
+(:func:`follow_service`).
 
 This module is pure. It imports no Home Assistant code. The caller passes ``now``.
 """
@@ -29,12 +31,13 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from . import units
 from .history import moment
-from .models import MAX_READING, CarKeeperError, number
+from .models import FILLED, MAX_READING, CarKeeperError, number
 
 MANUAL = "manual"
 ENTITY = "entity"
@@ -298,6 +301,159 @@ def merge(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any
         ):
             return rows
     return add(rows, new)
+
+
+def without_hidden(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The readings with no reading of a service that is not above the one before it.
+
+    A log stores no such reading. An import can bring back a reading that hides 1.
+    """
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        if row["source"] != SERVICE or not out or row["value"] > out[-1]["value"]:
+            out.append(row)
+    return out
+
+
+def value_at(rows: Iterable[Mapping[str, Any]], ts: Any) -> float | None:
+    """The odometer at the time *ts*: the last reading of *rows* at or before it."""
+    known = [r for r in rows if moment(r["ts"]) <= moment(ts)]
+    return known[-1]["value"] if known else None
+
+
+def is_same(value: float | None, other: float | None) -> bool:
+    """Whether 2 values are the same but for the rounding of a conversion."""
+    if value is None or other is None:
+        return value is other
+    return abs(value - other) <= _ROUNDING
+
+
+def _has(
+    row: Mapping[str, Any], service: Mapping[str, Any], value: float | None
+) -> bool:
+    """Whether *row* is the reading *value* that *service* stored."""
+    return (
+        row["source"] == SERVICE
+        and moment(row["ts"]) == moment(service["logged"])
+        and is_same(row["value"], value)
+    )
+
+
+def _row_of(
+    rows: list[dict[str, Any]],
+    old: Mapping[str, Any],
+    services: Iterable[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    """The reading that the service *old* stored.
+
+    An earlier version let the reading stay after an edit of the service. So a reading
+    with another value is the one of *old* too, if no other service has it.
+    """
+    mine = [r for r in rows if _has(r, old, old.get("reading"))]
+    if not mine and not old.get(FILLED):
+        others = [s for s in services if s["id"] != old["id"] and s.get("logged")]
+        mine = [
+            r
+            for r in rows
+            if _has(r, old, r["value"])
+            and not any(_has(r, s, s.get("reading")) for s in others)
+        ]
+    return mine[0] if mine else None
+
+
+def _fits(rows: list[dict[str, Any]], new: dict[str, Any]) -> bool:
+    """Whether *new* goes up from the reading before it, and not above the one after it.
+
+    A correction can go down, so a reading before it can have each value.
+    """
+    at = moment(new["ts"])
+    before = [r for r in rows if moment(r["ts"]) <= at]
+    after = [r for r in rows if moment(r["ts"]) > at]
+    return (not before or new["value"] > before[-1]["value"]) and (
+        not after
+        or after[0]["source"] == CORRECTION
+        or new["value"] <= after[0]["value"]
+    )
+
+
+def follow_service(
+    rows: list[dict[str, Any]],
+    old: Mapping[str, Any],
+    services: Iterable[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """The readings of a car after an edit or a delete of 1 of its services.
+
+    *old* is the service before the change, and *services* are the services of the car
+    after it. The reading of *old* goes away. Then each reading that a log stores now
+    comes in, at the time of that log:
+
+    * the new reading of the changed service
+    * the reading of a later service that was not above the reading of *old*.
+    """
+    if not old.get("logged"):
+        return rows
+    services = list(services)
+    mine = _row_of(rows, old, services)
+    out = [r for r in rows if r is not mine]
+    for service in sorted(services, key=lambda s: moment(s.get("logged"))):
+        value = service.get("reading")
+        if value is None or service.get(FILLED) or not service.get("logged"):
+            continue
+        is_old = service["id"] == old["id"]
+        is_hidden = (
+            mine is not None
+            and value <= mine["value"]
+            and moment(service["logged"]) >= moment(old["logged"])
+        )
+        if not (is_old or is_hidden) or any(_has(r, service, value) for r in out):
+            continue
+        by = mine["by"] if is_old and mine else None
+        new = reading(value, service["logged"], SERVICE, by)
+        if _fits(out, new):
+            out = add(out, new)
+    return out
+
+
+def last_reading(
+    odometer: dict[str, Any], old: list[dict[str, Any]], new: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The odometer after its readings went from *old* to *new*, or None for no change.
+
+    The last reading is the odometer. With no reading left, the odometer has no value.
+    An odometer that is newer than each reading of *old* stays. An import can give an
+    odometer with no reading. Then only a newer and higher reading moves it.
+    """
+    last = new[-1] if new else {"ts": None, "value": None}
+    value, updated = odometer["value"], odometer.get("updated")
+    if old == new or (value, updated) == (last["value"], last["ts"]):
+        return None
+    if old:
+        stays = bool(updated) and moment(updated) > moment(old[-1]["ts"])
+    else:
+        is_later = not updated or moment(last["ts"]) > moment(updated)
+        stays = value is not None and not (is_later and last["value"] > value)
+    if stays:
+        return None
+    return {
+        **copy.deepcopy(odometer),
+        "value": last["value"],
+        "updated": last["ts"],
+        "lower": None,
+    }
+
+
+def went_back(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """Whether the odometer went from *old* back to an older or a corrected reading.
+
+    A corrected reading of a service keeps its time. A correction of the odometer by an
+    admin is a newer reading, also when its value is lower.
+    """
+    if old["value"] is None or not old.get("updated"):
+        return False
+    if new["value"] is None or not new.get("updated"):
+        return True
+    was, now = moment(old["updated"]), moment(new["updated"])
+    return now < was or (now == was and new["value"] < old["value"])
 
 
 def convert_odometer(odometer: dict[str, Any], old: str, new: str) -> dict[str, Any]:

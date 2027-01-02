@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: c17c2a01da6b
+source_hash: b26bdec1e092
 ---
 
 # Odometer and due rule
@@ -53,6 +53,16 @@ transition of `readings.py` returns the next odometer and the reading to store.
 | `readings.bound` | Changes the source. The value and the readings stay. |
 
 `readings.add` keeps the readings in time order, with at most 1 sensor reading a day.
+
+`readings.follow_service` keeps the reading of a service equal to its service. After an edit or
+a delete, the old reading goes away, and the new one comes in at the time of the log. A later
+service that the old reading hid gets its own reading. Each one must be above the reading before
+it and not above the one after it. `readings.last_reading` then gives the odometer: the last
+reading that is left, or no value. A newer reading stays the odometer. An import that brings a
+service back hides the lower reading again (`readings.without_hidden`).
+`document._follow_odometer` then corrects the copies: a reading that Car Keeper filled in, and the
+start of a job with no service. A bound sensor gives its value again.
+
 `OdometerFollower` (`odometer.py`) copies the state of each bound sensor into the store, and
 shows the repair issue `odometer_decreased_<car id>`. A correction deletes it. When the
 entity registry renames a bound sensor, the car takes the new entity ID. An hourly check

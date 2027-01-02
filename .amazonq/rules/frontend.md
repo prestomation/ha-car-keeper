@@ -25,6 +25,9 @@ How the tab and the cards work is in [frontend](../../docs/design/frontend.md).
 - **Read and subscribe only through `live.LiveState`.** The pure machine in `refresh.ts`
   decides each read and each subscription, and its fast-check model test checks it. A tab
   or a card never calls `getState` or `subscribe` itself.
+- **A press that calls a service goes through `inflight.InFlight`, or through the `sent` draft of
+  its form.** A second press before the reply and the next read does nothing, so 2 fast taps make
+  1 record.
 
 ## Markup and text
 

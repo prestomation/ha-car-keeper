@@ -13,7 +13,9 @@ the services used, and the due points that fired. After each step:
 - An import takes each export, in the same home and in an empty one.
 - The settings are the ones that the admin gave, by starter job and key.
 - Each distance is the one that the user typed, in the unit of its car now.
-- The readings are in time order, and the last one is the odometer.
+- The readings are in time order, and the last one is the odometer. So the odometer
+  follows each edit and delete of a service.
+- The reading of a service is there only with its service.
 - ``last_done`` follows from the history.
 - The stock queue adds up to the parts of the services.
 - Each Home Keeper completion is on its service, in the undo queue, or gone.
@@ -182,6 +184,52 @@ class DocumentMachine(RuleBasedStateMachine):
         for key, value in now.items():
             self.metres[key] = units.convert(value, unit, "m")
         self.slack[car_id] = 0.0
+
+    def _service_event(
+        self, fired: list, name: str, service_id: str, old: dict
+    ) -> None:
+        """*fired* has *name*, and an event for each record that followed the change.
+
+        The odometer can move. A reading that Car Keeper took from it then moves too, in
+        another service or in the start of a job. *old* is the document before.
+        """
+        car_id = old["services"][service_id]["car_id"]
+        before = old["cars"][car_id]["odometer"]
+        after = self.state["cars"][car_id]["odometer"]
+        is_moved = (after["value"], after["updated"]) != (
+            before["value"],
+            before["updated"],
+        )
+        filled = [
+            i
+            for i, row in self.state["services"].items()
+            if i != service_id and row["reading"] != old["services"][i]["reading"]
+        ]
+        starts = [
+            i
+            for i, row in self.state["items"].items()
+            if row["start"] != old["items"][i]["start"]
+        ]
+        self._event(
+            fired,
+            name,
+            *["odometer_updated"] * is_moved,
+            *["service_updated"] * len(filled),
+            *["item_updated"] * len(starts),
+        )
+        for i in filled:
+            assert old["services"][i]["reading_filled"] is True
+            for done in self.state["services"][i]["hk_completions"].values():
+                assert done["edit"] is True
+        for i in starts:
+            assert old["items"][i]["start"]["done"] is False
+        if is_moved:
+            last = self.state["readings"][car_id][-1]
+            assert fired[1][1]["value"] == last["value"]
+            assert fired[1][1]["source"] == last["source"]
+            assert after["lower"] is None
+        else:
+            assert after == before
 
     def _event(self, fired: list, *names: str) -> None:
         assert [name.removeprefix("car_keeper_") for name, _ in fired] == list(names)
@@ -590,6 +638,7 @@ class DocumentMachine(RuleBasedStateMachine):
                 {"cost": 99.0},
                 {"reading": None},
                 {"reading": 12345.0},
+                {"reading": 120000.0},
                 {"date": "2026-10-02"},
                 {"shop": "Ann's garage"},
                 {"parts_used": [{"asset_id": "a", "part_id": "oil", "quantity": 3}]},
@@ -606,6 +655,7 @@ class DocumentMachine(RuleBasedStateMachine):
             mine = st.sampled_from(self._items_of(old["car_id"]))
             change = {"items": data.draw(st.lists(mine, unique=True))}
         waiting = copy.deepcopy(self.state["sync"]["undo"])
+        before = copy.deepcopy(self.state)
         fired = document.update_service(
             self.state,
             service_id,
@@ -627,7 +677,7 @@ class DocumentMachine(RuleBasedStateMachine):
         if fired is None:
             assert new == old
             return
-        self._event(fired, "service_updated")
+        self._service_event(fired, "service_updated", service_id, before)
         for item_id, done in new["hk_completions"].items():
             had = old["hk_completions"][item_id]
             assert done == _marked(had, old, new)
@@ -642,14 +692,17 @@ class DocumentMachine(RuleBasedStateMachine):
         if not is_ours:
             self.there -= {d["ts"] for d in done}
         waiting = len(self.state["sync"]["undo"])
+        car_id = self.state["services"][service_id]["car_id"]
+        before = copy.deepcopy(self.state)
         fired = document.delete_service(
             self.state, service_id, origin=None if is_ours else "home_keeper"
         )
-        self._event(fired, "service_removed")
+        self._service_event(fired, "service_removed", service_id, before)
         assert service_id not in self.state["services"]
         queued = len(self.state["sync"]["undo"]) - waiting
         assert queued == (len(done) if is_ours else 0)
         del self.used[service_id]
+        self._remember(car_id)
 
     @precondition(
         lambda self: any(s["hk_completions"] for s in self.state["services"].values())
@@ -671,6 +724,7 @@ class DocumentMachine(RuleBasedStateMachine):
         old = copy.deepcopy(self.state["services"][service_id])
         mine = old["hk_completions"][item_id]
         ts = mine["ts"]
+        before = copy.deepcopy(self.state)
         if back is not None:
             # A move to a time that no other completion has.
             when = self.now - dt.timedelta(days=back, microseconds=next(self.ids) + 1)
@@ -692,7 +746,8 @@ class DocumentMachine(RuleBasedStateMachine):
             assert history.completion_view(new) == history.completion_view(old)
             assert fired == [] and done["edit"] is True
             return
-        self._event(fired, *["service_updated"] * (fired != []))
+        if fired:
+            self._service_event(fired, "service_updated", service_id, before)
         assert new["notes"] == values.get("note", "")
         if back is not None:
             assert new["date"] == when.date().isoformat()
@@ -752,7 +807,9 @@ class DocumentMachine(RuleBasedStateMachine):
 
     @rule(
         data=st.data(),
-        what=st.sampled_from(["nothing", "car", "item", "service", "edit", "jobs"]),
+        what=st.sampled_from(
+            ["nothing", "car", "item", "service", "edit", "jobs", "reading"]
+        ),
     )
     def a_backup_comes_back(self, data, what) -> None:
         """Export, change 1 thing, and import: each record of the backup is there."""
@@ -763,10 +820,14 @@ class DocumentMachine(RuleBasedStateMachine):
             self.delete_item(data)
         elif what == "service" and self.state["services"]:
             self.delete_service(data, True)
-        elif what in ("edit", "jobs") and self.state["services"]:
+        elif what in ("edit", "jobs", "reading") and self.state["services"]:
             service_id = self._draw(data, "services")
             mine = self._items_of(self.state["services"][service_id]["car_id"])
-            change = {"cost": 55.0} if what == "edit" else {"items": mine}
+            change = {
+                "edit": {"cost": 55.0},
+                "jobs": {"items": mine},
+                "reading": {"reading": 777.0},
+            }[what]
             document.update_service(self.state, service_id, change, today=self.today)
             self._complete(service_id)
         before = copy.deepcopy(self.state["services"])
@@ -782,11 +843,18 @@ class DocumentMachine(RuleBasedStateMachine):
         self._event(fired, "data_imported")
         assert fired[0][1]["origin"] == "x"
         after = import_export.export_document(self.state, "1")["data"]
+        if what in ("reading", "service"):
+            # An odometer that goes back forgets the lower value of its sensor.
+            for car in (*after["cars"], *backup["data"]["cars"]):
+                car["odometer"]["lower"] = None
         for section in ("cars", "items", "services"):
             rows = {r["id"]: r for r in after[section]}
             assert all(rows[r["id"]] == r for r in backup["data"][section])
         for car_id, rows in backup["data"]["readings"].items():
-            assert after["readings"][car_id] == rows
+            # A service that a wrong reading hid can have its own reading now.
+            more = [r for r in after["readings"][car_id] if r not in rows]
+            assert all(r in after["readings"][car_id] for r in rows)
+            assert {r["source"] for r in more} <= {"service"}
         undone = []
         for service_id, new in self.state["services"].items():
             old = before.get(service_id)
@@ -881,6 +949,32 @@ class DocumentMachine(RuleBasedStateMachine):
             times = [dt.datetime.fromisoformat(r["ts"]) for r in rows]
             assert times == sorted(times)
             assert rows[-1]["value"] == car["odometer"]["value"]
+            assert rows[-1]["ts"] == car["odometer"]["updated"]
+
+    @invariant()
+    def a_filled_reading_is_the_odometer_of_its_time(self) -> None:
+        """A wrong odometer leaves no copy in a service."""
+        for service in self.state["services"].values():
+            if not service.get("reading_filled"):
+                continue
+            logged = dt.datetime.fromisoformat(service["logged"])
+            known = [
+                r["value"]
+                for r in self.state["readings"][service["car_id"]]
+                if dt.datetime.fromisoformat(r["ts"]) <= logged
+            ]
+            assert service["reading"] == known[-1]
+
+    @invariant()
+    def each_reading_of_a_service_has_its_service(self) -> None:
+        for car_id, rows in self.state["readings"].items():
+            known = {
+                (s["logged"], s["reading"])
+                for s in self.state["services"].values()
+                if s["car_id"] == car_id
+            }
+            stored = [(r["ts"], r["value"]) for r in rows if r["source"] == "service"]
+            assert set(stored) <= known and len(stored) == len(set(stored))
 
     @invariant()
     def last_done_follows_the_history(self) -> None:
@@ -1167,3 +1261,271 @@ def test_a_completion_that_waits_needs_no_save() -> None:
     # A job that is gone gets an undo, which needs a save.
     assert document.set_completion(state, "s", "j", {**done, "open": True}) is True
     assert state["sync"]["undo"] == [done]
+
+
+#: Readings of a car at 41,000 km, and a service with a 0 too many.
+_TRUE, _WRONG = 41800.0, 418000.0
+
+
+def _log(state: dict, service_id: str, hour: int, **data) -> list:
+    return document.log_service(
+        state,
+        "c",
+        {"items": ["i"], **data},
+        service_id=service_id,
+        today="2026-10-05",
+        now=f"2026-10-05T{hour:02}:00:00+02:00",
+        by="u",
+    )
+
+
+def _odometer_state(value: float | None = 41000.0) -> dict:
+    """A car with 1 typed reading, or with none."""
+    state = _state()
+    odometer = state["cars"]["c"]["odometer"]
+    odometer["value"] = None
+    if value is not None:
+        outcome = readings.typed(odometer, value, "2026-10-01T09:00:00+02:00", by="u")
+        document.write_reading(state, "c", outcome, origin=None)
+    return state
+
+
+def _names(fired: list) -> list[str]:
+    return [name.removeprefix("car_keeper_") for name, _ in fired]
+
+
+def test_a_correction_of_a_service_corrects_the_odometer() -> None:
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    state["cars"]["c"]["odometer"]["lower"] = 41801.0
+    fired = document.update_service(
+        state, "s", {"reading": _TRUE}, today="2026-10-06", origin="x"
+    )
+    assert _names(fired) == ["service_updated", "odometer_updated"]
+    assert fired[1][1]["value"] == _TRUE and fired[1][1]["source"] == "service"
+    assert fired[1][1]["origin"] == "x"
+    odometer = state["cars"]["c"]["odometer"]
+    assert (odometer["value"], odometer["lower"]) == (_TRUE, None)
+    assert odometer["updated"] == "2026-10-05T09:00:00+02:00"
+    assert state["readings"]["c"][1:] == [
+        {
+            "ts": "2026-10-05T09:00:00+02:00",
+            "value": _TRUE,
+            "source": "service",
+            "by": "u",
+        }
+    ]
+    # A change of another field leaves the odometer alone.
+    fired = document.update_service(state, "s", {"cost": 5.0}, today="2026-10-06")
+    assert _names(fired) == ["service_updated"]
+
+
+def test_a_delete_of_a_service_takes_its_reading_away() -> None:
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    fired = document.delete_service(state, "s", origin="x")
+    assert _names(fired) == ["service_removed", "odometer_updated"]
+    assert fired[1][1]["value"] == 41000 and fired[1][1]["source"] == "manual"
+    assert fired[1][1]["origin"] == "x"
+    odometer = state["cars"]["c"]["odometer"]
+    assert odometer["value"] == 41000
+    assert odometer["updated"] == "2026-10-01T09:00:00+02:00"
+    assert len(state["readings"]["c"]) == 1
+
+
+def test_a_car_with_no_other_reading_has_no_odometer_again() -> None:
+    state = _odometer_state(None)
+    _log(state, "s", 9, reading=_WRONG)
+    fired = document.update_service(state, "s", {"reading": None}, today="2026-10-06")
+    assert _names(fired) == ["service_updated", "odometer_updated"]
+    assert fired[1][1]["value"] is None and fired[1][1]["source"] is None
+    odometer = state["cars"]["c"]["odometer"]
+    assert (odometer["value"], odometer["updated"]) == (None, None)
+    assert state["readings"]["c"] == []
+
+
+def test_a_newer_reading_stays_the_odometer() -> None:
+    """An admin corrected the odometer after the wrong service."""
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    now = "2026-10-05T10:00:00+02:00"
+    document.correct_odometer(state, "c", 41900.0, now=now)
+    odometer = copy.deepcopy(state["cars"]["c"]["odometer"])
+    fired = document.delete_service(state, "s")
+    assert _names(fired) == ["service_removed"]
+    assert state["cars"]["c"]["odometer"] == odometer
+    assert [r["value"] for r in state["readings"]["c"]] == [41000, 41900]
+
+
+def test_a_service_that_the_wrong_one_hid_moves_the_odometer() -> None:
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    _log(state, "true", 10, reading=41900.0)
+    _log(state, "filled", 11)
+    _log(state, "low", 12, reading=100.0)
+    document.delete_service(state, "s")
+    assert state["cars"]["c"]["odometer"]["value"] == 41900
+    assert [(r["value"], r["ts"][11:13]) for r in state["readings"]["c"]] == [
+        (41000, "09"),
+        (41900, "10"),
+    ]
+
+
+def test_the_copies_of_a_wrong_odometer_go_back_too() -> None:
+    """A job that counts from 418,000 km is never due."""
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    done = {"j": {"task_id": "t", "ts": "x"}}
+    _log(state, "filled", 10, items=["j"])
+    state["services"]["filled"]["hk_completions"] = done
+    car = state["cars"]["c"]
+    for item_id, data in (
+        ("new", {"interval_months": 1}),
+        ("given", {"interval_months": 1, "last_date": "2026-10-05"}),
+    ):
+        state["items"][item_id] = models.build_item(
+            {"name": item_id, **data}, item_id=item_id, car=car, today="2026-10-05"
+        )
+    _log(state, "typed", 11, items=["i"], reading=_WRONG + 5)
+    fired = document.update_service(
+        state, "s", {"reading": _TRUE}, today="2026-10-06", origin="x"
+    )
+    assert _names(fired) == ["service_updated", "service_updated", "item_updated"]
+    assert all(data["origin"] == "x" for _, data in fired)
+    assert fired[1][1]["service_id"] == "filled"
+    assert fired[1][1]["changed_fields"] == ["reading"]
+    assert fired[2][1]["item_id"] == "new"
+    assert fired[2][1]["changed_fields"] == ["start"]
+    service = state["services"]["filled"]
+    assert service["reading"] == _TRUE and service["reading_filled"] is True
+    assert service["hk_completions"]["j"]["edit"] is True
+    assert state["items"]["j"]["last_done"]["reading"] == _TRUE
+    assert state["items"]["new"]["start"]["reading"] == _TRUE
+    # The user gave the last date, so the start is a real service. It stays.
+    assert state["items"]["given"]["start"]["reading"] == _WRONG
+
+
+def test_a_filled_reading_goes_with_the_only_reading() -> None:
+    state = _odometer_state(None)
+    _log(state, "s", 9, reading=_WRONG)
+    _log(state, "filled", 10)
+    document.delete_service(state, "s")
+    service = state["services"]["filled"]
+    assert service["reading"] is None and "reading_filled" not in service
+
+
+def test_an_edit_before_this_rule_left_a_wrong_reading() -> None:
+    """The reading of an edited service stayed in the earlier versions."""
+    for change in ({"reading": 41700.0}, None):
+        state = _odometer_state()
+        _log(state, "s", 9, reading=_WRONG)
+        _log(state, "other", 9, reading=100.0)
+        state["services"]["s"]["reading"] = _TRUE
+        if change:
+            document.update_service(state, "s", change, today="2026-10-06")
+        else:
+            document.delete_service(state, "s")
+        want = 41700 if change else 41000
+        assert state["cars"]["c"]["odometer"]["value"] == want
+        assert state["readings"]["c"][-1]["value"] == want
+    # The reading of another service with the same time stays.
+    state = _odometer_state()
+    _log(state, "low", 9, reading=100.0)
+    _log(state, "s", 9, reading=_TRUE)
+    document.delete_service(state, "low")
+    assert state["cars"]["c"]["odometer"]["value"] == _TRUE
+
+
+@pytest.mark.parametrize(
+    ("updated", "logged", "reading", "want"),
+    [
+        ("2026-10-04T09:00:00+02:00", "2025-01-01T09:00:00+02:00", 1100.0, 50000),
+        ("2026-10-04T09:00:00+02:00", "2026-10-05T09:00:00+02:00", 1100.0, 50000),
+        ("2026-10-04T09:00:00+02:00", "2025-01-01T09:00:00+02:00", 60000.0, 50000),
+        ("2026-10-04T09:00:00+02:00", "2026-10-05T09:00:00+02:00", 60000.0, 60000),
+        (None, "2026-10-05T09:00:00+02:00", 60000.0, 60000),
+        (None, "2026-10-05T09:00:00+02:00", 1100.0, 50000),
+    ],
+)
+def test_an_odometer_with_no_reading_stays(updated, logged, reading, want) -> None:
+    """An import can give an odometer and no readings."""
+    state = _odometer_state()
+    state["readings"]["c"] = []
+    state["cars"]["c"]["odometer"].update(value=50000.0, updated=updated)
+    _log(state, "s", 9, reading=1000.0)
+    state["services"]["s"]["logged"] = logged
+    document.update_service(state, "s", {"reading": reading}, today="2026-10-06")
+    assert state["cars"]["c"]["odometer"]["value"] == want
+
+
+def test_2_services_with_1_reading_keep_it() -> None:
+    state = _odometer_state()
+    _log(state, "a", 9, reading=_TRUE)
+    _log(state, "b", 10, reading=_TRUE)
+    document.delete_service(state, "a")
+    assert state["cars"]["c"]["odometer"]["value"] == _TRUE
+    document.delete_service(state, "b")
+    assert state["cars"]["c"]["odometer"]["value"] == 41000
+
+
+def test_a_higher_reading_of_a_service_moves_the_odometer() -> None:
+    state = _odometer_state()
+    _log(state, "s", 9, reading=4180.0)
+    assert state["cars"]["c"]["odometer"]["value"] == 41000
+    document.update_service(state, "s", {"reading": _TRUE}, today="2026-10-06")
+    assert state["cars"]["c"]["odometer"]["value"] == _TRUE
+    # A lower reading is history, and a later typed reading stays the last one.
+    document.update_service(state, "s", {"reading": 30000.0}, today="2026-10-06")
+    assert state["cars"]["c"]["odometer"]["value"] == 41000
+    outcome = readings.typed(
+        state["cars"]["c"]["odometer"], 41500.0, "2026-10-05T12:00:00+02:00"
+    )
+    document.write_reading(state, "c", outcome, origin=None)
+    fired = document.update_service(state, "s", {"reading": _TRUE}, today="2026-10-06")
+    assert _names(fired) == ["service_updated"]
+    assert state["cars"]["c"]["odometer"]["value"] == 41500
+
+
+def test_an_undo_in_home_keeper_takes_the_reading_away() -> None:
+    state = _odometer_state()
+    done = {"task_id": "t", "completed_at": "2026-10-05T09:00:00+02:00"}
+    common = {"tz": TZ, "today": "2026-10-05"}
+    now = done["completed_at"]
+    data = {**done, "reading": _WRONG}
+    document.log_completion(state, "i", data, service_id="s", now=now, **common)
+    assert state["cars"]["c"]["odometer"]["value"] == _WRONG
+    document.remove_completion(state, "t", now, today="2026-10-05")
+    assert state["cars"]["c"]["odometer"]["value"] == 41000
+
+
+def test_a_backup_of_a_wrong_service_keeps_1_reading() -> None:
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    backup = import_export.export_document(state, "1")
+    document.update_service(state, "s", {"reading": _TRUE}, today="2026-10-06")
+    plan = import_export.plan_import(
+        state, backup, entity_ids=set(), today="2026-10-06"
+    )
+    document.import_plan(state, plan)
+    assert state["services"]["s"]["reading"] == _WRONG
+    assert [r["value"] for r in state["readings"]["c"]] == [41000, _WRONG]
+    assert state["cars"]["c"]["odometer"]["value"] == _WRONG
+
+
+def test_a_backup_brings_back_a_service_that_hides_another() -> None:
+    """The delete showed the lower reading. The import hides it again."""
+    state = _odometer_state()
+    _log(state, "s", 9, reading=41800.0)
+    _log(state, "low", 10, reading=41500.0)
+    _log(state, "filled", 11)
+    backup = import_export.export_document(state, "1")
+    document.delete_service(state, "s")
+    assert state["cars"]["c"]["odometer"]["value"] == 41500
+    plan = import_export.plan_import(
+        state, backup, entity_ids=set(), today="2026-10-06"
+    )
+    fired = document.import_plan(state, plan)
+    assert _names(fired) == ["data_imported"]
+    assert state["cars"]["c"]["odometer"]["value"] == 41800
+    assert state["services"]["filled"]["reading"] == 41800
+    assert state["readings"]["c"] == backup["data"]["readings"]["c"]

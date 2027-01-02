@@ -48,6 +48,8 @@ class OdometerFollower:
         self._hass = hass
         self._coordinator = coordinator
         self._bound: dict[str, str] = {}
+        #: The unit and the odometer of each bound car at the last change.
+        self._last: dict[str, tuple[str, dict[str, Any]]] = {}
         self._unsub_states: Callable[[], None] | None = None
         self._unsub_store: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
@@ -80,9 +82,7 @@ class OdometerFollower:
         ]
         self._rebind()
         for car_id, entity_id in self._bound.items():
-            state = self._hass.states.get(entity_id)
-            if state is not None:
-                self._schedule(car_id, state.state, state.attributes)
+            self._read(car_id, entity_id)
 
     @callback
     def async_stop(self) -> None:
@@ -116,6 +116,18 @@ class OdometerFollower:
             if c not in cars or cars[c]["odometer"].get("lower") is None
         )
         wanted = self._wanted()
+        now = {c: (cars[c]["unit"], cars[c]["odometer"]) for c in wanted}
+        # A corrected service can take the odometer back to an old reading. The sensor
+        # can have a newer value that was too low before.
+        for car_id, (unit, old) in self._last.items():
+            if (
+                car_id in now
+                and wanted[car_id] == self._bound.get(car_id)
+                and unit == now[car_id][0]
+                and readings.went_back(old, now[car_id][1])
+            ):
+                self._read(car_id, wanted[car_id])
+        self._last = now
         if wanted == self._bound:
             return
         new = {c: e for c, e in wanted.items() if self._bound.get(c) != e}
@@ -131,9 +143,14 @@ class OdometerFollower:
                 self._hass, sorted(set(wanted.values())), self._changed
             )
         for car_id, entity_id in new.items():
-            state = self._hass.states.get(entity_id)
-            if state is not None:
-                self._schedule(car_id, state.state, state.attributes)
+            self._read(car_id, entity_id)
+
+    @callback
+    def _read(self, car_id: str, entity_id: str) -> None:
+        """Take the value that the sensor has now."""
+        state = self._hass.states.get(entity_id)
+        if state is not None:
+            self._schedule(car_id, state.state, state.attributes)
 
     @callback
     def _registry_changed(

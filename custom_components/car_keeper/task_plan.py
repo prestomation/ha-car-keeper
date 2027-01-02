@@ -54,7 +54,7 @@ from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from . import history, models, schedule
-from .const import DOMAIN
+from .const import DOMAIN, ICON, NAME
 from .units import convert, known, round_reading
 
 INTEGRATION = DOMAIN
@@ -117,9 +117,15 @@ _ENTRY_FIELDS = ("cost", "note", "who", "reading", "photo")
 
 
 def managed_by(entry_id: str, **extra: Any) -> dict[str, Any]:
-    """The ownership block of a Car Keeper record in Home Keeper."""
+    """The ownership block of a Car Keeper record in Home Keeper.
+
+    Home Keeper takes the block only when it adds the record. It shows ``display_name``
+    and ``icon`` on the task and the appliance: "Managed by Car Keeper".
+    """
     return {
         "integration": INTEGRATION,
+        "display_name": NAME,
+        "icon": ICON,
         "config_entry_id": entry_id,
         "deletion_protected": True,
         **extra,

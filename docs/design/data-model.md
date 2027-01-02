@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 95c10e2f8c22
+source_hash: f829a9ebc2db
 ---
 
 # Data model
@@ -106,8 +106,8 @@ from the unit system of Home Assistant (`CarStore.load`). The Cars tab and
 - `document.delete_service`, and an `update_service` that takes a job off, queue the Home
   Keeper completion in `sync.undo`. A change of `parts_used` queues the moves of
   `history.stock_moves` in `sync.stock`. A change with origin `home_keeper` queues no undo.
-- `document.check_due` stores in `notified` the last due point that fired an event, so each
-  `item_due_soon` and `item_overdue` fires 1 time for each due point.
+  Each can also [move the odometer](odometer-schedule.md#the-odometer).
+- `document.check_due` keeps the last due point of a job in `notified`, so each fires 1 event.
 - `store.now` and `store.today` are the only clocks.
 
 ### Export and import

@@ -129,6 +129,7 @@ def test_the_sync_with_the_real_home_keeper(api):
         assert by_name["Sync wipers"]["recurrence_type"] == "floating"
         assert by_name["Sync plates"]["recurrence_type"] == "one-off"
         assert oil["managed_by"]["integration"] == CK
+        assert oil["managed_by"]["display_name"] == "Car Keeper"
 
         service = _call(
             api,

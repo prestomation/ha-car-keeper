@@ -301,3 +301,23 @@ def test_merge_keeps_the_known_readings() -> None:
     assert r.merge(rows, row(10, 130.0)) == [rows[1], row(10, 130.0)]
     assert r.merge(rows, row(7, 90.0, day=2))[-1] == row(7, 90.0, day=2)
     assert r.merge(rows, row(7, 90.0, "manual"))[0] == row(7, 90.0, "manual")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "want"),
+    [
+        ((418000, "2026-10-05"), (41800, "2026-10-05"), True),
+        ((418000, "2026-10-05"), (41000, "2026-10-01"), True),
+        ((41000, "2026-10-05"), (41000, "2026-10-01"), True),
+        ((418000, "2026-10-05"), (None, None), True),
+        ((418000, "2026-10-05"), (41000, "2026-10-06"), False),
+        ((41000, "2026-10-05"), (41000, "2026-10-05"), False),
+        ((41000, "2026-10-05"), (41800, "2026-10-05"), False),
+        ((41000, None), (40000, "2026-10-05"), False),
+        ((None, None), (40000, "2026-10-05"), False),
+    ],
+)
+def test_an_odometer_went_back(old, new, want) -> None:
+    """A correction by an admin is a newer reading, so its lower value is no return."""
+    pairs = [dict(zip(("value", "updated"), side, strict=True)) for side in (old, new)]
+    assert r.went_back(*pairs) is want

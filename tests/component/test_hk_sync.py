@@ -62,6 +62,7 @@ async def test_a_car_is_an_appliance_and_a_job_is_a_task(
     assert "VIN7" not in str(asset)
     assert asset["managed_by"]["car_id"] == car["id"]
     assert asset["managed_by"]["config_entry_id"] == setup_entry.entry_id
+    assert asset["managed_by"]["display_name"] == "Car Keeper"
     assert store.state["cars"][car["id"]]["hk_asset_id"] == asset["id"]
     (task,) = _fake(hass)["tasks"].values()
     assert store.state["items"][job["id"]]["hk_task_id"] == task["id"]

@@ -2,6 +2,7 @@
 // and `host`. The tab moves only with `host.navigate`. The `route` setter is the
 // only place that changes the view.
 import { call, type Hass, type State } from './api';
+import { InFlight } from './inflight';
 import { LiveState } from './live';
 import { inputComplete, Press, renderKeepFocus } from './dom';
 import { closeQuestion, confirmDestructive, dialogControls, dialogKey, questionOpen } from './dialog';
@@ -51,6 +52,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
   private _route: Route = parseRoute('');
   private _state?: State;
   private _error = '';
+  private _flights = new InFlight();
   private _live = new LiveState({
     hass: () => this._hass,
     onState: (state) => {
@@ -163,11 +165,17 @@ export class HomeKeeperCarsTab extends HTMLElement {
     this.host?.navigate(buildPath(route), { replace });
   }
 
-  private async _run(service: string, data: Rec, done?: string): Promise<Rec | undefined> {
+  /** Call a service and read the state. A second press during that does nothing. */
+  private _run(service: string, data: Rec, done: string): Promise<Rec | undefined> {
+    const key = `${service}:${data.item_id ?? data.service_id ?? data.car_id}`;
+    return this._flights.run(key, () => this._call(service, data, done));
+  }
+
+  private async _call(service: string, data: Rec, done: string): Promise<Rec | undefined> {
     if (!this._hass) return undefined;
     try {
       const reply = await call(this._hass, service, data);
-      if (done) this.host?.showToast(done);
+      this.host?.showToast(done);
       await this._reload();
       return reply ?? {};
     } catch (err) {
