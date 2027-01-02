@@ -378,22 +378,27 @@ describe('the data of the car page forms', () => {
     }
   });
 
-  it('checks a correction, with an offset only for a sensor', () => {
-    expect(correctData(civic, {})).toEqual({ car_id: 'civic', value: civic.odometer.value });
+  it('checks a correction, and sends only the touched controls', () => {
+    expect(correctData(civic, {})).toBeNull();
+    expect(correctData(sensor, {})).toBeNull();
     expect(correctData(civic, { 'correct-value': '5', 'correct-offset': '9' })).toEqual({
       car_id: 'civic',
       value: 5,
     });
-    expect(correctData(sensor, { 'correct-value': '5' })).toEqual({ car_id: 'civic', value: 5, offset: 40 });
-    expect(correctData(sensor, { 'correct-offset': '-3' }).offset).toBe(-3);
+    expect(correctData(civic, { 'correct-offset': '9' })).toBeNull();
+    expect(correctData(sensor, { 'correct-value': '5' })).toEqual({ car_id: 'civic', value: 5 });
+    expect(correctData(sensor, { 'correct-offset': '-3' })).toEqual({ car_id: 'civic', offset: -3 });
+    expect(correctData(sensor, { 'correct-offset': '0' })).toEqual({ car_id: 'civic', offset: 0 });
+    expect(correctData(sensor, { 'correct-value': '7', 'correct-offset': '1' })).toEqual({
+      car_id: 'civic',
+      value: 7,
+      offset: 1,
+    });
     // A number field also gives '' for partial text, such as '-'.
-    expect(correctData(sensor, { 'correct-offset': '' })).toBe('bad_offset');
-    expect(correctData(sensor, { 'correct-offset': ' ' })).toBe('bad_offset');
-    expect(correctData(sensor, { 'correct-offset': '0' }).offset).toBe(0);
-    expect(correctData(sensor, { 'correct-offset': 'x' })).toBe('bad_offset');
-    const fresh = { id: 'c', odometer: { source: 'entity', value: null } };
-    expect(correctData(fresh, {})).toBe('bad_reading');
-    expect(correctData(fresh, { 'correct-value': '-1' })).toBe('bad_reading');
-    expect(correctData(fresh, { 'correct-value': '1' })).toEqual({ car_id: 'c', value: 1, offset: 0 });
+    for (const bad of ['', ' ', 'x']) {
+      expect(correctData(sensor, { 'correct-offset': bad })).toBe('bad_offset');
+      expect(correctData(sensor, { 'correct-value': bad })).toBe('bad_reading');
+    }
+    expect(correctData(civic, { 'correct-value': '-1' })).toBe('bad_reading');
   });
 });

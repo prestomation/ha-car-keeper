@@ -150,7 +150,7 @@ SERVICE_FIELDS: dict[str, dict[Any, Any]] = {
     "set_odometer": {**_CAR_ID, vol.Required("value"): vol.Coerce(float)},
     "correct_odometer": {
         **_CAR_ID,
-        vol.Required("value"): vol.Coerce(float),
+        vol.Optional("value"): _OPT_NUM,
         vol.Optional("offset"): _OPT_NUM,
     },
     "add_item": {
@@ -244,7 +244,10 @@ async def _set_odometer(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
 
 async def _correct_odometer(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
     await ctx.store.correct_odometer(
-        data["car_id"], data["value"], offset=data.get("offset"), by=ctx.actor.user_id
+        data["car_id"],
+        data.get("value"),
+        offset=data.get("offset"),
+        by=ctx.actor.user_id,
     )
     ctx.coordinator.clear_odometer_issue(data["car_id"])
     return {"car": ctx.car_reply(data["car_id"])}

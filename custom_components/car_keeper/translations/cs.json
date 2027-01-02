@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Zadejte interval vzdálenosti, časový interval nebo obojí."
     },
+    "correction_empty": {
+      "message": "Zadejte stav, posun nebo obojí."
+    },
     "invalid_reading": {
       "message": "Stav {value} není platný."
     },

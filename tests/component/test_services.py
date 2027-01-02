@@ -6,6 +6,8 @@ are open. A read as a user who is not an admin returns every field.
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 
@@ -194,6 +196,24 @@ async def test_correct_odometer(setup_entry, call) -> None:
     assert reply["car"]["odometer"]["offset"] == 5.0
 
 
+async def test_an_offset_alone_keeps_a_newer_reading(hass, setup_entry, call) -> None:
+    car = await _car(call)
+    await call("set_odometer", {"car_id": car["id"], "value": 23456})
+    store = setup_entry.runtime_data.store
+    rows = copy.deepcopy(store.state["readings"][car["id"]])
+    sent = []
+    hass.bus.async_listen("car_keeper_car_updated", lambda e: sent.append(e.data))
+    hass.bus.async_listen("car_keeper_odometer_updated", lambda e: sent.append(None))
+    for _ in range(2):
+        reply = await call("correct_odometer", {"car_id": car["id"], "offset": 5})
+        await hass.async_block_till_done()
+        assert reply["car"]["odometer"]["value"] == 23456
+        assert reply["car"]["odometer"]["offset"] == 5.0
+        # The second call changes nothing, so it fires no event.
+        assert [e["changed_fields"] for e in sent] == [["odometer"]]
+    assert store.state["readings"][car["id"]] == rows
+
+
 async def test_unit_change_converts_each_value(setup_entry, call) -> None:
     car = await _car(call, odometer=16093.44)
     item = (
@@ -258,11 +278,13 @@ async def test_items_and_service_records(setup_entry, call) -> None:
 
 
 async def test_errors_are_localized(setup_entry, call) -> None:
+    real = await _car(call)
     for service, data, key in (
         ("get_car", {"car_id": "nope"}, "car_not_found"),
         ("update_item", {"item_id": "nope"}, "item_not_found"),
         ("delete_service", {"service_id": "nope"}, "service_not_found"),
         ("add_car", {"name": " "}, "field_required"),
+        ("correct_odometer", {"car_id": real["id"]}, "correction_empty"),
         ("apply_templates", {"car_id": "x", "starter_jobs": []}, "car_not_found"),
         ("set_settings", {"templates": {"nope": {}}}, "template_not_found"),
     ):

@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Geben Sie ein Entfernungsintervall, ein Zeitintervall oder beide ein."
     },
+    "correction_empty": {
+      "message": "Geben Sie einen Stand, einen Versatz oder beides ein."
+    },
     "invalid_reading": {
       "message": "Der Stand {value} ist ungültig."
     },

@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Wpisz interwał odległości, interwał czasu lub oba."
     },
+    "correction_empty": {
+      "message": "Wpisz odczyt, przesunięcie lub oba."
+    },
     "invalid_reading": {
       "message": "Odczyt {value} jest nieprawidłowy."
     },

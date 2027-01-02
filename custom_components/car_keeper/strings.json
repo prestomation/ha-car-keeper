@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Enter a distance interval, a time interval or both."
     },
+    "correction_empty": {
+      "message": "Enter a reading, an offset, or both."
+    },
     "invalid_reading": {
       "message": "The reading {value} is not valid."
     },

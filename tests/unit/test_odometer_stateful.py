@@ -106,6 +106,15 @@ class OdometerMachine(RuleBasedStateMachine):
             self.model_lower = value
         self._store(outcome)
 
+    @rule(offset=VALUES, hours=st.integers(0, 48))
+    def correct_the_offset(self, offset: float, hours: int) -> None:
+        before = self.odometer
+        outcome = r.corrected(self.odometer, None, self._now(hours), offset=offset)
+        assert outcome.reading is None and not outcome.issue
+        assert outcome.odometer == {**before, "offset": offset, "lower": None}
+        self.model_lower = None
+        self._store(outcome)
+
     @rule(value=VALUES, offset=st.one_of(st.none(), VALUES), hours=st.integers(0, 48))
     def correct(self, value: float, offset: float | None, hours: int) -> None:
         old_offset = self.odometer["offset"]
@@ -174,6 +183,9 @@ def test_typed_refuses_a_negative_value() -> None:
     with pytest.raises(CarKeeperError) as info:
         r.corrected(r.new_odometer(), -1, "2026-01-01T00:00:00+00:00")
     assert info.value.key == "invalid_reading"
+    with pytest.raises(CarKeeperError) as info:
+        r.corrected(r.new_odometer(), None, "2026-01-01T00:00:00+00:00")
+    assert info.value.key == "correction_empty"
 
 
 def test_bound_checks_the_source() -> None:

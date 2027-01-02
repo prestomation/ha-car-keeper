@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Ange ett avståndsintervall, ett tidsintervall eller båda."
     },
+    "correction_empty": {
+      "message": "Ange en avläsning, en förskjutning eller båda."
+    },
     "invalid_reading": {
       "message": "Avläsningen {value} är ogiltig."
     },

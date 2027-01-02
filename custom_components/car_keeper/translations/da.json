@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Angiv et afstandsinterval, et tidsinterval eller begge."
     },
+    "correction_empty": {
+      "message": "Angiv en aflæsning, en forskydning eller begge dele."
+    },
     "invalid_reading": {
       "message": "Aflæsningen {value} er ugyldig."
     },

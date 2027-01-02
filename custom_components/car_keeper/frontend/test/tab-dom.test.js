@@ -944,9 +944,19 @@ describe('Cars tab', () => {
     await flush();
     await click('[data-k="correct-odometer"]');
     expect($('[data-k="correct-offset"]').value).toBe('5');
+    // A new reading arrives while the form is open.
+    fake.state.cars.civic.odometer.value = 42000;
+    fake.push();
+    await flush();
+    expect($('[data-k="correct-value"]').value).toBe('42000');
     type('correct-offset', '120000');
     await click('[data-k="correct-save"]');
-    expect(fake.calls('correct_odometer')[1]).toMatchObject({ value: 41800, offset: 120000 });
+    const { type: _t, id: _i, ...sent } = fake.calls('correct_odometer')[1];
+    expect(sent).toEqual({ car_id: 'civic', offset: 120000 });
+    await click('[data-k="correct-odometer"]');
+    await click('[data-k="correct-save"]');
+    expect($('[data-form="correct"]')).toBeNull();
+    expect(fake.calls('correct_odometer')).toHaveLength(2);
     el.remove();
   });
 

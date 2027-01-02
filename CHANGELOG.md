@@ -44,6 +44,8 @@ is the single source of truth (see `RELEASE.md`).
   the reply, the error shows as a message.
 - **Unit change in open forms.** If another admin changes the distance unit of a car, its
   open forms drop the typed text and say so, so no distance is saved in the wrong unit.
+- **Offset with no reading.** **Correct odometer** and the service `correct_odometer` can now
+  change only the offset. The save no longer takes a newer reading back.
 - **Settings of 2 admins.** A save in Settings now sends only your changes, so it no longer
   takes back a change that another admin made before it.
 - **Dates near year 9999.** A service with such a date no longer stops Car Keeper.

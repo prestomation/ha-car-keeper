@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Saisissez un intervalle de distance, un intervalle de temps ou les deux."
     },
+    "correction_empty": {
+      "message": "Saisissez un relevé, un décalage ou les deux."
+    },
     "invalid_reading": {
       "message": "Le relevé {value} n'est pas valide."
     },

@@ -252,7 +252,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
       case 'correct-save': {
         const data = correctData(car, values);
         if (typeof data === 'string') this._refuse(form, t(`car.${data}`));
-        else void this._save(form, 'correct_odometer', data, t('toast.reading_saved'));
+        else this._saveTouched(form, 'correct_odometer', data);
         return;
       }
       case 'car-save':

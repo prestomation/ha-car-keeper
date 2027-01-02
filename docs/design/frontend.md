@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 5332dc7bf309
+source_hash: 5c7acc05d0c5
 ---
 
 # Cars tab and cards

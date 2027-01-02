@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Introdueix un interval de distància, un interval de temps o tots dos."
     },
+    "correction_empty": {
+      "message": "Introdueix una lectura, un desplaçament o tots dos."
+    },
     "invalid_reading": {
       "message": "La lectura {value} no és vàlida."
     },

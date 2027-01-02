@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "请输入里程间隔、时间间隔或两者。"
     },
+    "correction_empty": {
+      "message": "请输入读数、偏移量，或两者都输入。"
+    },
     "invalid_reading": {
       "message": "读数 {value} 无效。"
     },

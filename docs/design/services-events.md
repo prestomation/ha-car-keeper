@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/events.py
   - custom_components/car_keeper/projections.py
 related: [architecture, data-model, entities]
-source_hash: 78d5030d77c5
+source_hash: 5c3f81fea501
 ---
 
 # Services, events and the API surface

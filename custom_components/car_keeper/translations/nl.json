@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Voer een afstandsinterval, een tijdsinterval of beide in."
     },
+    "correction_empty": {
+      "message": "Voer een stand, een verschuiving of beide in."
+    },
     "invalid_reading": {
       "message": "De stand {value} is ongeldig."
     },

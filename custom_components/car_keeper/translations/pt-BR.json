@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Introduza um intervalo de distância, um intervalo de tempo ou ambos."
     },
+    "correction_empty": {
+      "message": "Digite uma leitura, um desvio ou ambos."
+    },
     "invalid_reading": {
       "message": "A leitura {value} não é válida."
     },

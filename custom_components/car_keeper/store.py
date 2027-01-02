@@ -384,17 +384,25 @@ class CarStore:
     async def correct_odometer(
         self,
         car_id: str,
-        value: float,
+        value: float | None,
         *,
         offset: float | None = None,
         by: str | None = None,
         origin: str | None = None,
     ) -> dict[str, Any]:
-        """Store an admin correction, also a lower value, and a new offset."""
+        """Store an admin correction: any value, a new offset, or both."""
         car = self.car(car_id)
         outcome = readings.corrected(
             car["odometer"], value, now(), offset=offset, by=by
         )
+        if outcome.reading is None:
+            if outcome.odometer == car["odometer"]:
+                return car
+            car["odometer"] = outcome.odometer
+            self.state["cars"][car_id] = car
+            data = events.changed_data(events.car_event_data(car, origin), ["odometer"])
+            await self._commit([(EVENT_CAR_UPDATED, data)])
+            return copy.deepcopy(car)
         await self._write_reading(car, outcome, origin)
         return copy.deepcopy(self.state["cars"][car_id])
 

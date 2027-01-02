@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 3eb96b18e334
+source_hash: 7e3a4e961c9b
 ---
 
 # Odometer and due rule
@@ -49,7 +49,7 @@ transition of `readings.py` returns the next odometer and the reading to store.
 |---|---|
 | `readings.typed` | A value below the last one fails with `odometer_decreased`. |
 | `readings.from_entity` | Converts the sensor unit to the car unit and adds the offset. A value that is not a number changes nothing. 1 lower value is noise. A second lower value in a row asks for a repair issue. |
-| `readings.corrected` | An admin sets any value and can set the offset for a new instrument cluster. |
+| `readings.corrected` | An admin sets any value, the offset for a new instrument cluster, or both. An offset alone makes no reading. |
 | `readings.bound` | Changes the source. The value and the readings stay. |
 
 `readings.add` keeps the readings in time order, with at most 1 sensor reading a day.

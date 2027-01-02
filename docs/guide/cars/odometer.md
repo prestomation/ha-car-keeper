@@ -33,7 +33,10 @@ reading.
    offset to each value of the sensor.
 4. Select **Save**.
 
-The service `car_keeper.correct_odometer` does the same.
+The form saves only the fields that you change. A change of only the offset keeps
+the reading. Car Keeper then uses the offset from the next value of the sensor.
+
+The service `car_keeper.correct_odometer` does the same. Give it a reading, an offset, or both.
 
 ![The form that corrects the odometer](../../images/correct-odometer-desktop.png)
 

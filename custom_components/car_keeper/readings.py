@@ -138,16 +138,24 @@ def from_entity(
 
 def corrected(
     odometer: dict[str, Any],
-    value: float,
+    value: float | None,
     now: str,
     *,
     offset: float | None = None,
     by: str | None = None,
 ) -> Outcome:
-    """An admin correction: any value, also a lower one, and a new offset."""
-    if value < 0:
+    """An admin correction: any value, also a lower one, a new offset, or both.
+
+    An offset alone makes no reading. It starts with the next value of the sensor.
+    """
+    if value is None:
+        if offset is None:
+            raise CarKeeperError("correction_empty")
+        outcome = Outcome({**copy.deepcopy(odometer), "lower": None})
+    elif value < 0:
         raise CarKeeperError("invalid_reading", value=value)
-    outcome = _accept(odometer, value, now, CORRECTION, by)
+    else:
+        outcome = _accept(odometer, value, now, CORRECTION, by)
     if offset is not None:
         outcome.odometer["offset"] = units.round_reading(offset)
     return outcome

@@ -249,7 +249,7 @@ correct_odometer:
       selector:
         text:
     value:
-      required: true
+      required: false
       selector:
         number:
           min: 0

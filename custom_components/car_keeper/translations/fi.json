@@ -641,6 +641,9 @@
     "interval_required": {
       "message": "Anna matkaväli, aikaväli tai molemmat."
     },
+    "correction_empty": {
+      "message": "Anna lukema, siirtymä tai molemmat."
+    },
     "invalid_reading": {
       "message": "Lukema {value} ei ole kelvollinen."
     },

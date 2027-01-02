@@ -330,18 +330,22 @@ export function readingData(carId: string, values: Values): Rec | null {
 }
 
 /**
- * The `correct_odometer` data, or the key of its error. An offset is a number that can
- * be below 0, and only a car with a sensor has one.
+ * The `correct_odometer` data of the touched controls, null when there is no change, or
+ * the key of its error. An offset is a number that can be below 0, and only a car with a
+ * sensor has one.
  */
-export function correctData(car: Rec, values: Values): Rec | 'bad_reading' | 'bad_offset' {
-  const value = numberOrNull(String(values['correct-value'] ?? car.odometer.value ?? ''));
-  if (value == null) return 'bad_reading';
-  const data: Rec = { car_id: car.id, value };
-  if (car.odometer.source === 'entity') {
-    const offset = String(values['correct-offset'] ?? car.odometer.offset ?? 0);
+export function correctData(car: Rec, values: Values): Rec | null | 'bad_reading' | 'bad_offset' {
+  const { 'correct-value': typed, 'correct-offset': typedOffset } = values;
+  const data: Rec = {};
+  if (typed !== undefined) {
+    data.value = numberOrNull(String(typed));
+    if (data.value == null) return 'bad_reading';
+  }
+  if (typedOffset !== undefined && car.odometer.source === 'entity') {
+    const offset = String(typedOffset);
     // A number field gives "" for partial text. An empty field is not the offset 0.
     data.offset = Number(offset);
     if (!offset.trim() || !Number.isFinite(data.offset)) return 'bad_offset';
   }
-  return data;
+  return Object.keys(data).length ? { car_id: car.id, ...data } : null;
 }
