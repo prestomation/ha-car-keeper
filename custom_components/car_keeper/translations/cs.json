@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         },
         "name": {
           "name": "Název",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         },
         "value": {
           "name": "Stav",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         },
         "value": {
           "name": "Stav",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         },
         "name": {
           "name": "Název",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         },
         "starter_jobs": {
           "name": "Výchozí úkony",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         },
         "date": {
           "name": "Datum",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Úkony",
-          "description": "ID úkonů, které servis provedl."
+          "description": "Názvy nebo ID úkonů, které servis provedl."
         },
         "shop": {
           "name": "Servis",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Úkony",
-          "description": "ID úkonů, které servis provedl."
+          "description": "Názvy nebo ID úkonů, které servis provedl."
         },
         "shop": {
           "name": "Servis",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "ID auta."
+          "description": "Název nebo ID auta."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Jen úkony tohoto auta."
+          "description": "Jen úkony tohoto auta. Název nebo ID auta."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Jen záznamy tohoto auta."
+          "description": "Jen záznamy tohoto auta. Název nebo ID auta."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper není načten. Zkuste to znovu po jeho spuštění."
     },
     "car_not_found": {
-      "message": "Žádné auto nemá ID {id}."
+      "message": "Žádné auto nemá název ani ID {id}."
+    },
+    "car_ambiguous": {
+      "message": "Název {name} má více aut. Použijte jedno z těchto ID: {ids}."
     },
     "item_not_found": {
-      "message": "Žádný úkon nemá ID {id}."
+      "message": "Žádný úkon neodpovídá {id}."
+    },
+    "item_ambiguous": {
+      "message": "Název {name} má více úkonů auta. Použijte jedno z těchto ID: {ids}."
     },
     "service_not_found": {
       "message": "Žádný záznam servisu nemá ID {id}."

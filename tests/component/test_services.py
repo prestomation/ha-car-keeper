@@ -12,6 +12,7 @@ import pytest
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 
 from custom_components.car_keeper.api_surface import SERVICES
+from custom_components.car_keeper.services import SERVICE_FIELDS
 
 ADMIN_ONLY = {spec.name for spec in SERVICES if spec.admin_only}
 
@@ -69,6 +70,105 @@ _FIELDS = {
 async def test_admin_only_services_refuse_a_user(setup_entry, call, service) -> None:
     with pytest.raises(Unauthorized):
         await call(service, _FIELDS.get(service, {}), as_="user")
+
+
+# The services that take a car, with valid fields for a car with the job "Oil".
+_CAR_CALLS = {
+    "update_car": {"notes": "x"},
+    "delete_car": {},
+    "set_odometer": {"value": 20500},
+    "correct_odometer": {"value": 20500},
+    "add_item": {"name": "Belt", "interval_months": 12},
+    "apply_templates": {"starter_jobs": ["wipers"]},
+    "log_service": {"items": [" OIL "], "date": "2026-01-01"},
+    "get_car": {},
+    "list_items": {},
+    "list_services": {},
+}
+
+
+async def _two_cars(call) -> dict[str, dict[str, str]]:
+    """2 cars, each with the job "Oil": the ID of the car and of the job."""
+    out = {}
+    for name in ("Civic", "Model 3"):
+        car = await _car(call, name=name, vin=None)
+        job = await call(
+            "add_item", {"car_id": car["id"], "name": "Oil", "interval_months": 6}
+        )
+        out[name] = {"car": car["id"], "job": job["item"]["id"]}
+    return out
+
+
+def test_each_service_with_a_car_has_a_case() -> None:
+    takes = {name for name, f in SERVICE_FIELDS.items() if "car_id" in map(str, f)}
+    assert takes == set(_CAR_CALLS)
+
+
+@pytest.mark.parametrize("service", sorted(_CAR_CALLS))
+async def test_a_service_takes_the_name_of_a_car(setup_entry, call, service) -> None:
+    ids = await _two_cars(call)
+    before = copy.deepcopy(setup_entry.runtime_data.store.state)
+    await call(service, {"car_id": "model 3 ", **_CAR_CALLS[service]})
+    after = setup_entry.runtime_data.store.state
+    civic = ids["Civic"]
+    for part, key in (("cars", "car"), ("items", "job")):
+        assert after[part][civic[key]] == before[part][civic[key]]
+    assert after["readings"][civic["car"]] == before["readings"][civic["car"]]
+    with pytest.raises(ServiceValidationError) as info:
+        await call(service, {"car_id": "nope", **_CAR_CALLS[service]})
+    assert info.value.translation_key == "car_not_found"
+
+
+async def test_a_job_name_is_of_the_car_of_the_call(setup_entry, call) -> None:
+    ids = await _two_cars(call)
+    logged = await call(
+        "log_service",
+        {"car_id": "Model 3", "items": ["oil"], "date": "2026-01-01"},
+        as_="user",
+    )
+    service = logged["service"]
+    assert service["car_id"] == ids["Model 3"]["car"]
+    assert service["items"] == [ids["Model 3"]["job"]]
+    belt = await call(
+        "add_item", {"car_id": "Model 3", "name": "Belt", "interval_months": 9}
+    )
+    await call("add_item", {"car_id": "Civic", "name": "Belt", "interval_months": 9})
+    changed = await call(
+        "update_service", {"service_id": service["id"], "items": ["belt", "Oil"]}
+    )
+    assert changed["service"]["items"] == [belt["item"]["id"], ids["Model 3"]["job"]]
+
+
+async def test_a_name_of_2_cars_changes_nothing(setup_entry, call) -> None:
+    first = await _car(call, vin=None)
+    second = await _car(call, vin=None)
+    before = copy.deepcopy(setup_entry.runtime_data.store.state)
+    with pytest.raises(ServiceValidationError) as info:
+        await call("delete_car", {"car_id": "Civic"})
+    assert info.value.translation_key == "car_ambiguous"
+    assert info.value.translation_placeholders == {
+        "name": "Civic",
+        "ids": ", ".join(sorted([first["id"], second["id"]])),
+    }
+    assert setup_entry.runtime_data.store.state == before
+    await call("delete_car", {"car_id": first["id"]})
+
+
+async def test_the_websocket_twin_takes_a_name(setup_entry, call, ws) -> None:
+    await _car(call)
+    client = await ws("admin")
+    await client.send_json_auto_id(
+        {"type": "car_keeper/set_odometer", "car_id": "CIVIC", "value": 20700}
+    )
+    reply = await client.receive_json()
+    assert reply["success"], reply
+    assert reply["result"]["car"]["odometer"]["value"] == 20700
+
+
+async def test_a_user_gets_the_gate_before_the_name(setup_entry, call) -> None:
+    """A refused caller learns nothing about the names."""
+    with pytest.raises(Unauthorized):
+        await call("delete_car", {"car_id": "nope"}, as_="user")
 
 
 async def test_a_starter_date_job_with_no_date_is_left_out(setup_entry, call) -> None:
@@ -297,7 +397,7 @@ async def test_export_and_import(setup_entry, call) -> None:
     car = await _car(call)
     await call("add_item", {"car_id": car["id"], "name": "Oil", "interval_months": 6})
     exported = await call("export_data")
-    assert exported["format"] == 1 and exported["version"] == "0.1.0b5"
+    assert exported["format"] == 1 and exported["version"] == "0.1.0b10"
     assert exported["data"]["cars"][0]["vin"] == "1HGCM82633A004352"
     preview = await call("import_data", {"document": exported, "dry_run": True})
     assert preview["ok"] and preview["dry_run"] and preview["records"] == 0

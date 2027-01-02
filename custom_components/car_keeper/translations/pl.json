@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         },
         "name": {
           "name": "Nazwa",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         },
         "value": {
           "name": "Odczyt",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         },
         "value": {
           "name": "Odczyt",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         },
         "name": {
           "name": "Nazwa",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         },
         "starter_jobs": {
           "name": "Prace początkowe",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         },
         "date": {
           "name": "Data",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Prace",
-          "description": "Identyfikatory prac wykonanych podczas serwisu."
+          "description": "Nazwy lub identyfikatory prac wykonanych podczas serwisu."
         },
         "shop": {
           "name": "Warsztat",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Prace",
-          "description": "Identyfikatory prac wykonanych podczas serwisu."
+          "description": "Nazwy lub identyfikatory prac wykonanych podczas serwisu."
         },
         "shop": {
           "name": "Warsztat",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Identyfikator samochodu."
+          "description": "Nazwa lub identyfikator samochodu."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Tylko prace tego samochodu."
+          "description": "Tylko prace tego samochodu. Nazwa lub identyfikator samochodu."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Samochód",
-          "description": "Tylko wpisy tego samochodu."
+          "description": "Tylko wpisy tego samochodu. Nazwa lub identyfikator samochodu."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper nie jest załadowany. Spróbuj ponownie po jego uruchomieniu."
     },
     "car_not_found": {
-      "message": "Żaden samochód nie ma identyfikatora {id}."
+      "message": "Żaden samochód nie ma nazwy ani identyfikatora {id}."
+    },
+    "car_ambiguous": {
+      "message": "Więcej niż 1 samochód ma nazwę {name}. Użyj jednego z tych identyfikatorów: {ids}."
     },
     "item_not_found": {
-      "message": "Żadna praca nie ma identyfikatora {id}."
+      "message": "Żadna praca nie pasuje do {id}."
+    },
+    "item_ambiguous": {
+      "message": "Więcej niż 1 praca samochodu ma nazwę {name}. Użyj jednego z tych identyfikatorów: {ids}."
     },
     "service_not_found": {
       "message": "Żaden wpis serwisowy nie ma identyfikatora {id}."

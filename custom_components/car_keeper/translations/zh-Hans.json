@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         },
         "name": {
           "name": "名称",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         },
         "value": {
           "name": "读数",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         },
         "value": {
           "name": "读数",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         },
         "name": {
           "name": "名称",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         },
         "starter_jobs": {
           "name": "初始保养项目",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         },
         "date": {
           "name": "日期",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "保养项目",
-          "description": "本次保养完成的项目 ID。"
+          "description": "本次保养完成的项目名称或 ID。"
         },
         "shop": {
           "name": "维修店",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "保养项目",
-          "description": "本次保养完成的项目 ID。"
+          "description": "本次保养完成的项目名称或 ID。"
         },
         "shop": {
           "name": "维修店",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "车辆的 ID。"
+          "description": "车辆的名称或 ID。"
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "仅限此车辆的项目。"
+          "description": "仅限此车辆的项目。车辆的名称或 ID。"
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "车辆",
-          "description": "仅限此车辆的记录。"
+          "description": "仅限此车辆的记录。车辆的名称或 ID。"
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper 尚未加载。请在其启动后重试。"
     },
     "car_not_found": {
-      "message": "没有 ID 为 {id} 的车辆。"
+      "message": "没有名称或 ID 为 {id} 的车辆。"
+    },
+    "car_ambiguous": {
+      "message": "多辆车的名称为 {name}。请使用以下 ID 之一：{ids}。"
     },
     "item_not_found": {
-      "message": "没有 ID 为 {id} 的保养项目。"
+      "message": "没有与 {id} 匹配的保养项目。"
+    },
+    "item_ambiguous": {
+      "message": "此车辆的多个项目名称为 {name}。请使用以下 ID 之一：{ids}。"
     },
     "service_not_found": {
       "message": "没有 ID 为 {id} 的保养记录。"

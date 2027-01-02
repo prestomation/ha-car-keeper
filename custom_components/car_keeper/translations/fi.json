@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         },
         "name": {
           "name": "Nimi",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         },
         "value": {
           "name": "Lukema",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         },
         "value": {
           "name": "Lukema",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         },
         "name": {
           "name": "Nimi",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         },
         "starter_jobs": {
           "name": "Aloitustyöt",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         },
         "date": {
           "name": "Päivämäärä",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Työt",
-          "description": "Huollossa tehtyjen töiden tunnukset."
+          "description": "Huollossa tehtyjen töiden nimet tai tunnukset."
         },
         "shop": {
           "name": "Korjaamo",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Työt",
-          "description": "Huollossa tehtyjen töiden tunnukset."
+          "description": "Huollossa tehtyjen töiden nimet tai tunnukset."
         },
         "shop": {
           "name": "Korjaamo",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Auton tunnus."
+          "description": "Auton nimi tai tunnus."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Vain tämän auton työt."
+          "description": "Vain tämän auton työt. Auton nimi tai tunnus."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Vain tämän auton kirjaukset."
+          "description": "Vain tämän auton kirjaukset. Auton nimi tai tunnus."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeperiä ei ole ladattu. Yritä uudelleen, kun se on käynnistynyt."
     },
     "car_not_found": {
-      "message": "Millään autolla ei ole tunnusta {id}."
+      "message": "Millään autolla ei ole nimeä tai tunnusta {id}."
+    },
+    "car_ambiguous": {
+      "message": "Useammalla autolla on nimi {name}. Käytä yhtä näistä tunnuksista: {ids}."
     },
     "item_not_found": {
-      "message": "Millään työllä ei ole tunnusta {id}."
+      "message": "Mikään työ ei vastaa arvoa {id}."
+    },
+    "item_ambiguous": {
+      "message": "Useammalla auton työllä on nimi {name}. Käytä yhtä näistä tunnuksista: {ids}."
     },
     "service_not_found": {
       "message": "Millään huoltokirjauksella ei ole tunnusta {id}."

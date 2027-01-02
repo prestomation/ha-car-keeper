@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 95c10e2f8c22
+source_hash: 4663ffaa9cf4
 ---
 
 # Data model

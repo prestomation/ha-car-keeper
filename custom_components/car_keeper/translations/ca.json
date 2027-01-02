@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         },
         "name": {
           "name": "Nom",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         },
         "value": {
           "name": "Lectura",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         },
         "value": {
           "name": "Lectura",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         },
         "name": {
           "name": "Nom",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         },
         "starter_jobs": {
           "name": "Feines inicials",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         },
         "date": {
           "name": "Data",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Feines",
-          "description": "Els identificadors de les feines que ha fet el servei."
+          "description": "Els noms o els identificadors de les feines que ha fet el servei."
         },
         "shop": {
           "name": "Taller",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Feines",
-          "description": "Els identificadors de les feines que ha fet el servei."
+          "description": "Els noms o els identificadors de les feines que ha fet el servei."
         },
         "shop": {
           "name": "Taller",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "L'identificador del cotxe."
+          "description": "El nom o l'identificador del cotxe."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "Només les feines d'aquest cotxe."
+          "description": "Només les feines d'aquest cotxe. El nom o l'identificador del cotxe."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Cotxe",
-          "description": "Només els registres d'aquest cotxe."
+          "description": "Només els registres d'aquest cotxe. El nom o l'identificador del cotxe."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper no està carregat. Torna-ho a provar quan s'iniciï."
     },
     "car_not_found": {
-      "message": "Cap cotxe té l'identificador {id}."
+      "message": "Cap cotxe té el nom o l'identificador {id}."
+    },
+    "car_ambiguous": {
+      "message": "Més d'un cotxe té el nom {name}. Fes servir un d'aquests identificadors: {ids}."
     },
     "item_not_found": {
-      "message": "Cap feina té l'identificador {id}."
+      "message": "Cap feina coincideix amb {id}."
+    },
+    "item_ambiguous": {
+      "message": "Més d'una feina del cotxe té el nom {name}. Fes servir un d'aquests identificadors: {ids}."
     },
     "service_not_found": {
       "message": "Cap registre de servei té l'identificador {id}."
