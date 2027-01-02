@@ -268,7 +268,7 @@ async def test_a_part_that_is_gone_does_not_stop_the_other_jobs(world, caplog) -
     assert world.task(other)["name"] == "Wipers"
     assert world.task(job)["name"] == "Oil 2"
     assert world.task(job)["source"]["parts"] == [good]
-    assert caplog.text.count("has a part that is gone in Home Keeper: gone") == 1
+    assert caplog.text.count("the part gone: it is gone in Home Keeper") == 1
 
 
 async def test_a_refused_step_is_logged_1_time_and_tried_again(
@@ -413,6 +413,39 @@ async def test_a_new_service_waits_for_the_part_links(world) -> None:
     world.fake["fail_ours"] = set()
     await world.sync.async_pass()
     assert world.entry_of(service, job)["stock_drawn"] and stock["stock"] == 9
+
+
+async def test_a_service_does_not_wait_for_refused_part_links_for_ever(
+    world, freezer, caplog
+) -> None:
+    job = await world.job(interval_months=6)
+    part = world.add_part()
+    world.fake["fail_ours"] = {"set_task_consumable"}
+    await world.change("update_item", item_id=job, parts=[part])
+    service = await world.log(job)
+    text = "Home Keeper does not take the parts of this task"
+    for minutes in (30, 29):
+        freezer.tick(dt.timedelta(minutes=minutes))
+        await world.sync.async_pass()
+    assert world.calls("complete_task") == [] and text not in caplog.text
+    for _ in range(2):
+        freezer.tick(dt.timedelta(minutes=1))
+        await world.sync.async_pass()
+    assert world.entry_of(service, job) and len(world.calls("complete_task")) == 1
+    assert caplog.text.count(text) == 1 and "Civic / Oil" in caplog.text
+
+
+async def test_a_part_list_that_home_keeper_refuses_is_corrected(world) -> None:
+    job = await world.job(interval_months=6)
+    part, other = world.add_part(), world.add_part("other")
+    parts = [part, {**other, "quantity": 0}, {**part, "quantity": 2}]
+    await world.change("update_item", item_id=job, parts=parts)
+    assert world.sync._steps.failed == {}
+    assert world.task(job)["source"]["parts"] == [{**part, "quantity": 3}]
+    service = await world.log(job)
+    assert world.entry_of(service, job)["stock_drawn"]
+    # Car Keeper keeps the list as the user gave it.
+    assert len(world.item(job)["parts"]) == 3
 
 
 async def test_a_completion_with_no_reply_goes_with_its_service(
@@ -863,6 +896,73 @@ async def test_a_deleted_car_fires_an_event_for_each_record(world) -> None:
         "car_keeper_car_removed",
     ]
     assert world.events[1][1]["service_id"] == service
+
+
+# ── What a user does in Home Keeper stays ────────────────────────────────────
+
+
+async def test_a_start_entry_keeps_the_words_of_a_user(world) -> None:
+    job = await world.job(interval_distance=5000, last_date=_day(-90))
+    task = world.task(job)
+    (entry,) = task["completions"]
+    wrote = {
+        "note": "Own work",
+        "cost": 12.5,
+        "who": "person.ann",
+        "photo": "/api/image/1",
+    }
+    kept = {k: entry[k] for k in ("reading",) if k in entry}
+    await world.hk(
+        "update_completion", task_id=task["id"], ts=entry["ts"], **wrote, **kept
+    )
+    await world.change("update_item", item_id=job, name="Renamed")
+    world.knew(-100, 15000)
+    world.item(job)["start"]["reading"] = 15000.0
+    await world.change("update_car", car_id=world.car_id, unit="mi")
+    (entry,) = world.task(job)["completions"]
+    assert wrote.items() <= entry.items()
+    assert entry["reading"] == world.item(job)["start"]["reading"] != 15000.0
+
+
+async def test_the_cost_of_a_second_job_stays(world) -> None:
+    jobs = [await world.job(interval_months=n) for n in (6, 12)]
+    service = await world.log(*jobs, cost=80.0)
+    done = world.service(service)["hk_completions"][jobs[1]]
+    await world.hk("update_completion", task_id=done["task_id"], ts=done["ts"], cost=55)
+    assert world.service(service)["cost"] == 80.0
+    await world.change("update_service", service_id=service, notes="New", cost=90.0)
+    costs = [world.entry_of(service, job).get("cost") for job in jobs]
+    assert costs == [90.0, 55]
+    # The cost of the service moves to the job that is the first one now.
+    await world.change(
+        "update_service", service_id=service, items=jobs[::-1], cost=70.0
+    )
+    costs = [world.entry_of(service, job).get("cost") for job in jobs]
+    assert costs == [None, 70.0]
+
+
+async def test_a_due_date_of_a_user_stays(world) -> None:
+    job = await world.job(interval_distance=5000, interval_months=6)
+    limits = {"interval_distance": None, "interval_months": 6}
+    world.fake["fail_ours"] = {"snooze_task"}
+    await world.change("update_item", item_id=job, **limits)
+    today = dt_util.now().date().isoformat()
+    assert world.task(job)["next_due"][:10] == today
+    # A date that Home Keeper refused is sent again.
+    world.fake["fail_ours"] = set()
+    await world.sync.async_pass()
+    limit = world.sync._date_limits()[job]
+    assert world.task(job)["next_due"][:10] == limit > today
+    await world.hk("set_due_today", task_id=world.task(job)["id"])
+    await world.change("update_item", item_id=job, name="Renamed")
+    assert world.task(job)["next_due"][:10] == today
+    assert len(world.calls("snooze_task")) == 2
+    # An undo with no pass after the completion makes the task due at once.
+    await world.hk("complete_task", task_id=world.task(job)["id"])
+    (entry,) = world.task(job)["completions"]
+    assert world.item(job)["hk_due"] is None
+    await world.hk("delete_completion", task_id=world.task(job)["id"], ts=entry["ts"])
+    assert world.task(job)["next_due"][:10] == limit
 
 
 # ── All together ─────────────────────────────────────────────────────────────

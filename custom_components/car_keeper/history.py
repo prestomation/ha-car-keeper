@@ -147,3 +147,17 @@ def completion_view(service: Mapping[str, Any]) -> dict[str, Any]:
         key: list(value) if isinstance(value, list) else value
         for key, value in ((k, service.get(k)) for k in COMPLETION_FIELDS)
     }
+
+
+def mark_edited(
+    completion: dict[str, Any], seen: Mapping[str, Any], now: Mapping[str, Any]
+) -> None:
+    """Ask the sync to write *completion* again, after a change of its service.
+
+    *seen* and *now* are the :func:`completion_view` before and after the change.
+    ``old_cost`` keeps the cost that Home Keeper can still have, so the sync knows it
+    from a cost of a Home Keeper user.
+    """
+    completion["edit"] = True
+    if seen["cost"] is not None and seen["cost"] != now["cost"]:
+        completion.setdefault("old_cost", seen["cost"])

@@ -139,6 +139,10 @@ class HomeKeeperSync:
         # True while the sync writes its own bookkeeping to the store.
         self._writing = False
         self._unsubs: list[Any] = []
+        # The tasks that do not take their part links, and since when.
+        self._unlinked: dict[str, dt.datetime] = {}
+        # The ones of them whose completions wait no more, and that the log has.
+        self._freed: set[str] = set()
         #: The steps that failed in this pass.
         self._steps = sync_steps.StepLog()
         # The failed steps that the log has.
@@ -146,8 +150,8 @@ class HomeKeeperSync:
         self._retry: CALLBACK_TYPE | None = None
         self._retry_s = RETRY_S
         self._completions = sync_steps.Completions()
-        # The links to a part that is gone that the log has.
-        self._missing: set[tuple[str, str]] = set()
+        # The part links that no task gets and that the log has.
+        self._missing: set[tuple[str, str, str]] = set()
         #: The number of passes that ran. The tests read it.
         self.passes = 0
 
@@ -235,11 +239,14 @@ class HomeKeeperSync:
         """Make Home Keeper the same as Car Keeper."""
         async with self._lock:
             self._cancel_retry()
-            self._steps = sync_steps.StepLog()
+            now = dt_util.utcnow()
+            self._steps = sync_steps.StepLog(sync_steps.free(self._unlinked, now))
             try:
                 await self._passes()
             finally:
                 self._told = self._steps.failed
+                self._unlinked = sync_steps.since(self._unlinked, self._steps, now)
+                self._tell_freed()
             if self._steps.failed:
                 self._try_later()
             else:
@@ -362,15 +369,27 @@ class HomeKeeperSync:
         ids = {k: v for k, v in step.items() if k.endswith("_id") and v}
         return f"{names or '?'} {ids}"
 
-    def _tell_missing(self, parts: set[tuple[str, str]]) -> None:
-        """Log each link to a part that Home Keeper does not have, 1 time."""
-        missing = set(task_plan.missing_parts(self._store.state, parts))
-        for item_id, part_id in sorted(missing - self._missing):
+    def _tell_freed(self) -> None:
+        """Log each task whose services go on with no new part links, 1 time."""
+        freed = self._steps.unlinked & set(self._steps.free)
+        for task_id in sorted(freed - self._freed):
             _LOGGER.warning(
-                "The job %s has a part that is gone in Home Keeper: %s. Its task has "
-                "the other parts",
+                "Home Keeper does not take the parts of this task: %s. Its services go "
+                "to Home Keeper now, and take only the parts that the task has",
+                self._names({"task_id": task_id}),
+            )
+        self._freed = freed
+
+    def _tell_missing(self, parts: set[tuple[str, str]]) -> None:
+        """Log each part that the task of its job does not get, 1 time."""
+        missing = set(task_plan.missing_parts(self._store.state, parts))
+        for item_id, part_id, reason in sorted(missing - self._missing):
+            _LOGGER.warning(
+                "The task of the job %s does not have the part %s: %s. It has the "
+                "other parts",
                 self._store.state["items"][item_id]["name"],
                 part_id,
+                reason,
             )
         self._missing = missing
 
@@ -582,6 +601,8 @@ class HomeKeeperSync:
         }
         if task_plan.holder(self._store.state, completion["task_id"], completion["ts"]):
             return
+        # An undo before the next pass makes the task due at once, so the date goes now.
+        await self._store.set_bookkeeping("items", item_id, hk_due=None)
         await self._store.log_service(
             item["car_id"],
             task_plan.service_from_completion(

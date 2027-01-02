@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/store.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 0461d32d799e
+source_hash: 080ec6e65967
 ---
 
 # Data model
@@ -65,13 +65,14 @@ value of the wrong type with the empty value. Storage minor version 2 runs
   computes it again.
 - `parts` of an item and `parts_used` of a service are Home Keeper parts
   `{asset_id, part_id, quantity}` (`models.clean_parts`).
-- `hk_asset_id`, `hk_task_id`, `notified` and `hk_completions` are bookkeeping of the syncs
-  and of the due check. `hk_completions` maps a job to its Home Keeper completion
-  `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `guess`
-  is a reading that Car Keeper chose. `open` and `was` are there while a call to Home Keeper
-  runs, or after its reply was lost. A mark `open` makes no save of its own. `stale` is an old
-  reading on a task that is no usage task now. `reading_filled` in a service marks a reading
-  that Car Keeper chose.
+- `hk_asset_id`, `hk_task_id`, `hk_due`, `notified` and `hk_completions` are bookkeeping of the
+  syncs and of the due check. `hk_due` is the `{task_id, date}` of the due date that the sync gave
+  to a task with no history. `hk_completions` maps a job to its Home Keeper completion
+  `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `old_cost`
+  is the cost before that change. `guess` is a reading that Car Keeper chose. `open` and `was` are
+  there while a call to Home Keeper runs, or after its reply was lost. A mark `open` makes no save
+  of its own. `stale` is an old reading on a task that is no usage task now. `reading_filled` in a
+  service marks a reading that Car Keeper chose.
 
 ### The store
 

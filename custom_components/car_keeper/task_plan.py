@@ -23,10 +23,11 @@ one. For a job that wants none, the plan clears the link.
 
 **The completion of a service.** ``hk_completions`` of a service has 1 entry for each
 job: the ``task_id`` and the ``ts`` of its completion. ``edit`` means that the service
-changed after it. ``open`` and ``was`` are there only while a call runs, or when its
-reply did not come: the completion is maybe not there yet, or it is maybe still at the
-time ``was``. ``guess`` is a reading that the user did not type. ``stale`` means that
-the completion has an old reading, which Home Keeper changes only on a usage task.
+changed after it, and ``old_cost`` is the cost before that change. ``open`` and ``was``
+are there only while a call runs, or when its reply did not come: the completion is
+maybe not there yet, or it is maybe still at the time ``was``. ``guess`` is a reading
+that the user did not type. ``stale`` means that the completion has an old reading,
+which Home Keeper changes only on a usage task.
 
 **Stock.** A completion takes the linked parts of the task from the stock. A service
 that is older than the task did not use parts of that task again, so its completion is
@@ -36,9 +37,9 @@ sent while the task has no links (:func:`_is_replay`).
 completes a task for the start of a job. Home Keeper counts the time limit of a usage
 task from the day that the task was made. A floating task that was never done is due at
 once, so a new one gets its start in ``last_completed``, which fires no completed event.
-An older task that becomes floating gets its due date in a ``defers`` step. A start that
-the user gave as the last service (``start.done``) is a real completion, and a new task
-gets it too.
+An older task that becomes floating gets its due date in a ``defers`` step, 1 time
+(``hk_due`` of the job). A start that the user gave as the last service (``start.done``)
+is a real completion, and a new task gets it too.
 
 This module is pure. It imports no Home Assistant code. The caller gives the entity
 id and the state of each odometer sensor, the device id of each car, the jobs that are
@@ -48,7 +49,7 @@ due and the time zone.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from . import history, schedule
@@ -76,6 +77,8 @@ USE = "use"
 READING_ATTRIBUTE = "reading"
 #: The key of the part links in the ``source`` of a Home Keeper task.
 SOURCE_PARTS = "parts"
+#: The most part links that Home Keeper takes for 1 task.
+MAX_LINKS = 20
 #: The fields of a task that the plan compares. Home Keeper adds more.
 _TASK_COMPARED = (
     "name",
@@ -94,6 +97,7 @@ TASK_STEPS = (
     "adds",
     "binds",
     "updates",
+    "marks",
     "defers",
     "records",
     "edits",
@@ -735,6 +739,7 @@ class _Plan:
             "ts": str(mine.get("ts")),
             "move_to": None,
             "fields": None,
+            "old_cost": mine.get("old_cost"),
             "seen": history.completion_view(service),
         }
         if entry is not None:
@@ -743,8 +748,13 @@ class _Plan:
                 step["move_to"] = self._free(
                     dt.datetime.fromisoformat(completed_at(service, self.tz)), task
                 )
-            have = {k: entry[k] for k in _ENTRY_FIELDS if entry.get(k) is not None}
+            have = _entry_fields(entry)
             want = self._entry(step, service, task, have, with_cost=with_cost)
+            # A Home Keeper user can give the other jobs of a service a cost of their
+            # own. Only the cost of the service goes.
+            ours = (None, cost, mine.get("old_cost"))
+            if not with_cost and have.get("cost") not in ours:
+                want["cost"] = have["cost"]
             if want != have:
                 step["fields"] = want
             old = have.get("reading")
@@ -824,7 +834,12 @@ class _Plan:
             )
             if want["recurrence_type"] == SENSOR and is_wrong:
                 # The user changed the unit of the car, or Home Keeper took the odometer
-                # of now.
+                # of now. Home Keeper clears each field that is not in the call.
+                fields = {
+                    k: v for k, v in _entry_fields(there[key]).items() if k != "reading"
+                }
+                if new is not None:
+                    fields["reading"] = new
                 self.steps["edits"].append(
                     {
                         "service_id": None,
@@ -832,7 +847,7 @@ class _Plan:
                         "task_id": task["id"],
                         "ts": str(there[key]["ts"]),
                         "move_to": None,
-                        "fields": {} if new is None else {"reading": new},
+                        "fields": fields,
                         "seen": None,
                     }
                 )
@@ -858,30 +873,42 @@ class _Plan:
         self._send("replays", task, {**ids, "fields": fields, "seen": None})
 
     def defer(
-        self, task: Mapping[str, Any], want: Mapping[str, Any], limit: str | None
+        self,
+        item: Mapping[str, Any],
+        task: Mapping[str, Any],
+        want: Mapping[str, Any],
+        limit: str | None,
     ) -> None:
-        """Give a floating task with no history the due date of its job.
+        """Give a floating task with no history the due date of its job, 1 time.
 
         *limit* is that date, or None when the job is due now. Home Keeper makes such a
-        task due at once, and its date stays when the interval changes.
+        task due at once, also after each change of its interval. ``hk_due`` of the job
+        is the date that the task got. So a date that a user selects in Home Keeper
+        stays, until the interval or the date of the job changes. The mark goes when the
+        task gets a history, because without it, the task is due at once again. It also
+        goes when a new interval makes the job due now, because the interval before it
+        gives the same date as the mark.
         """
-        if (
-            want["recurrence_type"] != FLOATING
-            or limit is None
-            or task["id"] in self.pending
-            or task.get("completions")
-            or task.get("skips")
-        ):
-            return
         is_new = any(
             s["task_id"] == task["id"]
             and {"recurrence_type", "interval"} & {*s["fields"]}
             for s in self.steps["updates"]
         )
-        due = local_date(task.get("next_due"), self.tz)
-        if is_new or due is None or due < limit:
+        has_date = want["recurrence_type"] == FLOATING and not (
+            task["id"] in self.pending or task.get("completions") or task.get("skips")
+        )
+        mark = {"task_id": task["id"], "date": limit}
+        if not has_date or (is_new and limit is None):
+            if item.get("hk_due"):
+                self.steps["marks"].append({"item_id": item["id"]})
+        elif limit is not None and item.get("hk_due") != mark:
             self.steps["defers"].append(
-                {"task_id": task["id"], "until": _noon(limit, self.tz)}
+                {
+                    "item_id": item["id"],
+                    "task_id": task["id"],
+                    "until": _noon(limit, self.tz),
+                    "mark": mark,
+                }
             )
 
     def links(self, item: Mapping[str, Any], task: Mapping[str, Any]) -> None:
@@ -896,12 +923,7 @@ class _Plan:
                 s for s in self.steps["completes"] if s["task_id"] != task["id"]
             ]
             return
-        parts = [
-            p
-            for p in item.get("parts") or []
-            if self.parts is None
-            or (str(p["asset_id"]), str(p["part_id"])) in self.parts
-        ]
+        parts = task_parts(item, self.parts)
         if have != _key(parts):
             self.steps["consumables"].append({"task_id": task["id"], "parts": parts})
 
@@ -973,6 +995,8 @@ def plan_tasks(
       job that is off. A task that is due by mistake gets 2: Home Keeper clears the due
       date of a task that changes its type, with no completion. *shown* is the state of
       the odometer sensor of each car, and *overdue* the ids of the jobs that are due.
+    - ``marks``: a job whose ``hk_due`` is old, because its task has a history
+      or is due now.
     - ``defers``: the due date of a floating task with no history.
     - ``records``: a completion that Home Keeper has and the service does not hold.
     - ``edits``: a completion of a service that changed: its time, its fields, or none
@@ -983,7 +1007,7 @@ def plan_tasks(
       *stuck* gets none, because Home Keeper refused one. Its links and its new
       completions go on.
     - ``consumables``: a task whose parts are not the parts of its job. *parts* holds
-      the parts that Home Keeper has. It refuses a list with a part that is gone.
+      the parts that Home Keeper has (:func:`task_parts`).
     - ``completes``: a job of a service with no Home Keeper completion yet. The cost
       goes on the first job of the service that has a task.
     - ``arms``: the next due date of a date job.
@@ -1042,7 +1066,7 @@ def plan_tasks(
         if want is not None:
             plan.start(item, task, want)
             is_due = item_id in overdue
-            plan.defer(task, want, None if is_due else date_limits.get(item_id))
+            plan.defer(item, task, want, None if is_due else date_limits.get(item_id))
         plan.links(item, task)
         if want is None:
             continue
@@ -1061,16 +1085,50 @@ def plan_tasks(
     return steps
 
 
+def _merged_parts(
+    item: Mapping[str, Any], parts: Collection[tuple[str, str]] | None
+) -> list[dict[str, Any]]:
+    """The *parts* of *item*, each 1 time with the sum of its quantities."""
+    found: dict[tuple[str, str], float] = {}
+    for part in item.get("parts") or []:
+        key = (str(part["asset_id"]), str(part["part_id"]))
+        quantity = part.get("quantity")
+        if parts is None or key in parts:
+            found[key] = found.get(key, 0) + (1 if quantity is None else quantity)
+    return [
+        {"asset_id": asset_id, "part_id": part_id, "quantity": quantity}
+        for (asset_id, part_id), quantity in found.items()
+        if quantity > 0
+    ]
+
+
+def task_parts(
+    item: Mapping[str, Any], parts: Collection[tuple[str, str]] | None
+) -> list[dict[str, Any]]:
+    """The part links for the task of *item*, in a list that Home Keeper takes.
+
+    Home Keeper refuses the full list for 1 bad link: a part that is not in *parts*, a
+    part that is there 2 times, a quantity of 0, or more than :data:`MAX_LINKS` links.
+    """
+    return _merged_parts(item, parts)[:MAX_LINKS]
+
+
 def missing_parts(
     state: Mapping[str, Any], parts: Collection[tuple[str, str]]
-) -> list[tuple[str, str]]:
-    """The links ``(item_id, part_id)`` to a part that Home Keeper does not have."""
-    return [
-        (item_id, str(p["part_id"]))
-        for item_id, item in sorted(state["items"].items())
-        for p in item.get("parts") or []
-        if (str(p["asset_id"]), str(p["part_id"])) not in parts
-    ]
+) -> list[tuple[str, str, str]]:
+    """The links that a task does not get, as ``(item_id, part_id, reason)``."""
+    out = []
+    for item_id, item in sorted(state["items"].items()):
+        out += [
+            (item_id, str(p["part_id"]), "it is gone in Home Keeper")
+            for p in item.get("parts") or []
+            if (str(p["asset_id"]), str(p["part_id"])) not in parts
+        ]
+        out += [
+            (item_id, p["part_id"], f"a task takes at most {MAX_LINKS} parts")
+            for p in _merged_parts(item, parts)[MAX_LINKS:]
+        ]
+    return out
 
 
 def part_keys(assets: list[Mapping[str, Any]]) -> set[tuple[str, str]]:
@@ -1133,12 +1191,17 @@ def _completions(task: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     }
 
 
+def _entry_fields(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """The fields of a completion that an edit must send again, or they are cleared."""
+    return {k: entry[k] for k in _ENTRY_FIELDS if entry.get(k) is not None}
+
+
 def _completion_times(task: Mapping[str, Any]) -> dict[str, str]:
     """The ``ts`` of each completion of a Home Keeper task by its instant."""
     return {key: str(entry.get("ts")) for key, entry in _completions(task).items()}
 
 
-def _key(parts: list[Mapping[str, Any]]) -> list[tuple[str, str, float]]:
+def _key(parts: Iterable[Mapping[str, Any]]) -> list[tuple[str, str, float]]:
     return sorted(
         (str(p["asset_id"]), str(p["part_id"]), float(p.get("quantity") or 1))
         for p in parts

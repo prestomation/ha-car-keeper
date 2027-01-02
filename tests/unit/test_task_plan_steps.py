@@ -211,8 +211,44 @@ def test_a_part_that_is_gone_is_not_in_the_list() -> None:
     plan = _plan([item], [_linked()], parts={("a", "p"), ("b", "gone")})
     assert plan["consumables"] == [{"task_id": "t1", "parts": PARTS}]
     state = {"items": {"i": item, "j": _item(id="j")}}
-    assert tp.missing_parts(state, {("a", "p")}) == [("i", "gone")]
+    why = "it is gone in Home Keeper"
+    assert tp.missing_parts(state, {("a", "p")}) == [("i", "gone", why)]
     assert tp.missing_parts(state, {("a", "p"), ("a", "gone")}) == []
+
+
+def _link(part_id, **quantity):
+    return {"asset_id": "a", "part_id": part_id, **quantity}
+
+
+def test_the_part_list_is_one_that_home_keeper_takes() -> None:
+    parts = [
+        _link("p", quantity=2),
+        _link("zero", quantity=0),
+        _link("q"),
+        _link("p", quantity=0.5),
+        _link("q", quantity=None),
+        _link("q", quantity=0),
+    ]
+    item = _item(hk_task_id="t1", parts=parts)
+    sent = [_link("p", quantity=2.5), _link("q", quantity=2)]
+    (step,) = _plan([item], [_linked()])["consumables"]
+    assert step == {"task_id": "t1", "parts": sent}
+    task = _linked()
+    task["source"] = {**task["source"], "parts": sent}
+    assert _plan([item], [task])["consumables"] == []
+    assert tp.task_parts({}, None) == []
+
+
+def test_a_task_takes_20_parts() -> None:
+    parts = [_link(f"p{n}", quantity=1) for n in range(22)]
+    item = _item(parts=[*parts, _link("zero", quantity=0)])
+    keys = {("a", p["part_id"]) for p in item["parts"]}
+    assert tp.task_parts(item, keys) == parts[:20]
+    # A part that is gone leaves room for another one.
+    assert tp.task_parts(item, keys - {("a", "p3")}) == parts[:3] + parts[4:21]
+    why = "a task takes at most 20 parts"
+    state = {"items": {"i": item}}
+    assert tp.missing_parts(state, keys) == [("i", "p20", why), ("i", "p21", why)]
 
 
 def test_part_keys() -> None:
@@ -272,32 +308,62 @@ def test_a_service_of_the_same_day_is_the_real_last_service() -> None:
     assert _plan([item], [task])["replays"]
 
 
-def _defers(task, limit="2026-07-01", overdue=(), **changes):
+def _due_steps(task, limit="2026-07-01", overdue=(), services=None, **changes):
+    """The ``marks`` and the ``defers`` of the second job."""
     wipers, _ = _floating()
     plan = _plan(
-        [{**wipers, **changes}], [task], date_limits={"j": limit}, overdue=overdue
+        [{**wipers, **changes}],
+        [task],
+        services,
+        date_limits={"j": limit},
+        overdue=overdue,
     )
-    return plan["defers"]
+    return plan["marks"], plan["defers"]
 
 
 def test_a_floating_task_with_no_history_gets_the_date_of_its_job() -> None:
     _, task = _floating()
     due_now = {**_bare(task), "next_due": "2026-03-01T09:00:00+01:00"}
-    step = {"task_id": "t2", "until": "2026-07-01T12:00:00+02:00"}
-    assert _defers(due_now) == [step]
-    assert _defers({**due_now, "next_due": None}) == [step]
-    assert _defers({**due_now, "next_due": step["until"]}) == []
-    # A user moved the date later. It stays until the interval changes.
-    later = {**due_now, "next_due": "2026-08-01T12:00:00+02:00"}
-    assert _defers(later) == []
-    assert _defers(later, interval_months=4) == [step]
-    assert _defers(later, name="Other") == []
-    # The job is due, or the task has a history, which gives its date.
-    assert _defers(due_now, overdue={"j"}) == []
-    assert _defers(due_now, limit=None) == []
-    assert _defers({**due_now, "completions": [SEED]}) == []
-    assert _defers({**due_now, "skips": [{"ts": "x"}]}) == []
-    assert _defers(due_now, interval_distance=5000.0) == []
+    mark = {"task_id": "t2", "date": "2026-07-01"}
+    step = {
+        "item_id": "j",
+        "task_id": "t2",
+        "until": "2026-07-01T12:00:00+02:00",
+        "mark": mark,
+    }
+    assert _due_steps(due_now) == ([], [step])
+    assert _due_steps(due_now, hk_due=None) == ([], [step])
+    # It is sent 1 time. After that, a user can select another date in Home Keeper.
+    assert _due_steps(due_now, hk_due=mark) == ([], [])
+    # A new date of the job, or a new task, gets its date.
+    assert _due_steps(due_now, hk_due={**mark, "date": "2026-06-01"}) == ([], [step])
+    assert _due_steps(due_now, hk_due={**mark, "task_id": "t1"}) == ([], [step])
+    assert _due_steps(due_now, hk_due=mark, name="Other") == ([], [])
+    # A new interval makes the job due now, and Home Keeper drops the date.
+    clear = ([{"item_id": "j"}], [])
+    assert _due_steps(due_now, limit=None, hk_due=mark, interval_months=4) == clear
+    assert _due_steps(due_now, limit=None, interval_months=4) == ([], [])
+    # The job is due.
+    assert _due_steps(due_now, overdue={"j"}, hk_due=mark) == ([], [])
+    assert _due_steps(due_now, limit=None) == ([], [])
+
+
+def test_a_history_gives_the_due_date_and_ends_the_mark() -> None:
+    _, task = _floating()
+    bare = _bare(task)
+    mark = {"task_id": "t2", "date": "2026-07-01"}
+    ended = ([{"item_id": "j"}], [])
+    done = {**bare, "completions": [SEED]}
+    skipped = {**bare, "skips": [{"ts": "x"}]}
+    new = {"s": _service(items=["j"])}
+    for task, more in (
+        (done, {}),
+        (skipped, {}),
+        (bare, {"services": new}),
+        (bare, {"interval_distance": 5000.0}),
+    ):
+        assert _due_steps(task, hk_due=mark, **more) == ended
+        assert _due_steps(task, **more) == ([], [])
 
 
 def test_a_user_changes_the_start_in_home_keeper() -> None:
@@ -424,12 +490,51 @@ def test_an_edit_sends_only_what_is_different() -> None:
         "ts": TS,
         "move_to": None,
         "fields": None,
+        "old_cost": None,
         "seen": _seen(items=["i"]),
     }
     (gone,), _ = _edited(None)
     assert gone == same
     (moved,), _ = _edited(SAME, date="2026-02-01")
     assert moved["move_to"] == "2026-02-01T12:00:00+01:00" and not moved["fields"]
+
+
+def test_a_start_keeps_what_a_user_wrote_in_it() -> None:
+    wrote = {"cost": 9.0, "note": "Own", "who": "person.ann", "photo": "p.jpg"}
+    task = _linked(baseline=621.4)
+    task["completions"] = [{**SEED, **wrote}]
+    start = {"date": "2026-01-01", "reading": 621.4}
+    (step,) = _plan([_item(hk_task_id="t1", start=start)], [task])["edits"]
+    assert step["fields"] == {**wrote, "reading": 621.4}
+    given = {**start, "reading": None, "done": True}
+    (step,) = _plan([_item(hk_task_id="t1", start=given)], [task])["edits"]
+    assert step["fields"] == wrote
+
+
+@pytest.mark.parametrize(
+    ("have", "old", "sent"),
+    [
+        # The cost of a user stays. The one of the service, or its old one, goes.
+        (55.0, None, {"cost": 55.0}),
+        (55.0, 70.0, {"cost": 55.0}),
+        (80.0, None, {}),
+        (70.0, 70.0, {}),
+        (None, 70.0, {}),
+    ],
+)
+def test_the_cost_of_the_second_job(have, old, sent) -> None:
+    wipers, task = _floating()
+    done = {"task_id": "t2", "ts": TS, "edit": True, "old_cost": old}
+    first = {"task_id": "t1", "ts": TS}
+    task["completions"] = [{"ts": TS, "cost": have}]
+    oil = _linked()
+    oil["completions"].append({"ts": TS, **SAME})
+    service = _service(
+        items=["i", "j"], notes="New", hk_completions={"i": first, "j": done}
+    )
+    plan = _plan([_item(hk_task_id="t1"), wipers], [oil, task], {"s": service})
+    (step,) = [s for s in plan["edits"] if s["item_id"] == "j"]
+    assert step["fields"] == {"note": "New", **sent} and step["old_cost"] == old
 
 
 def test_an_edit_sends_each_field_because_home_keeper_clears_the_others() -> None:

@@ -104,6 +104,7 @@ def test_build_item_and_update() -> None:
         "start": {"date": "2026-03-01", "reading": 5000.0, "done": False},
         "last_done": None,
         "hk_task_id": None,
+        "hk_due": None,
         "notified": None,
         "parts": [],
     }

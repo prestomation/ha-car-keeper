@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import logging
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -622,14 +622,17 @@ class CarStore:
             for k, v in (service.get("hk_completions") or {}).items()
             if k not in gone
         }
-        if history.completion_view(new) != history.completion_view(service):
-            self._mark_edited(new)
+        seen = history.completion_view(service)
+        if history.completion_view(new) != seen:
+            self._mark_edited(new, seen)
         for item_id, completion in (hk_completions or {}).items():
             mine = (service.get("hk_completions") or {}).get(item_id) or {}
             # A change of the user that is not in Home Keeper yet still goes there.
             # So does the reading that goes when the date of a service changes.
             is_open = mine.get("edit") or ("reading" in changed) > ("reading" in data)
             edit = {"edit": True} if is_open else {}
+            if "old_cost" in mine:
+                edit["old_cost"] = mine["old_cost"]
             new["hk_completions"][item_id] = {**completion, **edit}
         if origin != HOME_KEEPER_ORIGIN:
             self._queue_undo(service, gone)
@@ -682,10 +685,16 @@ class CarStore:
         ]
 
     @staticmethod
-    def _mark_edited(service: dict[str, Any]) -> None:
-        """Ask the sync to write the Home Keeper completions of *service* again."""
+    def _mark_edited(
+        service: dict[str, Any], seen: Mapping[str, Any] | None = None
+    ) -> None:
+        """Ask the sync to write the Home Keeper completions of *service* again.
+
+        *seen* is the service before its change (``history.completion_view``).
+        """
+        now = history.completion_view(service)
         for completion in (service.get("hk_completions") or {}).values():
-            completion["edit"] = True
+            history.mark_edited(completion, seen or now, now)
 
     def _queue_stock(
         self, before: list[dict[str, Any]], after: list[dict[str, Any]]
@@ -724,8 +733,9 @@ class CarStore:
             self._queue_undo_of(completion)
         else:
             out = dict(completion)
-            if seen is not None and seen != history.completion_view(service):
-                out["edit"] = True
+            now = history.completion_view(service)
+            if seen is not None and seen != now:
+                history.mark_edited(out, seen, now)
             service.setdefault("hk_completions", {})[item_id] = out
             if completion.get("open"):
                 return

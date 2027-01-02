@@ -85,6 +85,17 @@ def test_refresh_gives_a_last_service_with_no_reading_the_best_one() -> None:
     assert reading(rows={"s": _service(), "o": near}) == 5.0
 
 
+def test_mark_edited_keeps_the_first_cost() -> None:
+    done = {"ts": "x"}
+    h.mark_edited(done, {"cost": 5.0}, {"cost": 5.0})
+    assert done == {"ts": "x", "edit": True}
+    h.mark_edited(done, {"cost": None}, {"cost": 5.0})
+    assert done == {"ts": "x", "edit": True}
+    h.mark_edited(done, {"cost": 5.0}, {"cost": None})
+    h.mark_edited(done, {"cost": 7.0}, {"cost": 9.0})
+    assert done == {"ts": "x", "edit": True, "old_cost": 5.0}
+
+
 def test_completion_view_is_a_copy() -> None:
     service = _service(notes="N", who=None, cost=3, shop="Ann's")
     view = h.completion_view(service)
