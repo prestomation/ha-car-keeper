@@ -10,8 +10,8 @@ is the single source of truth (see `RELEASE.md`).
 ### Fixed
 
 - **Odometer after correction.** If you correct or delete a service with a wrong reading, the
-  odometer of the car now goes back too. If you deleted such a service with an earlier version, use
-  **Correct odometer** 1 time.
+  odometer of the car now goes back too. An odometer that an earlier version left wrong still
+  needs **Correct odometer**.
 - **Double tap on Done.** 2 fast taps on **Done** or **Save** now log 1 service. Before, they
   logged 2.
 - **Name in Home Keeper.** A new task or appliance from Car Keeper now shows "Managed by Car
