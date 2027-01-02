@@ -95,10 +95,10 @@ from the unit system of Home Assistant (`CarStore.load`). The Cars tab and
 - `document.py` has the rules of each change of a car, a job, a service record or a reading.
   Each function changes the document and returns the events. 1 model test drives all of them.
 - `document.update_car` applies the fields, then the odometer source, then the unit.
-- `document.set_settings` puts the `templates` of a call on top of the stored ones.
+- `document.set_settings` puts the `templates` of a call on top of the stored ones. Each starter
+  job keeps an interval. An update that changes no field fires no event.
 - `document.import_plan` writes an import. A service that it changes gets `edit: true`, or an
   entry in `sync.undo` for a job that goes. An import moves no stock.
-- An update that changes no field fires no event.
 - `document.change_unit` converts each distance of a car 1 time, also in the due points of
   `notified`. So a change of the unit fires no second due event.
 - `document.delete_car` deletes the items, the service records and the readings of the car,
