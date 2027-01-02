@@ -10,6 +10,7 @@ document in place and returns the events of the change, in order.
   takes it off its service records, which stay.
 - Each change of a service record or a reading computes ``last_done`` again.
 - The reading of a service follows its service, and the odometer is the last reading.
+  A reading that Car Keeper took from the odometer follows it too.
 - A change of a service that Home Keeper must follow goes in the ``sync`` queues, or
   gets ``edit: true`` on its completions. A change from Home Keeper queues no undo.
 - An import that changes a service changes its Home Keeper completions too.
@@ -22,6 +23,7 @@ code.
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -271,13 +273,67 @@ def _follow_service(
     before = state["readings"].get(car_id) or []
     after = readings.follow_service(before, old, _rows(state, "services", car_id))
     state["readings"][car_id] = after
+    fired: list[Event] = []
     odometer = readings.last_reading(car["odometer"], before, after)
-    if odometer is None:
-        return []
-    car = {**car, "odometer": odometer}
-    state["cars"][car_id] = car
-    last = after[-1] if after else {"value": None, "source": None}
-    return [(EVENT_ODOMETER_UPDATED, events.odometer_event_data(car, last, origin))]
+    if odometer is not None:
+        car = {**car, "odometer": odometer}
+        state["cars"][car_id] = car
+        last = after[-1] if after else {"value": None, "source": None}
+        data = events.odometer_event_data(car, last, origin)
+        fired.append((EVENT_ODOMETER_UPDATED, data))
+    return fired + _follow_odometer(state, car_id, before, after, origin=origin)
+
+
+def _follow_odometer(
+    state: dict[str, Any],
+    car_id: str,
+    before: list[dict[str, Any]],
+    after: list[dict[str, Any]],
+    *,
+    origin: str | None,
+) -> list[Event]:
+    """Change the readings that Car Keeper took from the odometer.
+
+    The readings of the car went from *before* to *after*. A service with no typed
+    reading has the odometer of its time (``models.FILLED``), and a new job counts from
+    the odometer of its day. With a wrong value there, a job is due much too late.
+    """
+    fired: list[Event] = []
+    for service in _rows(state, "services", car_id):
+        logged = service.get("logged")
+        if not service.get(models.FILLED) or not logged:
+            continue
+        old = readings.value_at(before, logged)
+        value = readings.value_at(after, logged)
+        if value == old or not readings.is_same(service["reading"], old):
+            continue
+        new = {**copy.deepcopy(service), "reading": value}
+        if value is None:
+            del new[models.FILLED]
+        mark_edited(new, history.completion_view(service))
+        state["services"][service["id"]] = new
+        data = events.service_event_data(new, origin)
+        fired.append((EVENT_SERVICE_UPDATED, events.changed_data(data, ["reading"])))
+    gone = [r for r in before if r not in after]
+    for item in _rows(state, "items", car_id):
+        start = item.get("start") or {}
+        reading = start.get("reading")
+        taken = [
+            r["ts"]
+            for r in gone
+            if readings.is_same(reading, r["value"])
+            and str(r["ts"])[:10] <= start["date"]
+        ]
+        if start.get("done") or not taken:
+            continue
+        value = readings.value_at(after, taken[-1])
+        if value == reading:
+            continue
+        new = {**item, "start": {**start, "reading": value}}
+        state["items"][item["id"]] = new
+        data = events.item_event_data(new, origin)
+        fired.append((EVENT_ITEM_UPDATED, events.changed_data(data, ["start"])))
+    return fired
 
 
 def correct_odometer(
@@ -754,6 +810,7 @@ def import_plan(
     of the user. The parts of an import are history, so they move no stock.
     """
     before = state["services"]
+    corrected = []
     state.update(import_export.apply_plan(state, plan))
     for service_id, service in state["services"].items():
         old = before.get(service_id)
@@ -772,9 +829,11 @@ def import_plan(
         if seen != history.completion_view(service):
             mark_edited(service, seen)
         if service["reading"] != old["reading"]:
-            # The import has 1 event, also for an odometer that moves.
-            _follow_service(state, old, origin=origin)
-            refresh_last_done(state, service["car_id"])
+            corrected.append(old)
+    for old in corrected:
+        # The import has 1 event, also for an odometer that moves.
+        _follow_service(state, old, origin=origin)
+        refresh_last_done(state, old["car_id"])
     counts = plan["report"]["counts"]
     return [(EVENT_DATA_IMPORTED, events.data_imported_event_data(counts, origin))]
 

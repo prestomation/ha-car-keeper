@@ -2,7 +2,7 @@
 // machine and against a set. 1 key never has 2 actions in flight, and another key never
 // waits for it.
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { flightStep, InFlight } from '../src/inflight.ts';
 
 const KEYS = ['done:a', 'done:b', 'odometer'];
@@ -75,6 +75,30 @@ describe('the actions in flight', () => {
     expect([await first, await other]).toEqual(['one', 'two']);
     void flights.run('done:a', action);
     expect(replies.length).toBe(3);
+  });
+
+  it('hold the key for some time after the tap', async () => {
+    vi.useFakeTimers();
+    try {
+      const flights = new InFlight();
+      const slow = () => new Promise((resolve) => setTimeout(() => resolve('slow'), 300));
+      const first = flights.run('a', slow, 1000);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await first).toBe('slow');
+      await vi.advanceTimersByTimeAsync(699);
+      expect(await flights.run('a', async () => 1, 1000)).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await flights.run('a', async () => 1, 1000)).toBe(1);
+      // An error ends the key at once, and so does a reply that took longer.
+      const bad = () => Promise.reject(new Error('no'));
+      await expect(flights.run('b', bad, 1000)).rejects.toThrow('no');
+      const late = flights.run('b', slow, 200);
+      await vi.advanceTimersByTimeAsync(300);
+      await late;
+      expect(await flights.run('b', async () => 2)).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('start again after an error', async () => {

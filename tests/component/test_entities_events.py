@@ -279,6 +279,29 @@ async def test_the_odometer_follows_a_sensor(hass, setup_entry, call) -> None:
     assert store.state["cars"][car["id"]]["odometer"]["value"] == 144.8
 
 
+async def test_a_corrected_service_reads_the_sensor_again(
+    hass, setup_entry, call
+) -> None:
+    """The sensor was below the wrong reading, and its state does not change now."""
+    unit = {"unit_of_measurement": "km"}
+    hass.states.async_set("sensor.odo", "41000", unit)
+    sensor = {"odometer_source": "entity", "odometer_entity_id": "sensor.odo"}
+    car = await _car(hass, call, odometer=None, unit="km", **sensor)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    wrong = {"car_id": car["id"], "items": [], "reading": 418000}
+    job = {"car_id": car["id"], "name": "Oil", "interval_months": 6}
+    wrong["items"] = [(await call("add_item", job))["item"]["id"]]
+    service = (await call("log_service", wrong))["service"]
+    hass.states.async_set("sensor.odo", "41850", unit)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    odometer = setup_entry.runtime_data.store.state["cars"][car["id"]]
+    assert odometer["odometer"]["value"] == 418000
+    await call("delete_service", {"service_id": service["id"]})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    odometer = setup_entry.runtime_data.store.state["cars"][car["id"]]
+    assert odometer["odometer"]["value"] == 41850
+
+
 async def test_websocket_twin_and_state(hass, setup_entry, call, ws) -> None:
     car = await _car(hass, call, vin="VIN9")
     user = await ws("user")

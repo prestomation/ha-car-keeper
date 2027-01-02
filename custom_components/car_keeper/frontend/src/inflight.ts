@@ -26,15 +26,28 @@ export function flightStep(flights: Flights, event: FlightEvent): FlightStep {
 export class InFlight {
   private _flights: Flights = [];
 
-  /** Run *action*, or do nothing while the action of *key* runs. An error also ends it. */
-  async run<T>(key: string, action: () => Promise<T>): Promise<T | undefined> {
+  /**
+   * Run *action*, or do nothing while the action of *key* runs. An error ends it at once.
+   * *hold* keeps the key for that many ms after the tap, for a button that stays on the
+   * page: a fast reply can come before the second tap of a double tap.
+   */
+  async run<T>(key: string, action: () => Promise<T>, hold = 0): Promise<T | undefined> {
     const { flights, runs } = flightStep(this._flights, { type: 'start', key });
     this._flights = flights;
     if (!runs) return undefined;
-    try {
-      return await action();
-    } finally {
+    const end = (): void => {
       this._flights = flightStep(this._flights, { type: 'end', key }).flights;
+    };
+    const tapped = Date.now();
+    try {
+      const reply = await action();
+      const left = tapped + hold - Date.now();
+      if (left > 0) setTimeout(end, left);
+      else end();
+      return reply;
+    } catch (err) {
+      end();
+      throw err;
     }
   }
 }

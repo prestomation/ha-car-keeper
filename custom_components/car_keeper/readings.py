@@ -303,16 +303,50 @@ def merge(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any
     return add(rows, new)
 
 
+def value_at(rows: Iterable[Mapping[str, Any]], ts: Any) -> float | None:
+    """The odometer at the time *ts*: the last reading of *rows* at or before it."""
+    known = [r for r in rows if moment(r["ts"]) <= moment(ts)]
+    return known[-1]["value"] if known else None
+
+
+def is_same(value: float | None, other: float | None) -> bool:
+    """Whether 2 values are the same but for the rounding of a conversion."""
+    if value is None or other is None:
+        return value is other
+    return abs(value - other) <= _ROUNDING
+
+
 def _has(
     row: Mapping[str, Any], service: Mapping[str, Any], value: float | None
 ) -> bool:
     """Whether *row* is the reading *value* that *service* stored."""
     return (
         row["source"] == SERVICE
-        and value is not None
         and moment(row["ts"]) == moment(service["logged"])
-        and abs(row["value"] - value) <= _ROUNDING
+        and is_same(row["value"], value)
     )
+
+
+def _row_of(
+    rows: list[dict[str, Any]],
+    old: Mapping[str, Any],
+    services: Iterable[Mapping[str, Any]],
+) -> dict[str, Any] | None:
+    """The reading that the service *old* stored.
+
+    An earlier version let the reading stay after an edit of the service. So a reading
+    with another value is the one of *old* too, if no other service has it.
+    """
+    mine = [r for r in rows if _has(r, old, old.get("reading"))]
+    if not mine and not old.get(FILLED):
+        others = [s for s in services if s["id"] != old["id"] and s.get("logged")]
+        mine = [
+            r
+            for r in rows
+            if _has(r, old, r["value"])
+            and not any(_has(r, s, s.get("reading")) for s in others)
+        ]
+    return mine[0] if mine else None
 
 
 def _fits(rows: list[dict[str, Any]], new: dict[str, Any]) -> bool:
@@ -346,21 +380,22 @@ def follow_service(
     """
     if not old.get("logged"):
         return rows
-    mine = next((r for r in rows if _has(r, old, old.get("reading"))), None)
+    services = list(services)
+    mine = _row_of(rows, old, services)
     out = [r for r in rows if r is not mine]
     for service in sorted(services, key=lambda s: moment(s.get("logged"))):
         value = service.get("reading")
         if value is None or service.get(FILLED) or not service.get("logged"):
             continue
-        is_same = service["id"] == old["id"]
+        is_old = service["id"] == old["id"]
         is_hidden = (
             mine is not None
             and value <= mine["value"]
             and moment(service["logged"]) >= moment(old["logged"])
         )
-        if not (is_same or is_hidden) or any(_has(r, service, value) for r in out):
+        if not (is_old or is_hidden) or any(_has(r, service, value) for r in out):
             continue
-        by = mine["by"] if is_same and mine else None
+        by = mine["by"] if is_old and mine else None
         new = reading(value, service["logged"], SERVICE, by)
         if _fits(out, new):
             out = add(out, new)
@@ -373,15 +408,19 @@ def last_reading(
     """The odometer after its readings went from *old* to *new*, or None for no change.
 
     The last reading is the odometer. With no reading left, the odometer has no value.
-    An odometer that is newer than each reading of *old* stays.
+    An odometer that is newer than each reading of *old* stays. An import can give an
+    odometer with no reading. Then only a newer and higher reading moves it.
     """
     last = new[-1] if new else {"ts": None, "value": None}
-    updated = odometer.get("updated")
-    if (
-        old == new
-        or (old and updated and moment(updated) > moment(old[-1]["ts"]))
-        or (odometer["value"], updated) == (last["value"], last["ts"])
-    ):
+    value, updated = odometer["value"], odometer.get("updated")
+    if old == new or (value, updated) == (last["value"], last["ts"]):
+        return None
+    if old:
+        stays = bool(updated) and moment(updated) > moment(old[-1]["ts"])
+    else:
+        is_later = not updated or moment(last["ts"]) > moment(updated)
+        stays = value is not None and not (is_later and last["value"] > value)
+    if stays:
         return None
     return {
         **copy.deepcopy(odometer),

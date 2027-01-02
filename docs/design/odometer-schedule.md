@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: fbb7b729ef66
+source_hash: baf2b3cde0e0
 ---
 
 # Odometer and due rule
@@ -59,6 +59,8 @@ a delete, the old reading goes away, and the new one comes in at the time of the
 service that the old reading hid gets its own reading. Each one must be above the reading before
 it and not above the one after it. `readings.last_reading` then gives the odometer: the last
 reading that is left, or no value. A newer reading stays the odometer.
+`document._follow_odometer` then corrects the copies: a reading that Car Keeper filled in, and the
+start of a job with no service. A bound sensor gives its value again.
 
 `OdometerFollower` (`odometer.py`) copies the state of each bound sensor into the store, and
 shows the repair issue `odometer_decreased_<car id>`. A correction deletes it. When the

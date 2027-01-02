@@ -171,8 +171,11 @@ export class CarKeeperGarageCard extends BaseCard {
   }
 }
 
+/** A second tap on Done in this time, in ms, is a double tap. */
+export const DOUBLE_TAP_MS = 1000;
+
 export class CarKeeperCarCard extends BaseCard {
-  /** A second tap on a button waits for the reply and the new state of the first. */
+  /** A second tap on a button does nothing until the first one is done. */
   private _flights = new InFlight();
 
   setConfig(config: CardConfig): void {
@@ -203,7 +206,8 @@ export class CarKeeperCarCard extends BaseCard {
     const car = this._car();
     if (!target || !car || !this._hass) return;
     const { act, id } = target.dataset;
-    await this._flights.run(`${act}:${id}`, () => this._act(act, id, car));
+    const hold = act === 'done' ? DOUBLE_TAP_MS : 0;
+    await this._flights.run(`${act}:${id}`, () => this._act(act, id, car), hold);
   }
 
   private async _act(act: string | undefined, id: string | undefined, car: Rec): Promise<void> {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../src/card-index.ts';
-import { cleanConfig } from '../src/card.ts';
+import { cleanConfig, DOUBLE_TAP_MS } from '../src/card.ts';
 import { fakeHass, flush } from './fake-hass.js';
 import GARAGE from './fixtures/garage.json';
 
@@ -13,6 +13,9 @@ function mount(tag, config, opts = {}) {
   const $ = (sel) => el.shadowRoot.querySelector(sel);
   return { el, fake, $ };
 }
+
+/** Wait until a tap on Done is no double tap. */
+const later = () => new Promise((resolve) => setTimeout(resolve, DOUBLE_TAP_MS + 50));
 
 describe('cards', () => {
   it('are in the card picker', () => {
@@ -193,6 +196,11 @@ describe('car card', () => {
     ]);
     for (const reply of replies) reply({});
     await flush();
+    // The second tap of a double tap can come after a fast reply.
+    oil().click();
+    await flush();
+    expect(fake.calls('log_service').length).toBe(2);
+    await later();
     oil().click();
     await flush();
     expect(fake.calls('log_service').length).toBe(3);
@@ -208,6 +216,7 @@ describe('car card', () => {
     $('[data-k="done-civic-engine_oil"]').click();
     await flush();
     expect($('[role="status"]').textContent).toBe('Not now.');
+    await later();
     $('[data-k="done-civic-engine_oil"]').click();
     await flush();
     expect($('[role="status"]').textContent).toBe('Service logged');

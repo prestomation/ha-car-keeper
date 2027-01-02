@@ -185,14 +185,44 @@ class DocumentMachine(RuleBasedStateMachine):
             self.metres[key] = units.convert(value, unit, "m")
         self.slack[car_id] = 0.0
 
-    def _service_event(self, fired: list, name: str, car_id: str, before: dict) -> None:
-        """*fired* has *name*, and the odometer event if the odometer moved."""
+    def _service_event(
+        self, fired: list, name: str, service_id: str, old: dict
+    ) -> None:
+        """*fired* has *name*, and an event for each record that followed the change.
+
+        The odometer can move. A reading that Car Keeper took from it then moves too, in
+        another service or in the start of a job. *old* is the document before.
+        """
+        car_id = old["services"][service_id]["car_id"]
+        before = old["cars"][car_id]["odometer"]
         after = self.state["cars"][car_id]["odometer"]
         is_moved = (after["value"], after["updated"]) != (
             before["value"],
             before["updated"],
         )
-        self._event(fired, name, *["odometer_updated"] * is_moved)
+        filled = [
+            i
+            for i, row in self.state["services"].items()
+            if i != service_id and row["reading"] != old["services"][i]["reading"]
+        ]
+        starts = [
+            i
+            for i, row in self.state["items"].items()
+            if row["start"] != old["items"][i]["start"]
+        ]
+        self._event(
+            fired,
+            name,
+            *["odometer_updated"] * is_moved,
+            *["service_updated"] * len(filled),
+            *["item_updated"] * len(starts),
+        )
+        for i in filled:
+            assert old["services"][i]["reading_filled"] is True
+            for done in self.state["services"][i]["hk_completions"].values():
+                assert done["edit"] is True
+        for i in starts:
+            assert old["items"][i]["start"]["done"] is False
         if is_moved:
             last = self.state["readings"][car_id][-1]
             assert fired[1][1]["value"] == last["value"]
@@ -625,7 +655,7 @@ class DocumentMachine(RuleBasedStateMachine):
             mine = st.sampled_from(self._items_of(old["car_id"]))
             change = {"items": data.draw(st.lists(mine, unique=True))}
         waiting = copy.deepcopy(self.state["sync"]["undo"])
-        odometer = copy.deepcopy(self.state["cars"][old["car_id"]]["odometer"])
+        before = copy.deepcopy(self.state)
         fired = document.update_service(
             self.state,
             service_id,
@@ -647,7 +677,7 @@ class DocumentMachine(RuleBasedStateMachine):
         if fired is None:
             assert new == old
             return
-        self._service_event(fired, "service_updated", old["car_id"], odometer)
+        self._service_event(fired, "service_updated", service_id, before)
         for item_id, done in new["hk_completions"].items():
             had = old["hk_completions"][item_id]
             assert done == _marked(had, old, new)
@@ -663,11 +693,11 @@ class DocumentMachine(RuleBasedStateMachine):
             self.there -= {d["ts"] for d in done}
         waiting = len(self.state["sync"]["undo"])
         car_id = self.state["services"][service_id]["car_id"]
-        odometer = copy.deepcopy(self.state["cars"][car_id]["odometer"])
+        before = copy.deepcopy(self.state)
         fired = document.delete_service(
             self.state, service_id, origin=None if is_ours else "home_keeper"
         )
-        self._service_event(fired, "service_removed", car_id, odometer)
+        self._service_event(fired, "service_removed", service_id, before)
         assert service_id not in self.state["services"]
         queued = len(self.state["sync"]["undo"]) - waiting
         assert queued == (len(done) if is_ours else 0)
@@ -694,7 +724,7 @@ class DocumentMachine(RuleBasedStateMachine):
         old = copy.deepcopy(self.state["services"][service_id])
         mine = old["hk_completions"][item_id]
         ts = mine["ts"]
-        odometer = copy.deepcopy(self.state["cars"][old["car_id"]]["odometer"])
+        before = copy.deepcopy(self.state)
         if back is not None:
             # A move to a time that no other completion has.
             when = self.now - dt.timedelta(days=back, microseconds=next(self.ids) + 1)
@@ -717,7 +747,7 @@ class DocumentMachine(RuleBasedStateMachine):
             assert fired == [] and done["edit"] is True
             return
         if fired:
-            self._service_event(fired, "service_updated", old["car_id"], odometer)
+            self._service_event(fired, "service_updated", service_id, before)
         assert new["notes"] == values.get("note", "")
         if back is not None:
             assert new["date"] == when.date().isoformat()
@@ -920,6 +950,20 @@ class DocumentMachine(RuleBasedStateMachine):
             assert times == sorted(times)
             assert rows[-1]["value"] == car["odometer"]["value"]
             assert rows[-1]["ts"] == car["odometer"]["updated"]
+
+    @invariant()
+    def a_filled_reading_is_the_odometer_of_its_time(self) -> None:
+        """A wrong odometer leaves no copy in a service."""
+        for service in self.state["services"].values():
+            if not service.get("reading_filled"):
+                continue
+            logged = dt.datetime.fromisoformat(service["logged"])
+            known = [
+                r["value"]
+                for r in self.state["readings"][service["car_id"]]
+                if dt.datetime.fromisoformat(r["ts"]) <= logged
+            ]
+            assert service["reading"] == known[-1]
 
     @invariant()
     def each_reading_of_a_service_has_its_service(self) -> None:
@@ -1325,6 +1369,93 @@ def test_a_service_that_the_wrong_one_hid_moves_the_odometer() -> None:
         (41000, "09"),
         (41900, "10"),
     ]
+
+
+def test_the_copies_of_a_wrong_odometer_go_back_too() -> None:
+    """A job that counts from 418,000 km is never due."""
+    state = _odometer_state()
+    _log(state, "s", 9, reading=_WRONG)
+    done = {"j": {"task_id": "t", "ts": "x"}}
+    _log(state, "filled", 10, items=["j"])
+    state["services"]["filled"]["hk_completions"] = done
+    car = state["cars"]["c"]
+    for item_id, data in (
+        ("new", {"interval_months": 1}),
+        ("given", {"interval_months": 1, "last_date": "2026-10-05"}),
+    ):
+        state["items"][item_id] = models.build_item(
+            {"name": item_id, **data}, item_id=item_id, car=car, today="2026-10-05"
+        )
+    _log(state, "typed", 11, items=["i"], reading=_WRONG + 5)
+    fired = document.update_service(
+        state, "s", {"reading": _TRUE}, today="2026-10-06", origin="x"
+    )
+    assert _names(fired) == ["service_updated", "service_updated", "item_updated"]
+    assert all(data["origin"] == "x" for _, data in fired)
+    assert fired[1][1]["service_id"] == "filled"
+    assert fired[1][1]["changed_fields"] == ["reading"]
+    assert fired[2][1]["item_id"] == "new"
+    assert fired[2][1]["changed_fields"] == ["start"]
+    service = state["services"]["filled"]
+    assert service["reading"] == _TRUE and service["reading_filled"] is True
+    assert service["hk_completions"]["j"]["edit"] is True
+    assert state["items"]["j"]["last_done"]["reading"] == _TRUE
+    assert state["items"]["new"]["start"]["reading"] == _TRUE
+    # The user gave the last date, so the start is a real service. It stays.
+    assert state["items"]["given"]["start"]["reading"] == _WRONG
+
+
+def test_a_filled_reading_goes_with_the_only_reading() -> None:
+    state = _odometer_state(None)
+    _log(state, "s", 9, reading=_WRONG)
+    _log(state, "filled", 10)
+    document.delete_service(state, "s")
+    service = state["services"]["filled"]
+    assert service["reading"] is None and "reading_filled" not in service
+
+
+def test_an_edit_before_this_rule_left_a_wrong_reading() -> None:
+    """The reading of an edited service stayed in the earlier versions."""
+    for change in ({"reading": 41700.0}, None):
+        state = _odometer_state()
+        _log(state, "s", 9, reading=_WRONG)
+        _log(state, "other", 9, reading=100.0)
+        state["services"]["s"]["reading"] = _TRUE
+        if change:
+            document.update_service(state, "s", change, today="2026-10-06")
+        else:
+            document.delete_service(state, "s")
+        want = 41700 if change else 41000
+        assert state["cars"]["c"]["odometer"]["value"] == want
+        assert state["readings"]["c"][-1]["value"] == want
+    # The reading of another service with the same time stays.
+    state = _odometer_state()
+    _log(state, "low", 9, reading=100.0)
+    _log(state, "s", 9, reading=_TRUE)
+    document.delete_service(state, "low")
+    assert state["cars"]["c"]["odometer"]["value"] == _TRUE
+
+
+@pytest.mark.parametrize(
+    ("updated", "logged", "reading", "want"),
+    [
+        ("2026-10-04T09:00:00+02:00", "2025-01-01T09:00:00+02:00", 1100.0, 50000),
+        ("2026-10-04T09:00:00+02:00", "2026-10-05T09:00:00+02:00", 1100.0, 50000),
+        ("2026-10-04T09:00:00+02:00", "2025-01-01T09:00:00+02:00", 60000.0, 50000),
+        ("2026-10-04T09:00:00+02:00", "2026-10-05T09:00:00+02:00", 60000.0, 60000),
+        (None, "2026-10-05T09:00:00+02:00", 60000.0, 60000),
+        (None, "2026-10-05T09:00:00+02:00", 1100.0, 50000),
+    ],
+)
+def test_an_odometer_with_no_reading_stays(updated, logged, reading, want) -> None:
+    """An import can give an odometer and no readings."""
+    state = _odometer_state()
+    state["readings"]["c"] = []
+    state["cars"]["c"]["odometer"].update(value=50000.0, updated=updated)
+    _log(state, "s", 9, reading=1000.0)
+    state["services"]["s"]["logged"] = logged
+    document.update_service(state, "s", {"reading": reading}, today="2026-10-06")
+    assert state["cars"]["c"]["odometer"]["value"] == want
 
 
 def test_2_services_with_1_reading_keep_it() -> None:
