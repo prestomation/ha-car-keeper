@@ -276,6 +276,14 @@ class HomeKeeperModel:
         else:
             task["next_due"] = None
 
+    def snooze_task(self, task_id: str, until: Any, origin: str | None = None) -> None:
+        """Move the due date of a task, with no change of its history."""
+        task = self._task(task_id)
+        if task["next_due"] is None:
+            raise Refused("the task is not due")
+        task["next_due"] = self.when(until).isoformat()
+        self._event("task_snoozed", task, origin=origin)
+
     def set_task_consumable(self, task_id: str, parts: list[dict[str, Any]]) -> None:
         """Link parts to a task. A part that is not there refuses the whole list."""
         task = self._task(task_id)

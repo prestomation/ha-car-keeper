@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 286f99a9f9f2
+source_hash: f0b2066dffbf
 ---
 
 # Data model
@@ -60,7 +60,8 @@ value of the wrong type with the empty value. Storage minor version 2 runs
   fields that changed.
 - A new car gets the warning window of its unit: 1,000 km or 600 miles, and 30 days.
 - A new item counts from `start`: today and the odometer of today, or the last date and
-  reading that the admin gives.
+  reading that the admin gives. With a last date, `done` is true: the start is a real service.
+  `ts` is the time that a Home Keeper user gave its completion.
 - `last_done` is not input. It follows from the history (`history.refresh`), and a load
   computes it again.
 - `parts` of an item and `parts_used` of a service are Home Keeper parts
@@ -68,7 +69,9 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 - `hk_asset_id`, `hk_task_id`, `notified` and `hk_completions` are bookkeeping of the syncs
   and of the due check. `hk_completions` maps a job to its Home Keeper completion
   `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `guess`
-  is a reading that Car Keeper chose. `reading_filled` marks such a reading in a service.
+  is a reading that Car Keeper chose. `open` and `was` are there while a call to Home Keeper
+  runs, or after its reply was lost. `stale` is an old reading on a task that is no usage task
+  now. `reading_filled` marks such a reading in a service.
 
 ### The store
 
@@ -120,6 +123,7 @@ of an export is the first export.
 
 - The storage key `car_keeper`, the version `1.1`, the section names and the record fields.
 - The `sync` entries `{task_id, ts}` and `{asset_id, part_id, delta}`, and the value
-  `{task_id, ts, edit, guess}` of `hk_completions`. The key `gone_since` of an odometer.
+  `{task_id, ts, edit, guess, open, was, stale}` of `hk_completions`. The key `gone_since` of an
+  odometer. The keys `done` and `ts` of `start`.
 - The values of `fuel`, `kind` and the reading `source`.
 - The export `format` 1 and the keys of `data`.

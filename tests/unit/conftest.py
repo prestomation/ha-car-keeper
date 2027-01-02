@@ -52,6 +52,7 @@ _PURE_MODULES = (
     "import_export",
     "task_plan",
     "document",
+    "sync_steps",
     "presets",
     "card_resource",
     "backend_i18n",

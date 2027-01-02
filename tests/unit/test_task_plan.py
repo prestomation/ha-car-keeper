@@ -461,12 +461,14 @@ def test_completions() -> None:
         {
             **first,
             "fields": {"task_id": "t1", "cost": 80.0, "reading": 16000.0, **shared},
+            "completion": {"task_id": "t1", "ts": shared["completed_at"]},
         },
         {
             **first,
             "item_id": "j",
             "task_id": "t2",
             "fields": {"task_id": "t2", **shared},
+            "completion": {"task_id": "t2", "ts": shared["completed_at"]},
         },
     ]
     assert not any(steps for kind, steps in plan.items() if kind != "completes")
@@ -501,9 +503,16 @@ def test_completions_run_in_date_order() -> None:
     no_reading = {"s": _service(items=["i"], reading=None)}
     plan = _plan([_item(hk_task_id="t1")], [_linked()], no_reading)
     assert plan["completes"][0]["fields"]["reading"] == 1000.0
+    assert "edit" not in plan["completes"][0]["completion"]
     unknown = _item(hk_task_id="t1", start={"date": None, "reading": None})
     plan = _plan([unknown], [_linked()], no_reading)
     assert "reading" not in plan["completes"][0]["fields"]
+    # Home Keeper writes the odometer of now, so the next plan takes it out.
+    assert plan["completes"][0]["completion"]["edit"] is True
+    wipers, task = _floating()
+    only = {"s": _service(items=["j"], reading=None)}
+    (step,) = _plan([wipers], [task], only)["completes"]
+    assert "edit" not in step["completion"]
 
 
 def test_service_from_completion() -> None:

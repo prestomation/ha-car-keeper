@@ -306,8 +306,14 @@ def add_item(
     origin: str | None = None,
 ) -> list[Event]:
     """Add a maintenance item to a car."""
-    car = state["cars"][car_id]
-    item = models.build_item(data, item_id=item_id, car=car, today=today)
+    item = models.build_item(
+        data,
+        item_id=item_id,
+        car=state["cars"][car_id],
+        today=today,
+        readings=state["readings"].get(car_id) or [],
+        services=_rows(state, "services", car_id),
+    )
     return _add_items(state, [item], origin)
 
 
@@ -495,9 +501,12 @@ def mark_edited(service: dict[str, Any]) -> None:
 
 
 def _undo(state: dict[str, Any], completion: Mapping[str, Any]) -> None:
-    state["sync"]["undo"].append(
-        {"task_id": completion["task_id"], "ts": completion["ts"]}
-    )
+    # A move that waits for its reply can have the completion at 1 of 2 times.
+    state["sync"]["undo"] += [
+        {"task_id": completion["task_id"], "ts": ts}
+        for ts in (completion["ts"], completion.get("was"))
+        if ts
+    ]
 
 
 def _queue_undo(
@@ -601,6 +610,26 @@ def change_completion(
         origin=HOME_KEEPER_ORIGIN,
         hk_completions={item_id: done},
     )
+
+
+def change_start(
+    state: dict[str, Any],
+    item_id: str,
+    start: dict[str, Any],
+    *,
+    origin: str | None = None,
+) -> list[Event] | None:
+    """A Home Keeper user changed the completion for the start of a job.
+
+    Return None when nothing changes, or when the job is gone.
+    """
+    item = state["items"].get(item_id)
+    if item is None or item["start"] == start:
+        return None
+    item["start"] = start
+    refresh_last_done(state, item["car_id"])
+    data = events.item_event_data(state["items"][item_id], origin)
+    return [(EVENT_ITEM_UPDATED, events.changed_data(data, ["start"]))]
 
 
 def remove_completion(

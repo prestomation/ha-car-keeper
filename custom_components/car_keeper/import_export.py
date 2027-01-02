@@ -22,7 +22,7 @@ from typing import Any
 
 from . import history
 from .const import UNITS
-from .models import moment
+from .history import moment
 
 FORMAT = 1
 

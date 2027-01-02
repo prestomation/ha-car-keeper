@@ -131,11 +131,9 @@ class HistoryMachine(RuleBasedStateMachine):
                 known = [
                     (s["date"], s["reading"])
                     for s in self.store.values()
-                    if s["reading"] is not None
+                    if s["reading"] is not None and s["date"] <= latest["date"]
                 ]
-                before = [k for k in known if k[0] <= latest["date"]]
-                best = max(before) if before else min(known, default=(None, None))
-                reading = best[1]
+                reading = max(known, default=(None, None))[1]
             assert item["last_done"] == {
                 "date": latest["date"],
                 "reading": reading,

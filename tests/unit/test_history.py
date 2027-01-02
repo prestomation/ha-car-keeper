@@ -16,7 +16,7 @@ READINGS = [
 @pytest.mark.parametrize(
     ("day", "expected"),
     [
-        ("2026-02-28", 11000.0),  # No earlier reading: the first one after the date.
+        ("2026-02-28", None),  # A later reading is too high.
         ("2026-03-01", 11000.0),
         ("2026-04-30", 11000.0),
         ("2026-05-01", 13000.0),
@@ -51,7 +51,7 @@ def test_reading_at_drops_the_readings_that_a_correction_made_wrong() -> None:
     assert h.reading_at("2026-05-15", rows) == 11000.0
     assert h.reading_at("2026-06-01", rows) == 11000.0
     only_wrong = [READINGS[1], {**down, "value": 500.0}]
-    assert h.reading_at("2026-05-15", only_wrong) == 500.0
+    assert h.reading_at("2026-05-15", only_wrong) is None
 
 
 def _service(**kw):

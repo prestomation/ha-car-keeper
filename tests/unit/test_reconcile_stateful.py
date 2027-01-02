@@ -6,9 +6,11 @@ The rules change either side: an admin adds, edits, turns off and deletes jobs, 
 renames, converts and deletes a car. A user logs, edits and deletes services. A Home
 Keeper user completes, moves, edits, undoes and skips. A part goes, and time passes, up
 to some years. Each change of the document is the one of the store (``document.py``).
-After each rule, the sync runs ``plan_assets`` and ``plan_tasks`` and applies the steps,
-with the real ``StepLog``, until a plan is empty. A rule can make some kinds of steps
-fail for 1 pass. Then a good pass follows, or the next rule meets the half-done state.
+After each rule, the sync runs the plans of ``task_plan.py`` and the rules of
+``sync_steps.py``, as ``hk_sync.py`` does, until a plan is empty. The events of Home
+Keeper go through ``sync_steps.Completions``. A rule can make some Home Keeper calls or
+store writes fail for 1 pass, before or after they work. Then a good pass follows, or
+the next rule meets the half-done state.
 
 The rules that must be true after a pass with no error are in
 ``tests/fakes/sync_invariants.py``. Here are the ones that need the past:
@@ -17,6 +19,9 @@ The rules that must be true after a pass with no error are in
 - A job loses ``add_task`` only when the user deleted its task in Home Keeper.
 - A move or an edit in Home Keeper never changes the shop of a service.
 - The parts of all completions and the stock add up to the first stock.
+- A new service takes the parts of its job.
+- Home Keeper never says that somebody did a job when nobody did.
+- A move of the completion for a start logs no service.
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ import ex.models as models
 import ex.projections as projections
 import ex.readings as readings
 import ex.schedule as schedule
+import ex.sync_steps as sync_steps
 import ex.task_plan as tp
 import sync_invariants
 from home_keeper_model import HomeKeeperModel, Refused
@@ -42,7 +48,7 @@ from stateful import STATEFUL
 CARS = ("car", "van")
 ENTITIES = {c: f"sensor.{c}_odometer" for c in CARS}
 DEVICES = {c: f"device-{c}" for c in CARS}
-#: A kind of ``refuse_some_steps`` that is no step of a plan.
+#: A place that is no step of a plan: the queue of undos.
 UNDO = "undo"
 ENTRY = "entry"
 TZ = ZoneInfo("America/Los_Angeles")
@@ -59,6 +65,21 @@ ITEM_KINDS = st.sampled_from(
         {"kind": "date", "due_date": "2026-09-01"},
     ]
 )
+#: The actions of the sync that can fail: the Home Keeper calls and a store write.
+PLACES = (
+    UNDO,
+    "add_task",
+    "update_task",
+    "delete_task",
+    "snooze_task",
+    "set_task_consumable",
+    "set_task_meter",
+    "complete_task",
+    "move_completion",
+    "update_completion",
+    "delete_completion",
+    "set_completion",
+)
 NOTES = st.sampled_from(["", "Full service", "Old filter was dirty"])
 
 
@@ -67,8 +88,14 @@ class ReconcileMachine(RuleBasedStateMachine):
         super().__init__()
         self.now = dt.datetime(2026, 1, 5, 9, tzinfo=TZ)
         self.hk = HomeKeeperModel(
-            lambda: self.now, read=lambda entity, attribute: self._read(entity)
+            lambda: self.now,
+            read=lambda entity, attribute: self._read(entity),
+            fire=self._heard,
         )
+        self.completions = sync_steps.Completions()
+        #: What the sync does for the events of this turn.
+        self.todo: list[tuple] = []
+        self.is_in_pass = False
         self.state = models.empty_state()
         for car_id in CARS:
             self.state["cars"][car_id] = models.build_car(
@@ -86,6 +113,8 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.unsure: set[str] = set()
         self.shops: dict[str, str] = {}
         self.refuse: set[str] = set()
+        #: True when a refused action works, and only its reply does not come.
+        self.is_late = False
         #: True after a pass with an error that no good pass followed.
         self.is_half_done = False
         self.stop_after = False
@@ -95,7 +124,9 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.away: dict[tuple[str, str], dict] = {}
         #: Home Keeper gives nothing back to a part that is away.
         self.had_all_parts = True
-        self.steps = tp.StepLog()
+        self.steps = sync_steps.StepLog()
+        #: The first completion of each task, for a start: no step sent it.
+        self.seeds: dict[str, str] = {}
         #: The parts that deleted tasks took.
         self.gone = 0.0
         self.sync()
@@ -183,6 +214,10 @@ class ReconcileMachine(RuleBasedStateMachine):
             item_id=f"i{next(self.ids)}",
             car=car,
             today=self.today,
+            readings=self.state["readings"][car["id"]],
+            services=[
+                s for s in self.state["services"].values() if s["car_id"] == car["id"]
+            ],
         )
         if not known:
             item["start"]["reading"] = None
@@ -329,17 +364,32 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.sync()
 
     @precondition(lambda self: self._completions())
-    @rule(data=st.data())
-    def lose_a_completion_write(self, data) -> None:
-        """The store write after ``complete_task`` failed: the service forgets it."""
+    @rule(data=st.data(), is_old=st.booleans())
+    def lose_a_completion_write(self, data, is_old) -> None:
+        """The store write after ``complete_task`` failed.
+
+        Version 0.1.0b2 (*is_old*) wrote nothing before the call.
+        """
         task_id, ts = data.draw(st.sampled_from(self._completions()))
         service, item_id = tp.holder(self.state, task_id, ts)
         local = tp.completed_at(service, TZ)
         late = dt.datetime.fromisoformat(ts) - dt.datetime.fromisoformat(local)
+        if not self._entry(task_id, ts):
+            # A move waits for the next pass.
+            return
         if not dt.timedelta(0) <= late <= tp.LOST_WINDOW:
             # A Home Keeper user moved it. No pass writes such a completion.
             return
-        del service["hk_completions"][item_id]
+        if not is_old:
+            service["hk_completions"][item_id]["open"] = True
+        elif tp.is_start(self.state["items"][item_id], ts, TZ):
+            # Nothing says if it is the start of the job or the service.
+            return
+        else:
+            del service["hk_completions"][item_id]
+            # The first pass after the update works. With no mark and no pass, a delete
+            # of the service leaves its completion.
+            self.refuse = set()
         self.sync()
 
     @rule(data=st.data(), unit=st.sampled_from(["km", "mi"]))
@@ -392,6 +442,85 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.hk.delete_task(task_id, force=True)
         self.is_strict = False
 
+    # The events, as ``hk_sync`` follows them.
+
+    def _heard(self, event: str, data: dict) -> None:
+        if event == "task_completed":
+            found = self.completions.completed(self.state, data, TZ)
+            work = found and (self._follow, found, data)
+        elif event == "task_uncompleted":
+            undone = self.completions.uncompleted(data)
+            work = undone and (self._undo, *undone)
+        elif event == "task_completion_updated":
+            is_own = self.completions.is_own(data, data["ts"])
+            work = None if is_own else (self._edited, data)
+        else:
+            return
+        if work:
+            assert not self.is_in_pass, f"the sync follows its own {event}"
+            self.todo.append(work)
+
+    def _turn(self) -> None:
+        """The event loop runs the work of the events. An undo waits 1 turn."""
+        todo, self.todo = self.todo, []
+        for do, *args in sorted(todo, key=lambda work: work[0] == self._undo):
+            do(*args)
+
+    def _follow(self, found: tuple[str, str, str], data: dict) -> None:
+        kind, item_id, service_id = found
+        if kind == "log":
+            new_id = f"s{next(self.ids)}"
+
+            def log(service_id: str) -> list | None:
+                return document.log_completion(
+                    self.state,
+                    item_id,
+                    data,
+                    tz=TZ,
+                    service_id=service_id,
+                    today=self.today,
+                    now=self.now.isoformat(),
+                )
+
+            assert log(new_id)
+            assert log("twice") is None and "twice" not in self.state["services"]
+            self.shops[new_id] = ""
+        elif kind == "start":
+            item = self.state["items"][item_id]
+            start = tp.changed_start(self.state, item, data, TZ)
+            document.change_start(self.state, item_id, start)
+            self.seeds[data["task_id"]] = data["completed_at"]
+        else:
+            document.change_completion(
+                self.state, service_id, item_id, data, tz=TZ, today=self.today
+            )
+
+    def _edited(self, data: dict) -> None:
+        task_id, ts = data["task_id"], data["ts"]
+        item_id = sync_steps.item_id_of(data)
+        found = self.completions.held(self.state, item_id, task_id, ts, TZ)
+        entry = self._entry(task_id, ts)
+        if found and entry:
+            self._follow(found, {**entry, "task_id": task_id, "completed_at": ts})
+
+    def _undo(self, item_id: str, task_id: str, ts: str) -> None:
+        if not self.completions.is_undone(task_id, ts):
+            return
+        found = self.completions.held(self.state, item_id, task_id, ts, TZ)
+        if found is None:
+            return
+        if found[0] == "start":
+            start = tp.undone_start(self.state["items"][item_id])
+            document.change_start(self.state, item_id, start)
+            return
+        waiting = len(self.state["sync"]["undo"])
+        document.remove_completion(self.state, task_id, ts, today=self.today)
+        assert len(self.state["sync"]["undo"]) == waiting
+
+    def _entry(self, task_id: str, ts: str) -> dict | None:
+        rows = (self.hk.tasks.get(task_id) or {"completions": []})["completions"]
+        return next((c for c in rows if c["ts"] == ts), None)
+
     @precondition(lambda self: self.hk.tasks)
     @rule(data=st.data(), back=st.sampled_from([0, 0, 30, 300]))
     def user_completes_a_task(self, data, back) -> None:
@@ -400,71 +529,87 @@ class ReconcileMachine(RuleBasedStateMachine):
             return
         self.now += dt.timedelta(minutes=7)
         when = self.now - dt.timedelta(days=back)
+        before = set(self.state["services"])
         self.hk.complete_task(task_id, when, note="From Home Keeper")
-        entry = self.hk.tasks[task_id]["completions"][-1]
-        item_id = sync_invariants.item_of(self.hk.tasks[task_id])
-        event = {**entry, "task_id": task_id, "completed_at": entry["ts"]}
-        service_id = f"s{next(self.ids)}"
-
-        def log(new_id: str) -> list | None:
-            return document.log_completion(
-                self.state,
-                item_id,
-                event,
-                tz=TZ,
-                service_id=new_id,
-                today=self.today,
-                now=self.now.isoformat(),
-            )
-
-        assert log(service_id)
-        assert self.state["services"][service_id]["origin"] == "home_keeper"
-        assert log("twice") is None and "twice" not in self.state["services"]
-        self.shops[service_id] = ""
+        self._turn()
+        assert len(set(self.state["services"]) - before) == 1
         self.sync()
 
     @precondition(lambda self: self._completions())
     @rule(
         data=st.data(),
-        days=st.sampled_from([-300, -2, 0, 3]),
-        note=st.sampled_from([None, "", "Moved"]),
-        cost=st.sampled_from([None, 77.0]),
+        changes=st.lists(
+            st.tuples(
+                st.sampled_from([None, -300, -2, 0, 3]),
+                st.sampled_from([None, "", "Moved"]),
+                st.sampled_from([None, 77.0]),
+            ),
+            min_size=1,
+            max_size=3,
+        ),
     )
-    def user_changes_a_completion(self, data, days, note, cost) -> None:
-        """A move, an edit, or both, as ``hk_sync`` follows them."""
-        task_id, ts = data.draw(st.sampled_from(self._completions()))
-        service, item_id = tp.holder(self.state, task_id, ts)
-        if days:
-            new = dt.datetime.fromisoformat(ts) + dt.timedelta(days=days, seconds=13)
-            if any(
-                c["ts"] == new.isoformat()
-                for c in self.hk.tasks[task_id]["completions"]
-            ):
-                return
-            self.hk.move_completion(task_id, ts, new)
-            ts = new.isoformat()
-        if note is not None:
-            self.hk.update_completion(task_id, ts, note=note, cost=cost)
-        entry = next(c for c in self.hk.tasks[task_id]["completions"] if c["ts"] == ts)
-        done = {**entry, "task_id": task_id, "completed_at": ts}
-        document.change_completion(
-            self.state, service["id"], item_id, done, tz=TZ, today=self.today
-        )
+    def user_changes_completions(self, data, changes) -> None:
+        """Some undos (no days), moves and edits, all in 1 turn of the event loop."""
+        before = set(self.state["services"])
+        for days, note, cost in changes:
+            there = [c for c in self._completions() if self._entry(*c)]
+            if not there:
+                break
+            task_id, ts = data.draw(st.sampled_from(there))
+            if days is None:
+                self.hk.delete_completion(task_id, ts)
+                continue
+            if days:
+                new = dt.datetime.fromisoformat(ts) + dt.timedelta(
+                    days=days, seconds=13
+                )
+                if self._entry(task_id, new.isoformat()):
+                    continue
+                self.hk.move_completion(task_id, ts, new)
+                ts = new.isoformat()
+            if note is not None and not days:
+                self.hk.update_completion(task_id, ts, note=note, cost=cost)
+        self._turn()
+        assert set(self.state["services"]) <= before
         self.sync()
 
-    @precondition(lambda self: self._completions())
-    @rule(data=st.data())
-    def user_undoes_a_completion(self, data) -> None:
-        task_id, ts = data.draw(st.sampled_from(self._completions()))
-        service, item_id = tp.holder(self.state, task_id, ts)
-        others = [i for i in service["items"] if i != item_id]
-        waiting = len(self.state["sync"]["undo"])
-        self.hk.delete_completion(task_id, ts)
-        document.remove_completion(self.state, task_id, ts, today=self.today)
-        assert len(self.state["sync"]["undo"]) == waiting
-        left = self.state["services"].get(service["id"])
-        assert (left["items"] if left else []) == others
+    @precondition(lambda self: self._start_entries())
+    @rule(data=st.data(), days=st.sampled_from([None, -300, -2, 3]))
+    def user_changes_the_start(self, data, days) -> None:
+        """A user deletes or moves the completion for the start of a job."""
+        item_id, ts = data.draw(st.sampled_from(self._start_entries()))
+        item = self.state["items"][item_id]
+        before = copy.deepcopy(self.state["services"])
+        start = dict(item["start"])
+        if days is None:
+            self.hk.delete_completion(item["hk_task_id"], ts)
+        else:
+            new = dt.datetime.fromisoformat(ts) + dt.timedelta(days=days, seconds=13)
+            if self._entry(item["hk_task_id"], new.isoformat()):
+                return
+            self.hk.move_completion(item["hk_task_id"], ts, new)
+            start["date"] = tp.local_date(new.isoformat(), TZ)
+        self._turn()
+        item = self.state["items"][item_id]
+        assert self.state["services"] == before
+        assert item["start"]["date"] == start["date"]
         self.sync()
+        if days is None and item_id in self.state["items"] and not self.is_half_done:
+            assert item["hk_task_id"] not in self.hk.tasks or not self._entry(
+                item["hk_task_id"], ts
+            )
+
+    def _start_entries(self) -> list[tuple[str, str]]:
+        """The completions for a start, as ``(item_id, ts)``."""
+        return [
+            (item_id, ts)
+            for item_id, item in sorted(self.state["items"].items())
+            if (ts := self.seeds.get(str(item["hk_task_id"])))
+            and item["hk_task_id"] in self.hk.tasks
+            and self._entry(item["hk_task_id"], ts)
+            and tp.holder(self.state, item["hk_task_id"], ts) is None
+            and tp.is_start(item, ts, TZ)
+        ]
 
     @rule(data=st.data())
     def user_skips_a_task_that_is_due(self, data) -> None:
@@ -490,13 +635,80 @@ class ReconcileMachine(RuleBasedStateMachine):
     # ── The sync ─────────────────────────────────────────────────────────────
 
     @rule(
-        kinds=st.sets(st.sampled_from((UNDO, *tp.TASK_STEPS)), min_size=1, max_size=4),
+        places=st.sets(st.sampled_from(PLACES), min_size=1, max_size=4),
+        is_late=st.booleans(),
         stop_after=st.booleans(),
     )
-    def refuse_some_steps(self, kinds, stop_after) -> None:
-        """The next pass runs, but these kinds of steps fail."""
-        self.refuse = kinds
+    def refuse_some_actions(self, places, is_late, stop_after) -> None:
+        """The next pass runs, but these actions of its steps fail."""
+        self.refuse = places
+        self.is_late = is_late
         self.stop_after = stop_after
+
+    def _new_job_with_a_part(self, car_id: str) -> dict:
+        """A usage job that has its task, its parts and its links."""
+        car = self.state["cars"][car_id]
+        part = {"asset_id": car["hk_asset_id"], "part_id": "filter", "quantity": 2}
+        item = models.build_item(
+            {
+                "name": f"Job {len(self.state['items'])}",
+                "interval_distance": 5000,
+                "parts": [part],
+            },
+            item_id=f"i{next(self.ids)}",
+            car=car,
+            today=self.today,
+        )
+        self.state["items"][item["id"]] = item
+        self.wanted[item["id"]] = True
+        self.sync()
+        return item
+
+    @rule(
+        data=st.data(),
+        is_old=st.booleans(),
+        is_late=st.booleans(),
+        stop_after=st.booleans(),
+    )
+    def the_part_links_fail(self, data, is_old, is_late, stop_after) -> None:
+        """An old service gets a job with parts, or a job gets a part and a service.
+
+        The old one must take nothing from the stock, and the new one must take its
+        parts, also when Home Keeper refuses the links of the task.
+        """
+        car_id = self._draw(data, self.state["cars"])
+        other = self._new_job_with_a_part(car_id)
+        old = self._log(car_id, {"items": [other["id"]], "date": self.today})
+        self.now += dt.timedelta(minutes=5)
+        job = self._new_job_with_a_part(car_id)
+        self.refuse = {"set_task_consumable"}
+        self.is_late, self.stop_after = is_late, stop_after
+        if is_old:
+            self._change_service(old["id"], {"items": [other["id"], job["id"]]})
+        else:
+            self.now += dt.timedelta(minutes=5)
+            job["parts"] = [{**job["parts"][0], "quantity": 3}]
+            self._log(car_id, {"items": [job["id"]], "date": self.today})
+        self.sync()
+
+    @precondition(lambda self: self._completions())
+    @rule(
+        data=st.data(),
+        place=st.sampled_from(["move_completion", "update_completion"]),
+        is_late=st.booleans(),
+        is_deleted=st.booleans(),
+    )
+    def a_correction_fails(self, data, place, is_late, is_deleted) -> None:
+        """A move or an edit fails, and maybe the user then deletes the service."""
+        service_id = self._draw(data, self.state["services"])
+        day = self.now.date() - dt.timedelta(days=data.draw(st.integers(1, 9)))
+        self._change_service(service_id, {"date": day.isoformat(), "cost": 42.0})
+        self.refuse = {place}
+        self.is_late, self.stop_after = is_late, True
+        self.sync()
+        if is_deleted:
+            document.delete_service(self.state, service_id)
+        self.sync()
 
     def _want(self, item: dict) -> dict | None:
         return tp.desired_task(
@@ -552,7 +764,8 @@ class ReconcileMachine(RuleBasedStateMachine):
         assert not any(plan.values()), plan
 
     def _pass(self, refused: set[str]) -> None:
-        self.steps = tp.StepLog()
+        self.steps = sync_steps.StepLog()
+        self.is_in_pass = True
         queue = self.state["sync"]["undo"]
         for entry in list(queue):
             if UNDO in refused:
@@ -562,104 +775,117 @@ class ReconcileMachine(RuleBasedStateMachine):
                 self.hk.delete_completion(**entry, origin="car_keeper")
             queue.remove(entry)
         for self.rounds in range(1, MAX_ROUNDS + 1):
-            is_settled = not self._apply_assets()
-            plan = self.plan()
-            if is_settled and not any(
-                repr((kind, step)) not in self.steps.failed
-                for kind, steps in plan.items()
-                for step in steps
-            ):
+            assets, tasks = self.plan_assets(), self.plan()
+            assert tuple(tasks) == tp.TASK_STEPS
+            groups = (
+                (assets, sync_steps.asset_actions),
+                (tasks, sync_steps.task_actions),
+            )
+            if all(self.steps.is_done(plan, self._text) for plan, _ in groups):
                 self.steps.stuck.clear()
+                self.is_in_pass = False
                 return
-            self.apply(plan, refused)
+            for plan, actions in groups:
+                self._apply(plan, actions, refused)
         raise AssertionError(f"the sync did not settle: {self.plan()}")
 
-    def _apply_assets(self) -> bool:
-        plan = self.plan_assets()
-        for kind, steps in plan.items():
-            for step in steps:
-                if kind == "adds":
-                    self.hk.add_asset(step["fields"])
-                elif kind == "binds":
-                    self.state["cars"][step["car_id"]]["hk_asset_id"] = step["asset_id"]
-                elif kind == "updates":
-                    fields = dict(step["fields"])
-                    if "name" in fields:
-                        name = fields.pop("name")
-                        self.hk.update_managed_asset(step["asset_id"], name)
-                    self.hk.update_asset(step["asset_id"], fields)
-                else:
-                    assert kind == "releases"
-                    self.hk.update_asset(step["asset_id"], {"managed_by": None})
-        return any(plan.values())
+    @staticmethod
+    def _text(kind: str, step: dict) -> str:
+        """As ``HomeKeeperSync``: the kind and the ids."""
+        return repr((kind, {k: v for k, v in step.items() if k.endswith("_id")}))
 
-    def apply(self, plan: dict, refused: set[str]) -> None:
-        """``HomeKeeperSync._apply``: a step that fails does not stop the others."""
-        assert tuple(plan) == tp.TASK_STEPS
-        self.steps.start_plan()
-        for kind, steps in plan.items():
-            for step in steps:
-                text = repr((kind, step))
-                if self.steps.skips(kind, step, text):
-                    continue
-                try:
-                    if kind in refused:
-                        raise Refused(kind)
-                    self._step(kind, copy.deepcopy(step))
-                except Refused:
-                    if not refused:
-                        raise
-                    self.steps.failed[text] = kind
-                    self.steps.broke(kind, step)
+    def _apply(self, plan: dict, actions_of, refused: set[str]) -> None:
+        """``HomeKeeperSync._apply`` and ``_act``."""
+        for kind, step, text in self.steps.run(plan, self._text):
+            self._check_step(kind, step)
+            try:
+                with self.completions.own(kind, step):
+                    actions = actions_of(kind, copy.deepcopy(step))
+                    reply = None
+                    while True:
+                        try:
+                            action = actions.send(reply)
+                        except StopIteration:
+                            break
+                        reply = self._act(action, refused)
+            except Refused:
+                if not refused:
+                    raise
+                self.steps.broke(kind, step, text, kind)
 
-    def _hold(self, step: dict, completion: dict) -> None:
-        if step["service_id"] is not None:
-            service = self.state["services"][step["service_id"]]
-            assert step["seen"] == history.completion_view(service)
-            guess = {} if step.get("guess") is None else {"guess": step["guess"]}
-            document.set_completion(
-                self.state,
-                step["service_id"],
-                step["item_id"],
-                {**completion, **guess},
-                seen=step["seen"],
-            )
-
-    def _step(self, kind: str, step: dict) -> None:
-        hk, items = self.hk, self.state["items"]
-        if kind == "deletes":
-            self._delete_task(step["task_id"])
-        elif kind == "unlinks":
-            items[step["item_id"]]["hk_task_id"] = None
-        elif kind == "forgets":
-            document.forget_task(self.state, step["item_id"], origin="home_keeper")
-        elif kind == "adds":
-            items[step["item_id"]]["hk_task_id"] = hk.add_task(step["fields"])["id"]
-        elif kind == "binds":
-            items[step["item_id"]]["hk_task_id"] = step["task_id"]
-        elif kind in ("updates", "arms"):
-            hk.update_task(step["task_id"], step["fields"])
-        elif kind == "records":
-            self._hold(step, step["completion"])
-        elif kind == "edits":
-            ts = step["ts"]
-            if step["move_to"]:
-                hk.move_completion(step["task_id"], ts, step["move_to"])
-                ts = step["move_to"]
-            if step["fields"] is not None:
-                hk.update_completion(step["task_id"], ts, **step["fields"])
-            self._hold(step, {"task_id": step["task_id"], "ts": ts})
-        elif kind == "unseeds":
-            hk.delete_completion(**step)
-        elif kind in ("clears", "consumables"):
-            hk.set_task_consumable(**step)
-        elif kind in ("replays", "completes"):
-            fields = step["fields"]
-            hk.complete_task(**fields, origin="car_keeper")
-            self._hold(step, {"task_id": step["task_id"], "ts": fields["completed_at"]})
+    def _act(self, action, refused: set[str]) -> dict | None:
+        is_call = isinstance(action, sync_steps.Call)
+        name = action.service if is_call else action.method
+        if name in refused and not self.is_late:
+            raise Refused(name)
+        if not is_call:
+            getattr(self, f"_write_{name}")(*action.args, **action.kwargs)
+            reply = None
+        elif name == "add_task":
+            task = self.hk.add_task(action.data)
+            for entry in task["completions"]:
+                self.seeds[task["id"]] = entry["ts"]
+            reply = {"task_id": task["id"]}
+        elif name == "complete_task":
+            reply = self.hk.complete_task(**action.data)
+            self._tell_start(action.data)
+        elif name == "delete_task":
+            self._delete_task(action.data["task_id"])
+            reply = None
+        elif name == "add_asset":
+            reply = self.hk.add_asset(action.data)
+        elif name == "update_asset":
+            data = dict(action.data)
+            reply = self.hk.update_asset(data.pop("asset_id"), data)
+        elif name == "update_task":
+            data = dict(action.data)
+            reply = self.hk.update_task(data.pop("task_id"), data)
         else:
-            assert kind == "meters"
-            hk.set_task_meter(**step)
+            reply = getattr(self.hk, name)(**action.data)
+        if name in refused:
+            raise Refused(f"no reply to {name}")
+        return reply
+
+    def _tell_start(self, data: dict) -> None:
+        """A completion for a start is only for a real last service."""
+        task_id, ts = data["task_id"], data["completed_at"]
+        held = [
+            (done["task_id"], done["ts"])
+            for service in self.state["services"].values()
+            for done in service["hk_completions"].values()
+        ]
+        if (task_id, ts) not in held:
+            item = self.state["items"][sync_invariants.item_of(self.hk.tasks[task_id])]
+            assert item["start"]["done"], "nobody did this job"
+            self.seeds[task_id] = ts
+
+    def _check_step(self, kind: str, step: dict) -> None:
+        if kind == "completes":
+            # The completion takes the parts of the job from the stock.
+            parts = [
+                p
+                for p in self.state["items"][step["item_id"]]["parts"]
+                if self.hk.part(p["asset_id"], p["part_id"])
+            ]
+            have = self.hk.tasks[step["task_id"]]["source"].get("parts") or []
+            assert tp._key(have) == tp._key(parts), "a service takes no parts"
+
+    # The store.
+
+    def _write_set_bookkeeping(self, section: str, key: str, **values: str) -> None:
+        self.state[section][key].update(values)
+
+    def _write_unlink_task(self, item_id: str) -> None:
+        self.state["items"][item_id]["hk_task_id"] = None
+
+    def _write_forget_task(self, item_id: str, origin: str) -> None:
+        document.forget_task(self.state, item_id, origin=origin)
+
+    def _write_set_completion(
+        self, service_id: str, item_id: str, completion: dict, seen: dict
+    ) -> None:
+        assert seen == history.completion_view(self.state["services"][service_id])
+        document.set_completion(self.state, service_id, item_id, completion, seen=seen)
 
     # ── Invariants ───────────────────────────────────────────────────────────
 
@@ -671,6 +897,51 @@ class ReconcileMachine(RuleBasedStateMachine):
         sync_invariants.check(
             tp, self.state, self.hk, wants, TZ, is_strict=self.is_strict
         )
+
+    @invariant()
+    def home_keeper_says_only_what_somebody_did(self) -> None:
+        """A completion with no service is a start, and no step sent it as done."""
+        if self.is_half_done:
+            return
+        for item_id, item in self.state["items"].items():
+            task = self.hk.tasks.get(str(item["hk_task_id"]))
+            for entry in task["completions"] if task else []:
+                if tp.holder(self.state, task["id"], entry["ts"]) is None:
+                    assert entry["ts"] == self.seeds[task["id"]], item_id
+                    assert tp.is_start(item, entry["ts"], TZ)
+
+    @invariant()
+    def a_reading_in_home_keeper_is_no_guess(self) -> None:
+        """A service with no known reading has none in Home Keeper."""
+        if self.is_half_done:
+            return
+        for service in self.state["services"].values():
+            for item_id, done in service["hk_completions"].items():
+                item = self.state["items"][item_id]
+                if service["reading"] is not None or not item["interval_distance"]:
+                    continue
+                entry = self._entry(done["task_id"], done["ts"])
+                # A deleted task of a job that is off has no entry.
+                assert entry is None or entry.get("reading") == done.get("guess")
+
+    @invariant()
+    def a_task_with_no_history_is_due_when_its_job_is(self) -> None:
+        if self.is_half_done:
+            return
+        for item in self.state["items"].values():
+            task = self.hk.tasks.get(str(item["hk_task_id"]))
+            want = self._want(item)
+            if (
+                task is None
+                or want is None
+                or want["recurrence_type"] != tp.FLOATING
+                or task["completions"]
+                or task["skips"]
+            ):
+                continue
+            limit = self._evaluate(item)["date_limit"]
+            due = task["next_due"][:10]
+            assert due == limit or (due <= self.today and limit <= self.today)
 
     @invariant()
     def each_car_has_1_appliance(self) -> None:

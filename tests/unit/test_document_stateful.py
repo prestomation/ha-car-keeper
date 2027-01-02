@@ -201,7 +201,11 @@ class DocumentMachine(RuleBasedStateMachine):
         for item in items:
             odometer = self.state["cars"][item["car_id"]]["odometer"]["value"]
             assert item["name"] == f"Starter {item['template_id']}"
-            assert item["start"] == {"date": self.today, "reading": odometer}
+            assert item["start"] == {
+                "date": self.today,
+                "reading": odometer,
+                "done": False,
+            }
 
     @rule(data=st.data(), starter=STARTERS)
     def apply_templates(self, data, starter) -> None:
@@ -754,10 +758,14 @@ class DocumentMachine(RuleBasedStateMachine):
             assert item["last_done"]["date"] == max(s["date"] for s in done)
             last = self.state["services"][item["last_done"]["service_id"]]
             assert last in done and last["date"] == item["last_done"]["date"]
-            # Each car has a reading, so a distance limit is never lost.
-            assert item["last_done"]["reading"] is not None
             if last["reading"] is not None:
                 assert item["last_done"]["reading"] == last["reading"]
+            elif item["last_done"]["reading"] is None:
+                # A distance limit goes only when the car has no reading by that day.
+                rows = self.state["readings"][item["car_id"]]
+                assert rows[0]["ts"][:10] > last["date"] or any(
+                    r["source"] == "correction" for r in rows
+                )
         assert not history.refresh(
             self.state["items"],
             self.state["services"],
@@ -794,6 +802,10 @@ class DocumentMachine(RuleBasedStateMachine):
                 window = item["lead_distance"]
                 if window is None:
                     window = min(car["lead_distance"], interval / 4)
+                if row["distance_limit"] is None:
+                    # No reading is known for the day that the job counts from.
+                    assert row["status"] == "ok"
+                    continue
                 left = row["distance_limit"] - odometer
                 status = "overdue" if left <= 0 else "soon" if left <= window else "ok"
                 assert row["status"] == status
@@ -931,3 +943,46 @@ def test_a_change_of_the_unit_keeps_a_new_due_date() -> None:
     document.change_unit(state, car, "mi")
     ((_, data),) = document.check_due(state, "2027-02-01")
     assert data["date_limit"] == "2027-01-15"
+
+
+def test_a_change_of_a_start_changes_the_due_point_of_its_job() -> None:
+    state = _state()
+    item = state["items"]["i"]
+    old = copy.deepcopy(item["start"])
+    assert document.change_start(state, "gone", old) is None
+    assert document.change_start(state, "i", old) is None
+    new = {**old, "date": "2025-12-01", "done": True}
+    ((name, data),) = document.change_start(state, "i", new, origin="home_keeper")
+    assert name == "car_keeper_item_updated"
+    assert data["changed_fields"] == ["start"] and data["origin"] == "home_keeper"
+    assert state["items"]["i"]["start"] == new
+
+
+def test_a_move_that_waits_is_undone_at_its_2_times() -> None:
+    state = _state()
+    document.log_service(
+        state,
+        "c",
+        {"items": ["i"]},
+        service_id="s",
+        today="2026-10-05",
+        now="2026-10-05T09:00:00+02:00",
+        hk_completions={"i": {"task_id": "t", "ts": "b", "was": "a"}},
+    )
+    document.delete_service(state, "s")
+    assert state["sync"]["undo"] == [
+        {"task_id": "t", "ts": "b"},
+        {"task_id": "t", "ts": "a"},
+    ]
+
+
+def test_a_new_job_takes_the_reading_of_its_last_date() -> None:
+    state = _state()
+    car = state["cars"]["c"]
+    state["readings"]["c"] = [
+        {"ts": "2025-03-01T10:00:00+00:00", "value": 4000.0, "source": "manual"}
+    ]
+    for n, (date, reading) in enumerate([("2025-04-01", 4000.0), ("2025-01-01", None)]):
+        data = {"name": "New", "interval_distance": 5000, "last_date": date}
+        document.add_item(state, car["id"], data, item_id=f"n{n}", today="2026-03-01")
+        assert state["items"][f"n{n}"]["start"]["reading"] == reading

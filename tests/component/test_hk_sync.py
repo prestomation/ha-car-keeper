@@ -96,13 +96,11 @@ async def test_a_service_completes_the_task_and_a_delete_undoes_it(
     stored = _store(setup_entry).state["services"][service["id"]]
     (done,) = stored["hk_completions"].values()
     task = next(iter(_fake(hass)["tasks"].values()))
-    start = task["completions"][0]
-    assert start["ts"][11:19] == "12:00:00" and start["reading"] == 20000
-    assert [c["ts"] for c in task["completions"][1:]] == [done["ts"]]
+    assert [c["ts"] for c in task["completions"]] == [done["ts"]]
     assert len(_store(setup_entry).state["services"]) == 1
     await call("delete_service", {"service_id": service["id"]})
     await _settle(hass)
-    assert task["completions"] == [start]
+    assert task["completions"] == []
     assert _store(setup_entry).state["sync"]["undo"] == []
 
 

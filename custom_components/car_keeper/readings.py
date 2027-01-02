@@ -33,7 +33,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import units
-from .models import CarKeeperError, moment
+from .history import moment
+from .models import CarKeeperError
 
 MANUAL = "manual"
 ENTITY = "entity"

@@ -18,7 +18,7 @@ import copy
 from typing import Any
 
 from . import schedule, templates
-from .models import moment
+from .history import moment
 
 #: The part of an interval that the default warning window covers at most.
 LEAD_SHARE = 4

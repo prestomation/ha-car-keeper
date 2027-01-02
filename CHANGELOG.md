@@ -35,14 +35,15 @@ is the single source of truth (see `RELEASE.md`).
 - **Jobs turned off.** A job that you set off and on again keeps its Home Keeper task with
   its history. If such a job has no task now, select **Make a Home Keeper task** again.
 - **Services without a reading.** A job keeps its distance limit when you log a service with
-  no reading, as the car card does. Jobs that lost the limit get it back after the update.
+  no reading and the car has an older reading. Jobs that lost the limit get it back after the
+  update.
 - **Sync after an error.** 1 task that Home Keeper refuses no longer stops the sync for all
   cars. Car Keeper tries it again by itself.
 - **Parts stock.** A new Home Keeper task no longer takes parts off the stock for services
   that you logged before. Check the stock of your parts, because Car Keeper cannot correct
   an old count.
 - **Time limit of distance jobs.** A Home Keeper task with a distance and a time now counts
-  the time from the last service or the start of the job, not from the day the task was made.
+  the time from the last service, also when you logged it before the task was made.
 - **Corrected services.** A new date, cost, reading or note of a service now goes to Home
   Keeper. A change in Home Keeper keeps the shop and the parts of the service.
 - **Distance unit changes.** A job with no start reading keeps the right distance limit in

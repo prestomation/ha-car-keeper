@@ -13,17 +13,32 @@ link to the record of Car Keeper is ``managed_by.car_id`` for an appliance, and
 ``source.car_keeper.item_id`` for a task.
 
 **The order.** :data:`TASK_STEPS` is the order of the steps of 1 plan, and
-:data:`NEEDS` names the step that must work first. A step that needs the result of
-another one comes in the next plan, so each plan is safe to stop at each step.
+``sync_steps.NEEDS`` names the step that must work first. A step that needs the result
+of another one comes in the next plan, so each plan is safe to stop at each step.
 
 **The link.** ``hk_task_id`` of a job is the Home Keeper task that Car Keeper made for
 it. A job that is off keeps its task and its link, and the task is off too. A link to a
 task that is gone means that the user deleted the task, but only while the job wants
 one. For a job that wants none, the plan clears the link.
 
+**The completion of a service.** ``hk_completions`` of a service has 1 entry for each
+job: the ``task_id`` and the ``ts`` of its completion. ``edit`` means that the service
+changed after it. ``open`` and ``was`` are there only while a call runs, or when its
+reply did not come: the completion is maybe not there yet, or it is maybe still at the
+time ``was``. ``guess`` is a reading that the user did not type. ``stale`` means that
+the completion has an old reading, which Home Keeper changes only on a usage task.
+
 **Stock.** A completion takes the linked parts of the task from the stock. A service
 that is older than the task did not use parts of that task again, so its completion is
 sent while the task has no links (:func:`_is_replay`).
+
+**A job that was never done.** Home Keeper must not say that somebody did it. So no step
+completes a task for the start of a job. Home Keeper counts the time limit of a usage
+task from the day that the task was made. A floating task that was never done is due at
+once, so a new one gets its start in ``last_completed``, which fires no completed event.
+An older task that becomes floating gets its due date in a ``defers`` step. A start that
+the user gave as the last service (``start.done``) is a real completion, and a new task
+gets it too.
 
 This module is pure. It imports no Home Assistant code. The caller gives the entity
 id and the state of each odometer sensor, the device id of each car, the jobs that are
@@ -36,7 +51,7 @@ import datetime as dt
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from . import history
+from . import history, schedule
 from .const import DOMAIN
 from .units import convert, known, round_reading
 
@@ -79,6 +94,7 @@ TASK_STEPS = (
     "adds",
     "binds",
     "updates",
+    "defers",
     "records",
     "edits",
     "unseeds",
@@ -89,43 +105,8 @@ TASK_STEPS = (
     "arms",
     "meters",
 )
-#: A step of the key does not run after a failed step of the value on the same task. A
-#: replay on a task that still has its part links takes parts from the stock.
-NEEDS = {"replays": "clears"}
-#: A task with a failed step of these goes in ``stuck`` for the next plans of the pass.
-REPLAY_STEPS = ("clears", "replays")
 #: The fields of a Home Keeper completion that Car Keeper writes or keeps.
 _ENTRY_FIELDS = ("cost", "note", "who", "reading", "photo")
-
-
-class StepLog:
-    """The failed steps of 1 pass, and the steps that must wait for them."""
-
-    def __init__(self) -> None:
-        #: The text of each failed step, with its error. It waits for the next pass.
-        self.failed: dict[str, str] = {}
-        #: The tasks with a failed step of :data:`REPLAY_STEPS`.
-        self.stuck: set[str] = set()
-        self._broken: set[tuple[str, str]] = set()
-
-    def start_plan(self) -> None:
-        """Forget the order of the last plan. The failed steps stay."""
-        self._broken.clear()
-
-    def skips(self, kind: str, step: Mapping[str, Any], text: str) -> bool:
-        """Whether a step waits: it failed before, or the step that it needs did."""
-        task_id = str(step.get("task_id"))
-        if text not in self.failed and (NEEDS.get(kind), task_id) not in self._broken:
-            return False
-        self._broken.add((kind, task_id))
-        return True
-
-    def broke(self, kind: str, step: Mapping[str, Any]) -> None:
-        """A step failed."""
-        task_id = str(step.get("task_id"))
-        self._broken.add((kind, task_id))
-        if kind in REPLAY_STEPS:
-            self.stuck.add(task_id)
 
 
 def managed_by(entry_id: str, **extra: Any) -> dict[str, Any]:
@@ -234,12 +215,8 @@ def plan_assets(
 
 def base(item: Mapping[str, Any]) -> dict[str, Any]:
     """The date and the reading that the next limit of *item* counts from."""
-    done = item.get("last_done") or {}
-    start = item.get("start") or {}
-    return {
-        "date": done.get("date") or start.get("date"),
-        "reading": done.get("reading") if done.get("date") else start.get("reading"),
-    }
+    point = schedule.counts_from(item)
+    return {"date": point.get("date"), "reading": point.get("reading")}
 
 
 def wants_task(item: Mapping[str, Any]) -> bool:
@@ -426,11 +403,25 @@ def local_date(ts: Any, tz: dt.tzinfo) -> str | None:
 def _start_seed(item: Mapping[str, Any], tz: dt.tzinfo) -> str | None:
     """The time of the completion that stands for the start of *item*.
 
-    Home Keeper counts a time interval from the last completion, or from the day that
-    the task was made. So a job that was never done needs a completion at its start.
+    It is noon of the start, or the time that a Home Keeper user gave it (``ts``).
     """
-    day = (item.get("start") or {}).get("date")
-    return _noon(day, tz) if day else None
+    start = item.get("start") or {}
+    day = start.get("date")
+    return start.get("ts") or (_noon(day, tz) if day else None)
+
+
+def is_start(item: Mapping[str, Any], ts: Any, tz: dt.tzinfo) -> bool:
+    """Whether a Home Keeper completion at *ts* stands for the start of *item*."""
+    at = _start_seed(item, tz)
+    # Compare the local text too. The offset of an older version can be another one.
+    return at is not None and (
+        instant(at) == instant(ts) or at[:19] == str(ts or "")[:19]
+    )
+
+
+def _has_start(item: Mapping[str, Any], fields: Mapping[str, Any]) -> bool:
+    """Whether a task with these *fields* can have a completion for the start."""
+    return _is_timed(fields) or bool((item.get("start") or {}).get("done"))
 
 
 def _is_timed(want: Mapping[str, Any]) -> bool:
@@ -491,7 +482,9 @@ class _Plan:
         for service in state["services"].values():
             for done in (service.get("hk_completions") or {}).values():
                 if isinstance(done, Mapping) and done.get("task_id"):
-                    self.taken(str(done["task_id"])).add(instant(done.get("ts")))
+                    times = [] if done.get("open") else [done.get("ts")]
+                    times += [done["was"]] if done.get("was") else []
+                    self.taken(str(done["task_id"])).update(map(instant, times))
         # Home Keeper did not take these undos yet. Without this, a new service could
         # get a completion that the next pass deletes.
         for undo in (state.get("sync") or {}).get("undo") or []:
@@ -563,21 +556,29 @@ class _Plan:
         }
         if want["recurrence_type"] == SENSOR and point["reading"] is not None:
             fields["sensor"] = {**want["sensor"], "baseline": point["reading"]}
-        if _is_timed(want):
-            # Home Keeper makes a completion at this time. For a job with a service, it
-            # is the time of the completion of that service, so the next plan finds it
-            # there and sends none.
-            done = item.get("last_done") or {}
-            service = self.state["services"].get(done.get("service_id"))
-            if service is not None:
-                seed: str | None = completed_at(service, self.tz)
-            elif done.get("date"):
-                seed = _noon(done["date"], self.tz)
-            else:
-                seed = _start_seed(item, self.tz)
-            if seed is not None:
-                fields["last_completed"] = seed
+        seed = self._first(item, want)
+        if seed is not None:
+            fields["last_completed"] = seed
         self.steps["adds"].append({"item_id": item["id"], "fields": fields})
+
+    def _first(self, item: Mapping[str, Any], want: Mapping[str, Any]) -> str | None:
+        """The time of the first completion of a new task, or None for no completion.
+
+        For a job with a service, it is the time of the completion of that service, so
+        the next plan finds it there and sends none.
+        """
+        kind = want["recurrence_type"]
+        point = schedule.counts_from(item)
+        if "service_id" in point:
+            if not _is_timed(want):
+                return None
+            service = self.state["services"].get(point["service_id"])
+            if service is None:
+                return _noon(point["date"], self.tz)
+            return completed_at(service, self.tz)
+        if kind == FLOATING or (kind == SENSOR and point.get("done")):
+            return _start_seed(item, self.tz)
+        return None
 
     def update(
         self,
@@ -627,7 +628,7 @@ class _Plan:
             # time.
             with_cost = item_id == live[0]
             mine = done.get(item_id) or {}
-            if mine.get("task_id") == task["id"]:
+            if mine.get("task_id") == task["id"] and not mine.get("open"):
                 self._edit(service, item_id, task, mine, with_cost=with_cost)
             else:
                 self._complete(service, item_id, task, with_cost=with_cost)
@@ -644,9 +645,11 @@ class _Plan:
         is_replay = _is_replay(service, task)
         taken = self.taken(task["id"])
         there = _completion_times(task)
-        if not is_replay and _is_timed(task):
+        if not is_replay and _has_start(item, task):
             # The completion for the start of the job is not the one of a new service.
-            there = {k: v for k, v in there.items() if k not in self._seeds(item, task)}
+            there = {
+                k: v for k, v in there.items() if k not in self._starts(item, task)
+            }
         start_at = dt.datetime.fromisoformat(completed_at(service, self.tz))
         step = {
             "service_id": service["id"],
@@ -654,12 +657,18 @@ class _Plan:
             "task_id": task["id"],
             "seen": history.completion_view(service),
         }
-        lost = _lost_completion(start_at, there, taken)
+        mine = (service.get("hk_completions") or {}).get(item_id) or {}
+        at = instant(mine.get("ts"))
+        if mine.get("task_id") == task["id"] and at not in taken:
+            # The call worked, and its reply did not come.
+            lost = _completion_times(task).get(at)
+        else:
+            lost = _lost_completion(start_at, there, taken)
         if lost is not None:
-            # Home Keeper has a completion of this job that no service holds: the store
-            # write after the call did not happen, or it is the one that a new task
-            # starts with. Write it now with the time of Home Keeper, and do not
-            # complete the task again. The next plan compares its fields.
+            # Home Keeper has a completion of this job that no service holds: the one
+            # that a new task starts with, or one of version 0.1.0b2, which did not
+            # write the time before the call. Write it now with the time of Home Keeper,
+            # and do not complete the task again. The next plan compares its fields.
             taken.add(instant(lost))
             self.steps["records"].append(
                 {
@@ -680,8 +689,13 @@ class _Plan:
             fields["who"] = service["who"]
         if service.get("notes"):
             fields["note"] = service["notes"]
+        completion: dict[str, Any] = {"task_id": task["id"], "ts": when}
+        if task.get("recurrence_type") == SENSOR and "reading" not in fields:
+            # Home Keeper writes the odometer of now. That is not the reading of this
+            # service, so the next plan takes it out.
+            completion["edit"] = True
         kind = "replays" if is_replay else "completes"
-        self._send(kind, task, {**step, "fields": fields})
+        self._send(kind, task, {**step, "fields": fields, "completion": completion})
 
     def _send(self, kind: str, task: Mapping[str, Any], step: dict[str, Any]) -> None:
         if kind == "replays" and task["id"] in self.stuck:
@@ -708,7 +722,10 @@ class _Plan:
         with_cost: bool,
     ) -> None:
         """Give a completion the fields of its service after a change of the service."""
-        entry = _completions(task).get(instant(mine.get("ts")))
+        there = _completions(task)
+        entry = there.get(instant(mine.get("ts")))
+        if entry is None and mine.get("was"):
+            entry = there.get(instant(mine["was"]))
         cost = service.get("cost")
         extra = (
             entry is not None
@@ -716,7 +733,9 @@ class _Plan:
             and bool(cost)
             and entry.get("cost") == cost
         )
-        if not mine.get("edit") and not extra:
+        is_usage = task.get("recurrence_type") == SENSOR
+        is_stale = is_usage and mine.get("stale")
+        if not mine.get("edit") and not extra and not is_stale:
             return
         step: dict[str, Any] = {
             "service_id": service["id"],
@@ -737,6 +756,9 @@ class _Plan:
             want = self._entry(step, service, task, have, with_cost=with_cost)
             if want != have:
                 step["fields"] = want
+            old = have.get("reading")
+            if not is_usage and old is not None and old != service.get("reading"):
+                step["stale"] = True
         self.steps["edits"].append(step)
 
     def _entry(
@@ -749,7 +771,10 @@ class _Plan:
         with_cost: bool,
     ) -> dict[str, Any]:
         """All fields of a completion. Home Keeper clears each field with no value."""
-        want = {k: v for k, v in have.items() if k in ("photo", "reading")}
+        # A task that is no usage task keeps an old reading, and takes no new one.
+        is_usage = task.get("recurrence_type") == SENSOR
+        kept = ("photo",) if is_usage else ("photo", "reading")
+        want = {k: v for k, v in have.items() if k in kept}
         if with_cost and service.get("cost") is not None:
             want["cost"] = service["cost"]
         note = str(service.get("notes") or "").strip()
@@ -760,7 +785,7 @@ class _Plan:
             who = _person(service) or have.get("who")
             if who:
                 want["who"] = who
-        if task.get("recurrence_type") == SENSOR:
+        if is_usage:
             reading = self.reading(self.items[step["item_id"]], service, step)
             if reading is not None:
                 want["reading"] = reading
@@ -768,48 +793,47 @@ class _Plan:
 
     # ── After the completions ────────────────────────────────────────────────
 
-    def _seeds(self, item: Mapping[str, Any], task: Mapping[str, Any]) -> list[str]:
+    def _starts(self, item: Mapping[str, Any], task: Mapping[str, Any]) -> list[str]:
         """The completions of *task* for the start of *item*, which no service holds."""
-        at = _start_seed(item, self.tz)
-        if at is None:
-            return []
         taken = self.taken(task["id"])
-        # Compare the local text. The offset of an older version can be another one.
         return [
             key
             for key, entry in _completions(task).items()
-            if key not in taken and str(entry["ts"])[:19] == at[:19]
+            if key not in taken and is_start(item, entry["ts"], self.tz)
         ]
 
-    def seed(
+    def start(
         self, item: Mapping[str, Any], task: Mapping[str, Any], want: Mapping[str, Any]
     ) -> None:
-        """Keep the completion that stands for the start of a job.
+        """Keep the completion that stands for the start of a job correct.
 
-        A job with no service needs it. It goes when each service of the job is older:
-        the job counts from its last service then, and not from its start. Home Keeper
-        keeps the later one of the 2.
+        Only a new task gets one. It goes when each service of the job is older: the job
+        counts from its last service then, and Home Keeper counts from the later one of
+        the 2. A start that the user gave as the last service is a real completion. It
+        stays, and a task that does not have it gets it.
         """
         start = item.get("start") or {}
-        at = _start_seed(item, self.tz)
-        if at is None or task["id"] in self.pending:
+        if task["id"] in self.pending or not _has_start(item, want):
             return
         taken = self.taken(task["id"])
         there = _completions(task)
         services = [key for key in there if key in taken]
-        for key in self._seeds(item, task):
-            if services and max(services) < key:
+        starts = self._starts(item, task)
+        if start.get("done") and not starts:
+            self._replay_start(item, task, want)
+        for key in starts:
+            if not start.get("done") and services and max(services) < key:
                 self.steps["unseeds"].append(
                     {"task_id": task["id"], "ts": str(there[key]["ts"])}
                 )
                 return
-            reading = there[key].get("reading")
-            if (
-                want["recurrence_type"] == SENSOR
-                and None not in (reading, start.get("reading"))
-                and reading != start["reading"]
-            ):
-                # The user changed the unit of the car.
+            reading, new = there[key].get("reading"), start.get("reading")
+            is_wrong = reading != new and (
+                start.get("done") or None not in (reading, new)
+            )
+            if want["recurrence_type"] == SENSOR and is_wrong:
+                # The user changed the unit of the car, or Home Keeper took the odometer
+                # of now.
                 self.steps["edits"].append(
                     {
                         "service_id": None,
@@ -817,34 +841,56 @@ class _Plan:
                         "task_id": task["id"],
                         "ts": str(there[key]["ts"]),
                         "move_to": None,
-                        "fields": {"reading": start["reading"]},
+                        "fields": {} if new is None else {"reading": new},
                         "seen": None,
                     }
                 )
-        # A completion ends a sensor task that is due, so that one waits.
-        is_idle = want["recurrence_type"] == FLOATING or task.get("next_due") is None
-        # The baseline can change in this plan. Then the next plan sends the start.
-        is_open = any(s["task_id"] == task["id"] for s in self.steps["updates"])
-        if _is_timed(want) and not there and is_idle and not is_open:
-            fields = {"task_id": task["id"], "completed_at": at}
-            if want["recurrence_type"] == SENSOR:
-                # With no reading, Home Keeper takes the odometer of now, and the
-                # distance that the car did since the start is lost.
-                reading = start.get("reading")
-                if reading is None:
-                    reading = (task.get("sensor") or {}).get("baseline")
-                if reading is not None:
-                    fields["reading"] = reading
-            self._send(
-                "replays",
-                task,
-                {
-                    "service_id": None,
-                    "item_id": item["id"],
-                    "task_id": task["id"],
-                    "fields": fields,
-                    "seen": None,
-                },
+
+    def _replay_start(
+        self, item: Mapping[str, Any], task: Mapping[str, Any], want: Mapping[str, Any]
+    ) -> None:
+        """Send the real last service that the user gave for the start of a job."""
+        kind, at = want["recurrence_type"], str(_start_seed(item, self.tz))
+        if kind not in (SENSOR, FLOATING) or task.get("recurrence_type") != kind:
+            return
+        if any(
+            local_date(ts, self.tz) == item["start"]["date"]
+            for key, ts in _completion_times(task).items()
+            if key in self.taken(task["id"])
+        ):
+            # A service of that day says the same.
+            return
+        fields = {"task_id": task["id"], "completed_at": at}
+        if kind == SENSOR and item["start"].get("reading") is not None:
+            fields["reading"] = item["start"]["reading"]
+        ids = {"service_id": None, "item_id": item["id"], "task_id": task["id"]}
+        self._send("replays", task, {**ids, "fields": fields, "seen": None})
+
+    def defer(
+        self, task: Mapping[str, Any], want: Mapping[str, Any], limit: str | None
+    ) -> None:
+        """Give a floating task with no history the due date of its job.
+
+        *limit* is that date, or None when the job is due now. Home Keeper makes such a
+        task due at once, and its date stays when the interval changes.
+        """
+        if (
+            want["recurrence_type"] != FLOATING
+            or limit is None
+            or task["id"] in self.pending
+            or task.get("completions")
+            or task.get("skips")
+        ):
+            return
+        is_new = any(
+            s["task_id"] == task["id"]
+            and {"recurrence_type", "interval"} & {*s["fields"]}
+            for s in self.steps["updates"]
+        )
+        due = local_date(task.get("next_due"), self.tz)
+        if is_new or due is None or due < limit:
+            self.steps["defers"].append(
+                {"task_id": task["id"], "until": _noon(limit, self.tz)}
             )
 
     def links(self, item: Mapping[str, Any], task: Mapping[str, Any]) -> None:
@@ -925,6 +971,8 @@ def plan_tasks(
 ) -> dict[str, list[dict[str, Any]]]:
     """The steps that give each job 1 task with its history, in their order.
 
+    *date_limits* holds the next due date of each job.
+
     - ``deletes``: a Car Keeper task with no job, or a second task of a job.
     - ``unlinks``: a link to a task that is gone, of a job that wants no task now.
     - ``forgets``: a job whose task the user deleted in Home Keeper.
@@ -934,6 +982,7 @@ def plan_tasks(
       job that is off. A task that is due by mistake gets 2: Home Keeper clears the due
       date of a task that changes its type, with no completion. *shown* is the state of
       the odometer sensor of each car, and *overdue* the ids of the jobs that are due.
+    - ``defers``: the due date of a floating task with no history.
     - ``records``: a completion that Home Keeper has and the service does not hold.
     - ``edits``: a completion of a service that changed: its time, its fields, or none
       of them.
@@ -1000,7 +1049,9 @@ def plan_tasks(
         item = plan.items[item_id]
         want = wants.get(item_id)
         if want is not None:
-            plan.seed(item, task, want)
+            plan.start(item, task, want)
+            is_due = item_id in overdue
+            plan.defer(task, want, None if is_due else date_limits.get(item_id))
         plan.links(item, task)
         if want is None:
             continue
@@ -1191,6 +1242,50 @@ def service_changes(
     return {k: v for k, v in out.items() if service.get(k) != v}
 
 
+def changed_start(
+    state: Mapping[str, Any],
+    item: Mapping[str, Any],
+    data: Mapping[str, Any],
+    tz: dt.tzinfo,
+) -> dict[str, Any]:
+    """The ``start`` of *item* after a Home Keeper user changed its completion.
+
+    The user gave a date on which the job was done, so the start is a real last service
+    now. With no reading in Home Keeper, a new date takes the reading that Car Keeper
+    knows for it.
+    """
+    start = item.get("start") or {}
+    day = local_date(data.get("completed_at"), tz) or str(start.get("date"))
+    reading = data.get("reading")
+    if not isinstance(reading, int | float):
+        reading = start.get("reading")
+        if day != start.get("date"):
+            reading = history.reading_at(
+                day,
+                (state.get("readings") or {}).get(item["car_id"]) or [],
+                [
+                    s
+                    for s in state["services"].values()
+                    if s.get("car_id") == item["car_id"]
+                ],
+            )
+    return {
+        "date": day,
+        "reading": reading,
+        "done": True,
+        "ts": str(data["completed_at"]),
+    }
+
+
+def undone_start(item: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``start`` of *item* after a Home Keeper user deleted its completion.
+
+    The user says that nobody did the job then. The limits still count from that date
+    when the job has no service.
+    """
+    return {**{k: v for k, v in item["start"].items() if k != "ts"}, "done": False}
+
+
 def changed_completion(
     service: Mapping[str, Any], item: Mapping[str, Any], data: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -1204,6 +1299,8 @@ def changed_completion(
     reading, guess = data.get("reading"), mine.get("guess")
     if guess is not None and reading == guess:
         out["guess"] = guess
+    if mine.get("stale"):
+        out["stale"] = True
     is_known = service.get("reading") is not None or guess is not None
     if item.get("interval_distance") and is_known and reading is None:
         out["edit"] = True

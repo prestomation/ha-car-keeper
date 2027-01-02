@@ -6,6 +6,7 @@ tests name the exact step for each case.
 
 from __future__ import annotations
 
+import ex.sync_steps as steps
 import ex.task_plan as tp
 import pytest
 from test_task_plan import (
@@ -61,7 +62,8 @@ def test_the_order_of_the_steps() -> None:
     assert set(_plan([], [])) == set(tp.TASK_STEPS)
     assert order("replays") < order("consumables") < order("completes")
     assert order("completes") < order("arms")
-    for step, first in tp.NEEDS.items():
+    assert order("updates") < order("defers")
+    for step, first in steps.NEEDS.items():
         assert order(first) < order(step)
 
 
@@ -74,22 +76,48 @@ def test_local_date() -> None:
 # ── The start of a new task ──────────────────────────────────────────────────
 
 
-def _added(item, services=None):
-    return _plan([item], [], services)["adds"][0]["fields"]
+def _added(item, services=None, **kw):
+    return _plan([item], [], services, **kw)["adds"][0]["fields"]
+
+
+GIVEN = {"date": "2026-01-01", "reading": 1000.0, "done": True}
+
+
+def test_a_new_task_has_only_what_somebody_did() -> None:
+    wipers, _ = _floating()
+    del wipers["hk_task_id"]
+    # Nobody did these jobs. A floating task is due at once without the time.
+    assert "last_completed" not in _added(_item())
+    assert _added(wipers)["last_completed"] == SEED["ts"]
+    # The user gave the last service.
+    assert _added(_item(start=GIVEN))["last_completed"] == SEED["ts"]
+    only_far = _item(start=GIVEN, interval_months=None)
+    assert _added(only_far)["last_completed"] == SEED["ts"]
+    by_date = _item(
+        start=GIVEN, kind="date", interval_distance=None, due_date="2026-09-01"
+    )
+    fields = _added(by_date, date_limits={"i": "2026-09-01"})
+    assert "last_completed" not in fields and fields["due"] == "2026-09-01"
 
 
 def test_a_new_timed_task_counts_from_the_last_service() -> None:
-    # A distance job with a time limit needs it too.
-    assert _added(_item())["last_completed"] == SEED["ts"]
-    assert "last_completed" not in _added(_item(interval_months=None))
     done = {"date": "2026-03-01", "reading": 16000.0, "service_id": "s"}
     fields = _added(_item(last_done=done), {"s": _service(items=["i"])})
     assert fields["last_completed"] == TS
     assert fields["sensor"]["baseline"] == 16000.0
+    far = _added(
+        _item(last_done=done, interval_months=None), {"s": _service(items=["i"])}
+    )
+    assert "last_completed" not in far
     # The record of the service is gone. Its date is still known.
     assert _added(_item(last_done=done))["last_completed"] == (
         "2026-03-01T12:00:00+01:00"
     )
+    # A last service that the user gave is later than the one in the history.
+    later = {**GIVEN, "date": "2026-04-01", "reading": 17000.0}
+    fields = _added(_item(last_done=done, start=later), {"s": _service(items=["i"])})
+    assert fields["last_completed"] == "2026-04-01T12:00:00+02:00"
+    assert fields["sensor"]["baseline"] == 17000.0
 
 
 # ── A change of the unit ─────────────────────────────────────────────────────
@@ -203,46 +231,132 @@ def _bare(task):
     return {**task, "completions": []}
 
 
-def test_a_timed_task_with_no_completion_gets_its_start() -> None:
-    plan = _plan([_item(hk_task_id="t1")], [_bare(_linked())])
+def test_no_step_completes_a_job_that_nobody_did() -> None:
+    # The start of version 0.1.0b2 has no ``done``.
+    assert _steps(_plan([_item(hk_task_id="t1")], [_bare(_linked())])) == {}
+    never = _item(hk_task_id="t1", start={**GIVEN, "done": False})
+    assert _steps(_plan([never], [_bare(_linked())])) == {}
+
+
+def test_a_real_last_service_goes_to_a_task_that_does_not_have_it() -> None:
+    item = _item(hk_task_id="t1", start=GIVEN)
     step = {"service_id": None, "item_id": "i", "task_id": "t1", "seen": None}
     fields = {"task_id": "t1", "completed_at": SEED["ts"]}
-    assert _steps(plan) == {
+    assert _steps(_plan([item], [_bare(_linked())])) == {
         "replays": [{**step, "fields": {**fields, "reading": 1000.0}}]
     }
-    # A completion ends a sensor task that is due, so that one waits.
-    due = _plan([_item(hk_task_id="t1")], [{**_bare(_linked()), "next_due": "x"}])
-    assert _steps(due) == {}
-    wipers, task = _floating()
-    plan = _plan([wipers], [{**_bare(task), "next_due": "x"}])
-    assert _steps(plan) == {
-        "replays": [
-            {
-                **step,
-                "item_id": "j",
-                "task_id": "t2",
-                "fields": {"task_id": "t2", "completed_at": SEED["ts"]},
-            }
-        ]
-    }
-    # Home Keeper counts the distance from the reading, so the baseline stays.
-    no_reading = _item(hk_task_id="t1", start=NO_READING)
-    (only,) = _plan([no_reading], [_bare(_linked(baseline=5.0))])["replays"]
-    assert only["fields"] == {**fields, "reading": 5.0}
-    unknown = _bare(_linked())
-    del unknown["sensor"]["baseline"]
-    (only,) = _plan([no_reading], [unknown])["replays"]
+    assert _steps(_plan([item], [_linked()])) == {}
+    unknown = {**item, "start": {**GIVEN, "reading": None}}
+    (only,) = _plan([unknown], [_bare(_linked())])["replays"]
     assert only["fields"] == fields
-    # The baseline changes in this plan, so the start comes in the next one.
-    changes = _plan([no_reading], [_bare(_linked(baseline=5.0, target=1.0))])
-    assert changes["updates"] and not changes["replays"]
+    # Home Keeper took the odometer of now for it.
+    (edit,) = _plan([unknown], [_linked()])["edits"]
+    assert (edit["ts"], edit["fields"], edit["service_id"]) == (SEED["ts"], {}, None)
+    # The task has the wrong type in this plan, so the next one sends it.
+    assert not _plan([item], [_bare(_floating()[1] | {"id": "t1"})])["replays"]
+    wipers, task = _floating()
+    wipers["start"] = GIVEN
+    (only,) = _plan([wipers], [_bare(task)])["replays"]
+    assert only["fields"] == {"task_id": "t2", "completed_at": SEED["ts"]}
 
 
-def test_a_job_with_no_time_limit_needs_no_start() -> None:
-    item = _item(hk_task_id="t1", interval_months=None)
+def test_a_service_of_the_same_day_is_the_real_last_service() -> None:
+    ts = "2026-01-01T09:00:00+01:00"
+    held = {"i": {"task_id": "t1", "ts": ts}}
+    same = _service(date="2026-01-01", items=["i"], hk_completions=held)
     task = _bare(_linked())
-    del task["sensor"]["also_every"], task["sensor"]["combinator"]
-    assert _steps(_plan([item], [task])) == {}
+    task["completions"].append({"ts": ts, "reading": 16000.0, "cost": 80.0})
+    item = _item(hk_task_id="t1", start=GIVEN)
+    assert not _plan([item], [task], {"s": same})["replays"]
+    # A completion of that day that no service holds says nothing.
+    assert _plan([item], [task])["replays"]
+
+
+def _defers(task, limit="2026-07-01", overdue=(), **changes):
+    wipers, _ = _floating()
+    plan = _plan(
+        [{**wipers, **changes}], [task], date_limits={"j": limit}, overdue=overdue
+    )
+    return plan["defers"]
+
+
+def test_a_floating_task_with_no_history_gets_the_date_of_its_job() -> None:
+    _, task = _floating()
+    due_now = {**_bare(task), "next_due": "2026-03-01T09:00:00+01:00"}
+    step = {"task_id": "t2", "until": "2026-07-01T12:00:00+02:00"}
+    assert _defers(due_now) == [step]
+    assert _defers({**due_now, "next_due": None}) == [step]
+    assert _defers({**due_now, "next_due": step["until"]}) == []
+    # A user moved the date later. It stays until the interval changes.
+    later = {**due_now, "next_due": "2026-08-01T12:00:00+02:00"}
+    assert _defers(later) == []
+    assert _defers(later, interval_months=4) == [step]
+    assert _defers(later, name="Other") == []
+    # The job is due, or the task has a history, which gives its date.
+    assert _defers(due_now, overdue={"j"}) == []
+    assert _defers(due_now, limit=None) == []
+    assert _defers({**due_now, "completions": [SEED]}) == []
+    assert _defers({**due_now, "skips": [{"ts": "x"}]}) == []
+    assert _defers(due_now, interval_distance=5000.0) == []
+
+
+def test_a_user_changes_the_start_in_home_keeper() -> None:
+    item = _item(start={"date": "2026-01-01", "reading": 1000.0, "done": False})
+    assert tp.is_start(item, SEED["ts"], TZ)
+    # The same local time with the offset of an older version, and the same instant.
+    assert tp.is_start(item, "2026-01-01T12:00:00+05:00", TZ)
+    assert tp.is_start(item, "2026-01-01T11:00:00+00:00", TZ)
+    assert not tp.is_start(item, "2026-01-01T12:00:01+01:00", TZ)
+    assert not tp.is_start(_item(start={}), SEED["ts"], TZ)
+    assert not tp.is_start(item, None, TZ)
+
+    readings = [{"ts": "2025-10-01T08:00:00+02:00", "value": 800.0}]
+    known = {"date": "2025-11-01", "reading": 900.0, "car_id": "c"}
+    other = {"date": "2025-11-02", "reading": 5.0, "car_id": "other"}
+    state = {"readings": {"c": readings}, "services": {"s": known, "o": other}}
+    moved = {"completed_at": "2025-12-05T18:00:00+01:00"}
+    start = tp.changed_start(state, item, moved, TZ)
+    assert start == {
+        "date": "2025-12-05",
+        "reading": 900.0,
+        "done": True,
+        "ts": moved["completed_at"],
+    }
+    changed = {**item, "start": start}
+    assert tp.is_start(changed, moved["completed_at"], TZ)
+    assert not tp.is_start(changed, "2025-12-05T12:00:00+01:00", TZ)
+    # A reading of the user wins. The same day keeps the reading of the job.
+    assert tp.changed_start(state, item, {**moved, "reading": 7}, TZ)["reading"] == 7
+    same = {"completed_at": "2026-01-01T18:00:00+01:00", "reading": "x"}
+    assert tp.changed_start(state, item, same, TZ)["reading"] == 1000.0
+    assert tp.changed_start({"services": {}}, item, moved, TZ)["reading"] is None
+    bad = tp.changed_start(state, item, {"completed_at": "x"}, TZ)
+    assert bad["date"] == "2026-01-01"
+    assert tp.undone_start(changed) == {
+        "date": "2025-12-05",
+        "reading": 900.0,
+        "done": False,
+    }
+
+
+def test_a_call_with_no_reply_is_found_again() -> None:
+    item = _item(hk_task_id="t1", interval_months=None)
+    ts = "2026-03-01T09:00:03+02:00"
+    there = {**_linked(), "completions": [{"ts": ts, "reading": 16000.0}]}
+    mine = {"task_id": "t1", "ts": ts, "open": True}
+    service = _service(items=["i"], hk_completions={"i": mine})
+    plan = _plan([item], [there], {"s": service})
+    assert [r["completion"]["ts"] for r in plan["records"]] == [ts]
+    assert not plan["completes"]
+    # The call did not work.
+    plan = _plan([item], [_bare(there)], {"s": service})
+    assert len(plan["completes"]) == 1 and not plan["records"] and not plan["edits"]
+    # A move with no reply: the completion is still at its old time.
+    new = "2026-03-01T10:00:00+02:00"
+    mine = {"task_id": "t1", "ts": new, "was": ts, "edit": True}
+    service = _service(items=["i"], cost=None, hk_completions={"i": mine})
+    (edit,) = _plan([item], [there], {"s": service})["edits"]
+    assert edit["ts"] == ts and edit["fields"] is None
 
 
 def test_the_start_goes_when_each_service_is_older() -> None:
@@ -258,6 +372,10 @@ def test_the_start_goes_when_each_service_is_older() -> None:
     services["new"] = _service(items=["i"], hk_completions=held)
     task["completions"].append({"ts": later})
     assert _plan([_item(hk_task_id="t1")], [task], services)["unseeds"] == []
+    # A real last service stays.
+    del services["new"], task["completions"][-1]
+    given = _item(hk_task_id="t1", start=GIVEN)
+    assert _plan([given], [task], services)["unseeds"] == []
 
 
 def test_the_start_gets_the_reading_of_a_new_unit() -> None:
@@ -627,20 +745,29 @@ def test_a_completion_that_waits_for_its_undo_is_not_free() -> None:
     assert step["fields"]["completed_at"] != ts
 
 
-def test_a_failed_step_holds_only_the_steps_that_need_it() -> None:
-    log = tp.StepLog()
-    one, two = {"task_id": "t1"}, {"task_id": "t2"}
-    assert not log.skips("clears", one, "c1")
-    log.failed["c1"] = "no"
-    log.broke("clears", one)
-    assert log.stuck == {"t1"}
-    assert log.skips("replays", one, "r1")
-    assert not log.skips("replays", two, "r2")
-    assert not log.skips("completes", one, "d1")
-    log.start_plan()
-    assert not log.skips("replays", one, "r1")
-    # In the next plan, the step that failed waits, and so does the one that needs it.
-    assert log.skips("clears", one, "c1")
-    assert log.skips("replays", one, "r1")
-    log.broke("arms", two)
-    assert log.stuck == {"t1"}
+def test_an_old_reading_waits_for_a_usage_task() -> None:
+    wipers, task = _floating()
+    done = {"task_id": "t2", "ts": TS, "edit": True}
+
+    def edits(tasks, **kw):
+        service = _service(items=["j"], cost=None, **kw)
+        item = {**wipers, **({"interval_distance": 5000} if "sensor" in tasks else {})}
+        return _plan([item], [tasks], {"s": service})["edits"]
+
+    there = {**task, "completions": [{"ts": TS, "reading": 15000.0}]}
+    (edit,) = edits(there, hk_completions={"j": done})
+    assert edit["stale"] is True and edit["fields"] is None
+    (edit,) = edits(there, reading=15000.0, hk_completions={"j": done})
+    assert "stale" not in edit
+    bare = {**there, "completions": [{"ts": TS}]}
+    (edit,) = edits(bare, hk_completions={"j": done})
+    assert "stale" not in edit
+    # It waits while the task has no meter, and a change of the user keeps the mark.
+    stale = {"task_id": "t2", "ts": TS, "stale": True}
+    assert edits(there, hk_completions={"j": stale}) == []
+    usage = {**_linked(), **{k: there[k] for k in ("id", "source", "completions")}}
+    (edit,) = edits(usage, hk_completions={"j": stale})
+    assert edit["fields"] == {"reading": 16000.0} and "stale" not in edit
+    data = {"task_id": "t2", "completed_at": TS}
+    changed = tp.changed_completion({"hk_completions": {"j": stale}}, wipers, data)
+    assert changed == stale

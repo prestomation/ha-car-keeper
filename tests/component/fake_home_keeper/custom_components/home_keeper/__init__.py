@@ -76,6 +76,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         "delete_completion": lambda d: model.delete_completion(**d),
         "move_completion": lambda d: model.move_completion(**d),
         "update_completion": lambda d: model.update_completion(**d),
+        "snooze_task": lambda d: model.snooze_task(**d),
         "set_task_meter": lambda d: model.set_task_meter(**d),
         "set_task_consumable": lambda d: model.set_task_consumable(**d),
         "list_tasks": lambda d: {"tasks": model.listing()},

@@ -11,6 +11,7 @@ import datetime as dt
 import random
 from typing import Any
 
+import home_keeper_model
 import pytest
 import sync_invariants
 from ha_harness import MockConfigEntry, async_fire_time_changed
@@ -107,6 +108,20 @@ class World:
         self.model.assets[asset_id]["parts"].append({"id": part_id, "stock": stock})
         return {"asset_id": asset_id, "part_id": part_id, "quantity": 1}
 
+    def knew(self, days: int, value: float) -> None:
+        """The car had a reading some days ago."""
+        when = (dt_util.now() + dt.timedelta(days=days)).isoformat()
+        rows = self.store.state["readings"][self.car_id]
+        rows.insert(0, {"ts": when, "value": value, "source": "manual", "by": None})
+
+    def completed_events(self) -> list[dict[str, Any]]:
+        """Collect the Home Keeper events that an automation of a user can hear."""
+        heard: list[dict[str, Any]] = []
+        self.hass.bus.async_listen(
+            f"{HK}_task_completed", callback(lambda event: heard.append(event.data))
+        )
+        return heard
+
     def due(self, item_id: str) -> dict[str, Any]:
         return projections.evaluate_item(
             self.store.state, self.item(item_id), _day(0), None
@@ -197,22 +212,53 @@ async def test_a_service_with_no_reading_keeps_the_distance_limit(world) -> None
 
 
 async def test_an_old_service_with_no_reading_keeps_the_distance_limit(world) -> None:
+    world.knew(-40, 15000)
     job = await world.job(interval_distance=10000)
     await world.change("set_odometer", car_id=world.car_id, value=24000)
     service = await world.log(job, date=_day(-30))
     # The record says what the user typed. The job counts from the best known reading.
     assert world.service(service)["reading"] is None
-    assert world.due(job)["distance_limit"] == 30000
-    assert world.task(job)["sensor"]["baseline"] == 20000
+    assert world.due(job)["distance_limit"] == 25000
+    assert world.task(job)["sensor"]["baseline"] == 15000
+
+
+async def test_a_later_reading_is_no_reading_of_an_old_service(world) -> None:
+    job = await world.job(interval_distance=10000, interval_months=12)
+    await world.change("set_odometer", car_id=world.car_id, value=50000)
+    service = await world.log(job, date=_day(-300))
+    due = world.due(job)
+    assert due["distance_limit"] is None and due["date_limit"] > _day(0)
+    # Home Keeper writes the odometer of now. That is not the reading of the service.
+    assert "reading" not in world.entry_of(service, job)
+    assert world.service(service)["hk_completions"][job].keys() == {"task_id", "ts"}
+    await world.change("update_service", service_id=service, reading=30000)
+    assert world.due(job)["distance_limit"] == 40000
+    assert world.entry_of(service, job)["reading"] == 30000
+    assert world.task(job)["sensor"]["baseline"] == 30000
+
+
+async def test_a_last_date_with_no_reading_takes_no_later_one(world) -> None:
+    job = await world.job(interval_distance=10000, last_date=_day(-300))
+    assert world.item(job)["start"] == {
+        "date": _day(-300),
+        "reading": None,
+        "done": True,
+    }
+    assert "reading" not in world.task(job)["completions"][0]
+    world.knew(-310, 12000)
+    job = await world.job(interval_distance=10000, last_date=_day(-300))
+    assert world.item(job)["start"]["reading"] == 12000
+    assert world.task(job)["sensor"]["baseline"] == 12000
 
 
 async def test_a_limit_that_the_old_version_lost_comes_back(world, hass) -> None:
+    world.knew(-40, 15000)
     job = await world.job(interval_distance=10000)
     await world.log(job, date=_day(-30))
     world.item(job)["last_done"]["reading"] = None
     await world.store._storage.async_save(world.store.state)
     await world.store.load()
-    assert world.item(job)["last_done"]["reading"] == 20000
+    assert world.item(job)["last_done"]["reading"] == 15000
 
 
 # ── 4. A step that fails ─────────────────────────────────────────────────────
@@ -405,10 +451,137 @@ async def test_a_task_that_refuses_old_services_still_takes_parts(world) -> None
     assert world.task(job)["source"]["parts"] == [part]
     await world.hk("complete_task", task_id=world.task(job)["id"])
     assert world.model.assets[part["asset_id"]]["parts"][0]["stock"] == 9
-    assert world.service(other)["hk_completions"] == {}
+    # The call for the other one did not work yet.
+    assert world.service(other)["hk_completions"][job]["open"] is True
+
+
+async def test_a_new_service_waits_for_the_part_links(world) -> None:
+    job = await world.job(interval_months=6)
+    part = world.add_part()
+    world.fake["fail_ours"] = {"set_task_consumable"}
+    await world.change("update_item", item_id=job, parts=[part])
+    service = await world.log(job)
+    stock = world.model.assets[part["asset_id"]]["parts"][0]
+    assert world.task(job)["source"].get("parts") is None
+    assert world.calls("complete_task") == [] and stock["stock"] == 10
+    world.fake["fail_ours"] = set()
+    await world.sync.async_pass()
+    assert world.entry_of(service, job)["stock_drawn"] and stock["stock"] == 9
+
+
+async def test_a_completion_with_no_reply_goes_with_its_service(
+    world, monkeypatch
+) -> None:
+    job = await world.job(interval_months=6, last_date=_day(-90))
+    complete = world.model.complete_task
+
+    def _no_reply(**data: Any) -> None:
+        complete(**data)
+        raise home_keeper_model.Refused("no reply")
+
+    monkeypatch.setattr(world.model, "complete_task", _no_reply)
+    service = await world.log(job)
+    assert len(world.task(job)["completions"]) == 2
+    await world.change("delete_service", service_id=service)
+    assert len(world.task(job)["completions"]) == 1
 
 
 # ── 6. The time limit of a job with a distance ───────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"interval_distance": 10000, "interval_months": 12},
+        {"interval_distance": 10000},
+        {"interval_months": 6},
+        {"kind": "date", "due_date": "2099-01-01"},
+    ],
+)
+async def test_no_pass_completes_a_job_that_nobody_did(world, limits) -> None:
+    heard = world.completed_events()
+    job = await world.job(**limits)
+    # The start of version 0.1.0b2 does not say if somebody did the job.
+    del world.item(job)["start"]["done"]
+    if "interval_distance" in limits:
+        assert world.task(job)["completions"] == []
+    await world.sync.async_pass()
+    await world.change("update_item", item_id=job, name="Oil 2")
+    later = dt_util.now() + dt.timedelta(days=200)
+    world.model.now = lambda: later
+    world.model.tick()
+    await world.sync.async_pass()
+    assert heard == world.calls("complete_task") == []
+
+
+async def test_a_usage_task_that_nobody_did_counts_from_its_first_day(world) -> None:
+    job = await world.job(interval_distance=10000, interval_months=12)
+    task = world.task(job)
+    for days, is_due in ((360, False), (370, True)):
+        later = dt_util.now() + dt.timedelta(days=days)
+        world.model.now = lambda when=later: when
+        world.model.tick()
+        assert (task["next_due"] is not None) is is_due
+
+
+async def test_a_task_that_becomes_a_time_task_gets_its_date(world) -> None:
+    heard = world.completed_events()
+    job = await world.job(interval_distance=10000, interval_months=12)
+    await world.change("update_item", item_id=job, interval_distance=None)
+    task = world.task(job)
+    assert task["recurrence_type"] == "floating" and task["completions"] == []
+    assert task["next_due"][:10] == world.due(job)["date_limit"]
+    await world.change("update_item", item_id=job, interval_months=3)
+    assert task["next_due"][:10] == world.due(job)["date_limit"] < _day(100)
+    assert heard == []
+
+
+async def test_a_real_last_service_reaches_home_keeper_1_time(world) -> None:
+    job = await world.job(interval_months=12, last_date=_day(-90), add_task=False)
+    newer = await world.log(job, date=_day(-20))
+    await world.change("update_item", item_id=job, add_task=True)
+    await world.change("update_item", item_id=job, name="Oil 2")
+    days = sorted(c["ts"][:10] for c in world.task(job)["completions"])
+    assert days == [_day(-90), _day(-20)]
+    await world.change("delete_service", service_id=newer)
+    assert world.task(job)["next_due"][:10] == world.due(job)["date_limit"]
+
+
+@pytest.mark.parametrize("fields", [{}, {"last_date": "2025-06-01"}])
+async def test_a_start_that_a_user_deletes_does_not_come_back(world, fields) -> None:
+    job = await world.job(interval_months=6, **fields)
+    task = world.task(job)
+    (start,) = task["completions"]
+    await world.hk("delete_completion", task_id=task["id"], ts=start["ts"])
+    await world.change("update_item", item_id=job, name="Oil 2")
+    assert task["completions"] == [] and world.store.state["services"] == {}
+    limit = world.due(job)["date_limit"]
+    assert task["next_due"][:10] == (_day(0) if fields else limit)
+    assert world.item(job)["start"]["done"] is False
+
+
+@pytest.mark.parametrize("edit", [False, True])
+async def test_a_start_that_a_user_changes_changes_the_job(world, edit) -> None:
+    job = await world.job(interval_months=6)
+    task = world.task(job)
+    world.events.clear()
+    moved = dt_util.now() - dt.timedelta(days=50)
+    await world.hk(
+        "move_completion",
+        task_id=task["id"],
+        old_ts=task["completions"][0]["ts"],
+        new_completed_at=moved.isoformat(),
+    )
+    if edit:
+        await world.hk(
+            "update_completion", task_id=task["id"], ts=moved.isoformat(), note="Mine"
+        )
+    assert world.store.state["services"] == {}
+    assert world.item(job)["start"]["date"] == _day(-50)
+    assert task["next_due"][:10] == world.due(job)["date_limit"]
+    assert [name for name, _ in world.events] == ["car_keeper_item_updated"]
+    await world.change("update_item", item_id=job, name="Oil 2")
+    assert [c["ts"] for c in task["completions"]] == [moved.isoformat()]
 
 
 async def test_a_sensor_task_counts_its_time_from_the_job(world) -> None:
@@ -421,6 +594,8 @@ async def test_a_sensor_task_counts_its_time_from_the_job(world) -> None:
     ) == _day(-360)
     later = dt_util.now() + dt.timedelta(days=10)
     world.model.now = lambda: later
+    # The first look takes the odometer, because the last service has no reading.
+    world.model.tick()
     world.model.tick()
     assert task["next_due"] is not None
 
@@ -506,6 +681,7 @@ async def test_an_undo_in_home_keeper_still_deletes_the_service(world) -> None:
 
 
 async def test_a_filled_reading_does_not_follow_a_service_to_an_old_date(world) -> None:
+    world.knew(-100, 15000)
     job = await world.job(interval_distance=10000)
     await world.change("set_odometer", car_id=world.car_id, value=24000)
     service = await world.log(job)
@@ -518,12 +694,13 @@ async def test_a_filled_reading_does_not_follow_a_service_to_an_old_date(world) 
         new_completed_at=target.isoformat(),
     )
     assert world.service(service)["reading"] is None
-    assert world.due(job)["distance_limit"] == 30000
-    assert world.entry_of(service, job)["reading"] == 20000
-    assert world.task(job)["sensor"]["baseline"] == 20000
+    assert world.due(job)["distance_limit"] == 25000
+    assert world.entry_of(service, job)["reading"] == 15000
+    assert world.task(job)["sensor"]["baseline"] == 15000
 
 
 async def test_a_note_in_home_keeper_types_no_reading(world) -> None:
+    world.knew(-40, 20000)
     job = await world.job(interval_distance=10000)
     service = await world.log(job, date=_day(-30))
     entry = world.entry_of(service, job)
@@ -583,6 +760,18 @@ async def test_an_import_that_changes_a_service_reaches_home_keeper(world) -> No
     assert world.service(service)["items"] == [job]
     assert world.entry_of(service, job)["cost"] == 40
     assert undone not in [c["ts"] for c in world.task(other)["completions"]]
+
+
+async def test_an_old_reading_goes_when_the_task_takes_readings_again(world) -> None:
+    job = await world.job(interval_distance=10000, interval_months=12)
+    service = await world.log(job, reading=20500)
+    await world.change("update_item", item_id=job, interval_distance=None)
+    # Home Keeper takes no reading on a task with only a time limit.
+    await world.change("update_service", service_id=service, reading=20100)
+    assert world.entry_of(service, job)["reading"] == 20500
+    await world.change("update_item", item_id=job, interval_distance=10000)
+    assert world.entry_of(service, job)["reading"] == 20100
+    assert "stale" not in world.service(service)["hk_completions"][job]
 
 
 # ── 9. The unit of a car ─────────────────────────────────────────────────────
@@ -785,6 +974,7 @@ async def test_a_deleted_car_fires_an_event_for_each_record(world) -> None:
 
 
 FALLIBLE = (
+    "snooze_task",
     "add_task",
     "complete_task",
     "delete_completion",
@@ -806,7 +996,7 @@ async def _random_step(world: World, rng: random.Random) -> None:
     ]
     kinds = ["job"] * 2
     if items:
-        kinds += ["log"] * 4 + ["switch", "complete", "drive", "unit"]
+        kinds += ["log"] * 4 + ["switch", "complete", "drive", "unit", "limits"]
     if services:
         kinds += ["edit"] * 3 + ["delete"]
     if held:
@@ -821,7 +1011,20 @@ async def _random_step(world: World, rng: random.Random) -> None:
                 {"kind": "date", "due_date": _day(20), "interval_months": 12},
             ]
         )
+        if rng.random() < 0.3:
+            fields["last_date"] = _day(-rng.choice([10, 100]))
         await world.job(name=f"Job {len(items)}", add_task=rng.random() < 0.8, **fields)
+    elif kind == "limits":
+        item_id = rng.choice(items)
+        if world.item(item_id)["kind"] != "date":
+            change = rng.choice(
+                [
+                    {"interval_distance": None, "interval_months": 6},
+                    {"interval_distance": 5000, "interval_months": 12},
+                    {"interval_months": 3},
+                ]
+            )
+            await world.change("update_item", item_id=item_id, **change)
     elif kind == "log":
         jobs = rng.sample(items, rng.randint(1, len(items)))
         fields = {"date": _day(-rng.choice([0, 0, 5, 300])), "shop": "Ann's"}

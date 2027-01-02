@@ -101,7 +101,7 @@ def test_build_item_and_update() -> None:
         "enabled": True,
         "add_task": True,
         "template_id": "engine_oil",
-        "start": {"date": "2026-03-01", "reading": 5000.0},
+        "start": {"date": "2026-03-01", "reading": 5000.0, "done": False},
         "last_done": None,
         "hk_task_id": None,
         "notified": None,
@@ -118,7 +118,7 @@ def test_build_item_and_update() -> None:
         car=car,
         today="2026-03-01",
     )
-    assert known["start"] == {"date": "2025-12-01", "reading": 4000.0}
+    assert known["start"] == {"date": "2025-12-01", "reading": 4000.0, "done": True}
     date = m.build_item(
         {
             "name": "Ins",

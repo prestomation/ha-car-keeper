@@ -448,6 +448,14 @@ class CarStore:
             )
         )
 
+    async def change_start(
+        self, item_id: str, start: dict[str, Any], *, origin: str | None = None
+    ) -> None:
+        """A Home Keeper user changed the completion for the start of a job."""
+        await self._commit_change(
+            document.change_start(self.state, item_id, start, origin=origin)
+        )
+
     async def remove_completion(self, task_id: str, ts: str) -> None:
         """A completion was undone in Home Keeper: take its job off the service."""
         await self._commit_change(
