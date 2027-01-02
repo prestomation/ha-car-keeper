@@ -37,6 +37,8 @@ const VIEWS: View[] = [
     before: async (page) => {
       await carsTab(page).locator('[data-k="edit-car"]').click();
       await carsTab(page).locator('[data-k="add-item"]').click();
+      await carsTab(page).locator('[data-k="correct-odometer"]').click();
+      for (const more of await carsTab(page).locator('[data-act="advanced"]').all()) await more.click();
     },
   },
   { name: 'Log service', url: '/home-keeper/cars/car/civic/log' },

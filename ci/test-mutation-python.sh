@@ -14,6 +14,8 @@ set -euo pipefail
 # Few derandomized examples and no shrink phase for each mutant
 # (tests/unit/hypothesis_profiles.py).
 export CK_HYPOTHESIS_PROFILE="${CK_HYPOTHESIS_PROFILE:-mutmut}"
+# The model tests have their own count (tests/unit/stateful.py). Each mutant runs them.
+export CK_STATEFUL_EXAMPLES="${CK_STATEFUL_EXAMPLES:-15}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"

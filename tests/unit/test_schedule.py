@@ -29,6 +29,15 @@ def _eval(item, odometer=12000.0, daily=None, today=TODAY, lead=(1000, 30)):
     )
 
 
+def test_a_date_after_the_year_9999_is_no_limit() -> None:
+    assert s.add_months("9999-11-30", 1) == "9999-12-30"
+    assert s.add_months("9999-12-01", 1) is None
+    done = {"date": "9999-06-01", "reading": None}
+    assert _eval(_job(last_done=done))["date_limit"] is None
+    out = _eval(_job(kind="date", due_date="2026-06-01", last_done=done))
+    assert out["date_limit"] is None and out["status"] == "ok"
+
+
 def test_add_months_clamps_to_the_last_day() -> None:
     assert s.add_months("2026-01-31", 1) == "2026-02-28"
     assert s.add_months("2024-01-31", 1) == "2024-02-29"

@@ -34,6 +34,11 @@
         "cost_total": 84.5,
         "daily_distance": null,
         "next_item_id": "civic-registration",
+        "item_ids": [
+          "civic-registration",
+          "civic-tire_rotation",
+          "civic-engine_oil"
+        ],
         "due_count": 2
       }
     },
@@ -71,6 +76,10 @@
         "cost_total": 0,
         "daily_distance": null,
         "next_item_id": "model3-tire_rotation",
+        "item_ids": [
+          "model3-tire_rotation",
+          "model3-cabin_filter"
+        ],
         "due_count": 2
       }
     }
@@ -499,6 +508,7 @@
     }
   ],
   "tab": true,
+  "presets": {},
   "revision": 1,
   "today": "2026-10-15"
 }

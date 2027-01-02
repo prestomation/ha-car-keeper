@@ -48,11 +48,16 @@ def parse_date(value: str) -> dt.date:
     return dt.date.fromisoformat(value[:10])
 
 
-def add_months(value: str, months: int) -> str:
-    """*value* plus *months*. A day past the end of the month moves to its last day."""
+def add_months(value: str, months: int) -> str | None:
+    """*value* plus *months*. A day past the end of the month moves to its last day.
+
+    A date after the year 9999 is None, so a job has no such limit.
+    """
     day = parse_date(value)
     total = day.year * 12 + day.month - 1 + months
     year, month = divmod(total, 12)
+    if year > dt.MAXYEAR:
+        return None
     last = calendar.monthrange(year, month + 1)[1]
     return dt.date(year, month + 1, min(day.day, last)).isoformat()
 
@@ -120,7 +125,10 @@ def date_due(item: Mapping[str, Any], near_days: int) -> str | None:
         if not months:
             return None
         step += 1
-        current = add_months(str(due), int(months) * step)
+        later = add_months(str(due), int(months) * step)
+        if later is None:
+            return None
+        current = later
     return current
 
 

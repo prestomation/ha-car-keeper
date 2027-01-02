@@ -90,6 +90,9 @@ def _literal_keys(func_names: set[str]) -> set[str]:
             arg = node.args[0] if name in ("CarKeeperError") else node.args[-1]
             if name in ("resolve_exception", "_error") and len(node.args) >= 2:
                 arg = node.args[1] if name == "resolve_exception" else node.args[3]
+            # An error of an import is ``(path, key)``.
+            if name == "add_error":
+                arg = node.args[1]
             # An import problem is ``(level, path, key, ...)``.
             if name in ("_problem",) and len(node.args) >= 3:
                 arg = node.args[2]
@@ -109,7 +112,7 @@ def test_car_keeper_error_keys_exist_in_strings() -> None:
     strings = json.loads((_COMPONENT / "strings.json").read_text(encoding="utf-8"))
     defined = set(strings["exceptions"])
     used = _literal_keys(
-        {"CarKeeperError", "resolve_exception", "_error"} | {"_problem"}
+        {"CarKeeperError", "resolve_exception", "_error"} | {"_problem", "add_error"}
     )
     # A raise with a constant ``translation_key`` uses its key too.
     used |= {

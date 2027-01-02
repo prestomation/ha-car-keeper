@@ -1,7 +1,7 @@
 """Docker integration: touch every surface of the integration once.
 
 The other tests in this tier check one behavior each. This module calls the
-diagnostics download, each config flow and options flow step, and every
+diagnostics download, the config flow and every
 ``car_keeper`` service against the real container. The CI log gate
 (``ci/check-ha-log.py``) then reads the container log. Home Assistant runs in
 Python dev mode there (see ``docker-compose.yml``), so a blocking call in the
@@ -45,15 +45,6 @@ def test_config_flow_aborts_when_the_entry_exists(api):
     result = resp.json()
     assert result["type"] == "abort", result
     assert result["reason"] in ("already_configured", "single_instance_allowed")
-
-
-def test_options_flow_steps(api):
-    entry_id = _entry_id(api)
-    base = "/api/config/config_entries/options/flow"
-    form = api.post(base, json={"handler": entry_id}).json()
-    assert form["type"] == "form" and form["step_id"] == "init", form
-    done = api.post(f"{base}/{form['flow_id']}", json={"unit": "km"})
-    assert done.json()["type"] == "create_entry", done.text
 
 
 def test_every_service_is_touched(api):

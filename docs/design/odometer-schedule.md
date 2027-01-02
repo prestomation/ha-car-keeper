@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: ce566f4ded16
+source_hash: c17c2a01da6b
 ---
 
 # Odometer and due rule
@@ -47,9 +47,9 @@ transition of `readings.py` returns the next odometer and the reading to store.
 
 | Transition | Rule |
 |---|---|
-| `readings.typed` | A value below the last one fails with `odometer_decreased`. |
-| `readings.from_entity` | Converts the sensor unit to the car unit and adds the offset. A value that is not a number changes nothing. 1 lower value is noise. A second lower value in a row asks for a repair issue. |
-| `readings.corrected` | An admin sets any value and can set the offset for a new instrument cluster. |
+| `readings.typed` | A value below the last one fails with `odometer_decreased`, and one above `MAX_READING` with `invalid_reading`. |
+| `readings.from_entity` | Converts the sensor unit to the car unit and adds the offset. A value that is not a number, or above `MAX_READING`, changes nothing. 1 lower value is noise. A second lower value in a row asks for a repair issue. |
+| `readings.corrected` | An admin sets any value, the offset for a new instrument cluster, or both. An offset alone makes no reading. |
 | `readings.bound` | Changes the source. The value and the readings stay. |
 
 `readings.add` keeps the readings in time order, with at most 1 sensor reading a day.
@@ -67,6 +67,8 @@ it shows `odometer_gone_<car id>` until a number comes.
 - The base is `last_done`, else `start`. A `start` that is a real service (`done`) wins when
   it is later (`schedule.counts_from`). The distance limit is the base reading plus
   `interval_distance`. The date limit is the base date plus `interval_months`.
+  Each stored date is in the years 1900 to 2999 (`models.date_field`), so no step of the
+  sync goes past the calendar of Python.
 - A date item is due at `due_date`. A service near or after it moves it to the next due
   date of `interval_months`. Without an interval, the job is done for good
   (`schedule.date_due`).
@@ -79,6 +81,8 @@ it shows `odometer_gone_<car id>` until a number comes.
 - `schedule.daily_distance` is the average of the readings of the last 90 days, with a span
   of 7 days or more.
 - `schedule.sort_key` orders the jobs of a car: the worst status, then the nearest limit.
+  `item_ids` of the car summary is this order, with the jobs with no limit and the jobs that
+  are off last. The tab and the cards use it, so the next job is the first row.
 
 ### The service history
 
@@ -104,7 +108,8 @@ inspection repeats every 12 months, the shortest common rule; the tab says that 
 and the age of the car decide it (24 months for the German HU). A car with
 a timing chain leaves the timing belt out. The `templates` setting changes an interval or
 turns a job off. `templates.items_for` converts the distance to the unit of the car and
-rounds it to 100.
+rounds it to 100. It makes a date job only with a date from the user: a date of today makes a
+new car overdue the day after. `templates.left_out` names the date jobs with no date.
 
 ### Tests
 

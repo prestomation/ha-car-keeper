@@ -77,7 +77,7 @@ async def test_presets_register_at_setup_and_go_at_unload(
 
     calls = _add_services(hass)
     entry = MockConfigEntry(
-        domain=DOMAIN, title="Car Keeper", options={"unit": "km"}, unique_id=DOMAIN
+        domain=DOMAIN, title="Car Keeper", options={}, unique_id=DOMAIN
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

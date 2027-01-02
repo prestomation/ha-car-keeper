@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import ex.readings as r
 import ex.units as u
+import pytest
 from ex.models import CarKeeperError
 from hypothesis import strategies as st
 from hypothesis.stateful import (
@@ -33,6 +34,8 @@ from stateful import STATEFUL
 TZ = ZoneInfo("America/Los_Angeles")
 START = dt.datetime(2026, 11, 1, 7, 30, tzinfo=dt.UTC)
 VALUES = st.floats(min_value=0, max_value=500_000, allow_nan=False).map(u.round_reading)
+#: Values that no odometer has. A load would remove them.
+TOO_LARGE = st.sampled_from([10_000_001.0, 123456789.0, 4294967295.0, float("inf")])
 
 
 class OdometerMachine(RuleBasedStateMachine):
@@ -71,7 +74,12 @@ class OdometerMachine(RuleBasedStateMachine):
         self._store(outcome)
 
     @rule(
-        raw=st.one_of(VALUES, st.sampled_from(["unavailable", "unknown", None, "nan"])),
+        raw=st.one_of(
+            VALUES,
+            st.sampled_from(
+                ["unavailable", "unknown", None, "nan", "4294967295", "inf"]
+            ),
+        ),
         sensor_unit=st.sampled_from(["km", "mi", "m", None, "ft"]),
         hours=st.integers(0, 30),
     )
@@ -82,10 +90,15 @@ class OdometerMachine(RuleBasedStateMachine):
             number = float(raw)  # type: ignore[arg-type]
         except (TypeError, ValueError):
             number = None
-        readable = (
-            number is not None
-            and number == number
-            and u.known(sensor_unit or self.unit)
+        known = u.known(sensor_unit or self.unit)
+        # 4294967295 m is 4294967 km, which an odometer can have.
+        is_large = str(raw) in ("4294967295", "inf") and (
+            raw == "inf" or sensor_unit != "m"
+        )
+        readable = number is not None and number == number and known and not is_large
+        no_value = r.is_no_value(before, raw, sensor_unit, self.unit)
+        assert no_value == (
+            number is None or number != number or raw == "inf" or (known and is_large)
         )
         if not readable:
             assert outcome.odometer == before and outcome.reading is None
@@ -109,6 +122,15 @@ class OdometerMachine(RuleBasedStateMachine):
             self.model_lower = value
         self._store(outcome)
 
+    @rule(offset=VALUES, hours=st.integers(0, 48))
+    def correct_the_offset(self, offset: float, hours: int) -> None:
+        before = self.odometer
+        outcome = r.corrected(self.odometer, None, self._now(hours), offset=offset)
+        assert outcome.reading is None and not outcome.issue
+        assert outcome.odometer == {**before, "offset": offset, "lower": None}
+        self.model_lower = None
+        self._store(outcome)
+
     @rule(value=VALUES, offset=st.one_of(st.none(), VALUES), hours=st.integers(0, 48))
     def correct(self, value: float, offset: float | None, hours: int) -> None:
         old_offset = self.odometer["offset"]
@@ -118,6 +140,24 @@ class OdometerMachine(RuleBasedStateMachine):
         self.model_lower = None
         self.floor = value
         self._store(outcome)
+
+    @rule(value=TOO_LARGE, sign=st.sampled_from([1, -1]))
+    def no_odometer_has_this_value(self, value: float, sign: int) -> None:
+        now = self._now(0)
+        for call in (
+            lambda: r.typed(self.odometer, value, now),
+            lambda: r.corrected(self.odometer, value, now),
+            lambda: r.corrected(self.odometer, None, now, offset=sign * value),
+            lambda: r.corrected(self.odometer, 5, now, offset=sign * value),
+        ):
+            with pytest.raises(CarKeeperError) as info:
+                call()
+            assert info.value.key in ("invalid_reading", "out_of_range")
+
+    @invariant()
+    def a_load_keeps_the_odometer(self) -> None:
+        if self.readings:
+            assert 0 <= self.odometer["value"] <= 10_000_000
 
     @rule(source=st.sampled_from(["manual", "entity"]))
     def bind(self, source: str) -> None:
@@ -170,19 +210,18 @@ TestOdometer.settings = STATEFUL
 
 
 def test_typed_refuses_a_negative_value() -> None:
-    import pytest
-
     with pytest.raises(CarKeeperError) as info:
         r.typed(r.new_odometer(), -1, "2026-01-01T00:00:00+00:00")
     assert info.value.key == "invalid_reading"
     with pytest.raises(CarKeeperError) as info:
         r.corrected(r.new_odometer(), -1, "2026-01-01T00:00:00+00:00")
     assert info.value.key == "invalid_reading"
+    with pytest.raises(CarKeeperError) as info:
+        r.corrected(r.new_odometer(), None, "2026-01-01T00:00:00+00:00")
+    assert info.value.key == "correction_empty"
 
 
 def test_bound_checks_the_source() -> None:
-    import pytest
-
     with pytest.raises(CarKeeperError) as info:
         r.bound(r.new_odometer(), "cloud", None)
     assert info.value.placeholders == {"field": "source"}
@@ -215,3 +254,50 @@ def test_a_sensor_value_with_an_offset_and_a_unit() -> None:
     assert out.reading is not None and out.reading["value"] == 51.0
     same = r.from_entity(out.odometer, 1609.344, "m", "mi", "2026-01-03T00:00:00+00:00")
     assert same.reading is None and same.odometer["value"] == 51.0
+
+
+def test_the_largest_reading() -> None:
+    now = "2026-01-02T00:00:00+00:00"
+    top = r.MAX_READING
+    odometer = r.new_odometer()
+    for out in (
+        r.typed(odometer, top, now),
+        r.corrected(odometer, top, now, offset=-top),
+        r.from_entity(odometer, top, "km", "km", now),
+    ):
+        assert out.reading is not None and out.reading["value"] == top
+        # The same distance in km is more than a load accepts.
+        assert r.convert_odometer(out.odometer, "mi", "km")["value"] == top
+        assert r.convert_readings([out.reading], "mi", "km")[0]["value"] == top
+    with pytest.raises(CarKeeperError):
+        r.typed(odometer, float("nan"), now)
+    # The offset counts too, and a first value below 0 is no reading.
+    high = {**odometer, "offset": 1.0}
+    assert r.from_entity(high, top, "km", "km", now).odometer == high
+    assert r.is_no_value(high, top, "km", "km")
+    low = {**odometer, "offset": -50.0}
+    assert r.from_entity(low, 20, "km", "km", now) == r.Outcome(low)
+    assert not r.is_no_value(low, 20, "km", "km")
+    assert not r.is_no_value(low, -5, "km", "km")
+
+
+def test_the_time_of_a_reading_has_a_time_zone() -> None:
+    assert r.moment("2026-01-01") == dt.datetime(2026, 1, 1, tzinfo=dt.UTC).timestamp()
+    # 08:00 in the zone +02:00 is before 07:00 in UTC.
+    assert r.moment("2026-01-01T08:00:00+02:00") < r.moment("2026-01-01T07:00:00+00:00")
+
+
+def test_merge_keeps_the_known_readings() -> None:
+    def row(hour: int, value: float, source: str = "entity", day: int = 1) -> dict:
+        ts = f"2026-01-{day:02d}T{hour:02d}:00:00+00:00"
+        return {"ts": ts, "value": value, "source": source, "by": None}
+
+    rows = [row(8, 100.0), row(9, 120.0, "manual")]
+    # The same reading, also with the rounding of a conversion.
+    assert r.merge(rows, row(9, 120.2, "manual")) is rows
+    assert r.merge(rows, row(9, 121.0, "manual")) == [*rows, row(9, 121.0, "manual")]
+    # Of 2 sensor readings of a day, the later one stays.
+    assert r.merge(rows, row(7, 90.0)) is rows
+    assert r.merge(rows, row(10, 130.0)) == [rows[1], row(10, 130.0)]
+    assert r.merge(rows, row(7, 90.0, day=2))[-1] == row(7, 90.0, day=2)
+    assert r.merge(rows, row(7, 90.0, "manual"))[0] == row(7, 90.0, "manual")

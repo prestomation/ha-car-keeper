@@ -2,6 +2,7 @@
 // and the form state and returns HTML. Every user value goes through `escapeHTML`.
 // Each control has a `data-k`, so a render keeps the focus and the typed text.
 import type { Presets, State } from './api';
+import { shown, type Draft, type Drafts } from './drafts';
 import { formatDate, t, tn } from './i18n';
 import {
   ADD_STEPS,
@@ -17,14 +18,6 @@ import {
   type Rec,
 } from './model';
 import { escapeHTML as e } from './utils';
-
-export interface DetailUi {
-  odometer: string;
-  odometerError: string;
-  editCar: boolean;
-  editItem: string;
-  addItem: boolean;
-}
 
 const FUELS = ['gasoline', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'other'];
 
@@ -44,10 +37,41 @@ function field(
     <input data-k="${e(key)}" name="${e(key)}" type="${type}" value="${e(value ?? '')}" ${extra}></label>`;
 }
 
+function checkbox(key: string, label: string, on: unknown): string {
+  return `<label class="ck-check"><input type="checkbox" data-k="${e(key)}" ${on ? 'checked' : ''}>
+    ${e(label)}</label>`;
+}
+
+function help(text: string): string {
+  return `<p class="ck-help">${e(text)}</p>`;
+}
+
+function errorLine(draft: Draft | undefined): string {
+  return draft?.error ? `<p class="ck-error" role="alert">${e(draft.error)}</p>` : '';
+}
+
+/** The fields that few people need, behind 1 button. The draft keeps them open. */
+function advanced(form: string, draft: Draft, fields: string): string {
+  return `<button class="ck-btn text ck-advanced" type="button" data-act="advanced" data-k="${e(form)}-advanced"
+      aria-expanded="${draft.advanced}">${e(t('form.advanced'))}</button>
+    ${draft.advanced ? fields : ''}`;
+}
+
+/** The warning window of a car or of a job. */
+function leadFields(form: string, draft: Draft, stored: Rec, unit: string, car?: Rec): string {
+  const hint = (value: unknown): string => (car ? `placeholder="${e(value ?? '')}"` : '');
+  const distanceKey = `${form}-lead-distance`;
+  const daysKey = `${form}-lead-days`;
+  return `${field(distanceKey, t('form.lead_distance', { unit }), shown(draft, distanceKey, stored.lead_distance), 'number', `min="0" ${hint(car?.lead_distance)}`)}
+    ${field(daysKey, t('form.lead_days'), shown(draft, daysKey, stored.lead_days), 'number', `min="0" ${hint(car?.lead_days)}`)}
+    ${help(car ? t('item.lead_help') : t('car.lead_help'))}`;
+}
+
 const OPTION_TEXT: Record<string, (o: string) => string> = {
   fuel: (o) => t(`fuel.${o}`),
   unit: (o) => t(`unit.${o}`),
   source: (o) => t(`source.${o}`),
+  kind: (o) => t(`item.kind_${o}`),
 };
 
 function select(key: string, label: string, value: string, options: string[], kind: string): string {
@@ -122,45 +146,77 @@ export function garageView(state: State): string {
 
 // ── Car detail ──────────────────────────────────────────────────────────────
 
-function odometerCard(car: Rec, ui: DetailUi): string {
+function odometerCard(car: Rec, drafts: Drafts): string {
   const odo = car.odometer ?? {};
   const fromSensor = odo.source === 'entity';
+  const typed = drafts.forms.odometer;
+  const correct = drafts.forms.correct;
+  const body = correct
+    ? `<div class="ck-form" data-form="correct">
+      <h3>${e(t('car.correct'))}</h3>${help(t('car.correct_help'))}
+      ${field('correct-value', t('car.true_reading', { unit: car.unit }), shown(correct, 'correct-value', odo.value), 'number', 'min="0" step="0.1" inputmode="decimal"')}
+      ${
+        fromSensor
+          ? `${field('correct-offset', t('car.offset', { unit: car.unit }), shown(correct, 'correct-offset', odo.offset), 'number', 'step="0.1"')}
+            ${help(t('car.offset_help'))}`
+          : ''
+      }
+      ${errorLine(correct)}
+      <div class="ck-actions">
+        <button class="ck-btn" data-act="cancel" data-k="correct-cancel">${e(t('action.cancel'))}</button>
+        <button class="ck-btn primary" data-act="correct-save" data-k="correct-save">${e(t('action.save'))}</button>
+      </div></div>`
+    : `<div data-form="odometer"><div class="ck-row">
+      ${field('odometer', t('car.new_reading', { unit: car.unit }), shown(typed, 'odometer', ''), 'number', 'min="0" step="0.1" inputmode="decimal"')}
+      <button class="ck-btn primary" data-act="odometer" data-k="save-odometer">${e(t('action.save'))}</button>
+    </div>
+    ${errorLine(typed)}</div>
+    <div class="ck-actions"><button class="ck-btn text" data-act="open" data-id="correct" data-k="correct-odometer">${e(
+      t('car.correct'),
+    )}</button></div>`;
   return `<section class="ck-card" data-section="odometer"><h2>${e(t('car.odometer'))}</h2>
     <div class="ck-big">${e(distance(odo.value, car.unit) || t('car.no_reading'))}</div>
     <p class="ck-muted">${e(
       fromSensor ? t('car.from_sensor', { entity: odo.entity_id ?? '' }) : t('car.typed'),
     )}</p>
-    <div class="ck-row">
-      ${field('odometer', t('car.new_reading', { unit: car.unit }), ui.odometer, 'number', 'min="0" step="0.1" inputmode="decimal"')}
-      <button class="ck-btn primary" data-act="odometer" data-k="save-odometer">${e(t('action.save'))}</button>
-    </div>
-    ${ui.odometerError ? `<p class="ck-error" role="alert">${e(ui.odometerError)}</p>` : ''}
+    ${body}
   </section>`;
 }
 
-function itemForm(item: Rec | null, unit: string): string {
-  const v = item ?? { kind: 'job', add_task: true, enabled: true };
+/** The form of a job, or of a new job with no *item*. */
+function itemForm(item: Rec | null, car: Rec, draft: Draft): string {
+  const stored = item ?? { kind: 'job', add_task: true, enabled: true };
   const key = item ? `item-${item.id}` : 'item-new';
+  const value = (name: string, was: unknown): unknown => shown(draft, `${key}-${name}`, was);
+  const kind = String(value('kind', stored.kind));
+  // A date job repeats from its due date, so the form shows the one that is next.
+  const limit =
+    kind === 'date'
+      ? field(`${key}-due`, t('item.due_date'), value('due', stored.due?.date_limit ?? stored.due_date), 'date')
+      : field(`${key}-distance`, t('item.interval_distance', { unit: car.unit }), value('distance', stored.interval_distance), 'number', 'min="1"');
   return `<div class="ck-form" data-form="${e(key)}">
-    ${field(`${key}-name`, t('item.name'), v.name)}
-    ${field(`${key}-distance`, t('item.interval_distance', { unit }), v.interval_distance, 'number', 'min="1"')}
-    ${field(`${key}-months`, t('item.interval_months'), v.interval_months, 'number', 'min="1"')}
-    ${field(`${key}-notes`, t('item.notes'), v.notes)}
-    <label class="ck-check"><input type="checkbox" data-k="${key}-task" ${v.add_task ? 'checked' : ''}>
-      ${e(t('item.add_task'))}</label>
-    <label class="ck-check"><input type="checkbox" data-k="${key}-enabled" ${v.enabled !== false ? 'checked' : ''}>
-      ${e(t('item.enabled'))}</label>
+    ${field(`${key}-name`, t('item.name'), value('name', stored.name))}
+    ${item ? '' : select(`${key}-kind`, t('item.kind'), kind, ['job', 'date'], 'kind')}
+    ${limit}
+    ${field(`${key}-months`, t('item.interval_months'), value('months', stored.interval_months), 'number', 'min="1"')}
+    ${field(`${key}-notes`, t('item.notes'), value('notes', stored.notes))}
+    ${checkbox(`${key}-task`, t('item.add_task'), value('task', stored.add_task))}
+    ${checkbox(`${key}-enabled`, t('item.enabled'), value('enabled', stored.enabled !== false))}
+    ${advanced(key, draft, leadFields(key, draft, stored, car.unit, car))}
+    ${errorLine(draft)}
     <div class="ck-actions">
-      <button class="ck-btn" data-act="item-cancel" data-k="${key}-cancel">${e(t('action.cancel'))}</button>
-      <button class="ck-btn primary" data-act="item-save" data-id="${e(item?.id ?? '')}" data-k="${key}-save">${e(
+      <button class="ck-btn" data-act="cancel" data-k="${e(key)}-cancel">${e(t('action.cancel'))}</button>
+      <button class="ck-btn primary" data-act="item-save" data-id="${e(item?.id ?? '')}" data-k="${e(key)}-save">${e(
         t('action.save'),
       )}</button></div></div>`;
 }
 
-function itemsCard(state: State, car: Rec, ui: DetailUi): string {
+function itemsCard(state: State, car: Rec, drafts: Drafts): string {
+  const added = drafts.forms['item-new'];
   const rows = itemRows(state, car.id)
     .map((item) => {
-      if (ui.editItem === item.id) return `<li class="ck-item">${itemForm(item, car.unit)}</li>`;
+      const draft = drafts.forms[`item-${item.id}`];
+      if (draft) return `<li class="ck-item">${itemForm(item, car, draft)}</li>`;
       const status = item.enabled === false ? 'ok' : (item.due?.status ?? 'ok');
       return `<li class="ck-item ${item.enabled === false ? 'off' : ''}" data-item="${e(item.id)}">
         <div class="ck-item-main"><span class="ck-item-name">${e(item.name)}</span>${
@@ -168,7 +224,7 @@ function itemsCard(state: State, car: Rec, ui: DetailUi): string {
         }</div>
         <div class="ck-muted">${e(limitText(item, car.unit))}</div>
         <div class="ck-actions">
-          <button class="ck-btn text" data-act="edit-item" data-id="${e(item.id)}" data-k="edit-${e(item.id)}">${e(
+          <button class="ck-btn text" data-act="open" data-id="item-${e(item.id)}" data-k="edit-${e(item.id)}">${e(
             t('action.edit'),
           )}</button>
           <button class="ck-btn text danger" data-act="delete-item" data-id="${e(item.id)}" data-k="delete-${e(item.id)}">${e(
@@ -180,8 +236,8 @@ function itemsCard(state: State, car: Rec, ui: DetailUi): string {
     })
     .join('');
   return `<section class="ck-card" data-section="jobs"><div class="ck-card-head"><h2>${e(t('car.jobs'))}</h2>
-      <button class="ck-btn text" data-act="add-item" data-k="add-item">${e(t('item.add'))}</button></div>
-    ${ui.addItem ? itemForm(null, car.unit) : ''}
+      <button class="ck-btn text" data-act="open" data-id="item-new" data-k="add-item">${e(t('item.add'))}</button></div>
+    ${added ? itemForm(null, car, added) : ''}
     ${rows ? `<ul class="ck-list">${rows}</ul>` : `<p class="ck-muted">${e(t('car.no_jobs'))}</p>`}
     <p class="ck-note">${e(t('car.manual_note'))}</p></section>`;
 }
@@ -210,24 +266,31 @@ function historyCard(state: State, car: Rec): string {
     ${rows ? `<ul class="ck-list">${rows}</ul>` : `<p class="ck-muted">${e(t('history.empty'))}</p>`}</section>`;
 }
 
-function carCard(car: Rec, ui: DetailUi, applianceLink: string): string {
-  if (ui.editCar) {
+function carCard(car: Rec, drafts: Drafts, applianceLink: string): string {
+  const draft = drafts.forms.car;
+  if (draft) {
+    const text = (key: string, label: string, stored: unknown, type = 'text', extra = ''): string =>
+      field(key, label, shown(draft, key, stored), type, extra);
+    const choice = (key: string, label: string, stored: unknown, options: string[], kind: string): string =>
+      select(key, label, String(shown(draft, key, stored)), options, kind);
     return `<section class="ck-card" data-section="car"><h2>${e(t('car.edit'))}</h2><div class="ck-form" data-form="car">
-      ${field('car-name', t('add.name'), car.name)}
-      ${field('car-make', t('add.make'), car.make)}
-      ${field('car-model', t('add.model'), car.model)}
-      ${field('car-year', t('add.year'), car.year, 'number', 'min="1886" max="2200"')}
-      ${select('car-fuel', t('add.fuel'), car.fuel, FUELS, 'fuel')}
-      ${select('car-unit', t('add.unit'), car.unit, ['km', 'mi'], 'unit')}
-      ${field('car-vin', t('car.vin'), car.vin)}
-      ${field('car-plate', t('car.plate'), car.plate)}
-      ${field('car-engine', t('car.engine_code'), car.engine_code)}
-      ${field('car-transmission', t('car.transmission_code'), car.transmission_code)}
-      ${field('car-registered', t('car.first_registered'), car.first_registered, 'date')}
-      ${select('car-source', t('car.source'), car.odometer?.source ?? 'manual', ['manual', 'entity'], 'source')}
-      ${field('car-entity', t('car.entity'), car.odometer?.entity_id, 'text', 'placeholder="sensor.my_car_odometer"')}
+      ${text('car-name', t('add.name'), car.name)}
+      ${text('car-make', t('add.make'), car.make)}
+      ${text('car-model', t('add.model'), car.model)}
+      ${text('car-year', t('add.year'), car.year, 'number', 'min="1886" max="2200"')}
+      ${choice('car-fuel', t('add.fuel'), car.fuel, FUELS, 'fuel')}
+      ${choice('car-unit', t('add.unit'), car.unit, ['km', 'mi'], 'unit')}
+      ${text('car-vin', t('car.vin'), car.vin)}
+      ${text('car-plate', t('car.plate'), car.plate)}
+      ${text('car-engine', t('car.engine_code'), car.engine_code)}
+      ${text('car-transmission', t('car.transmission_code'), car.transmission_code)}
+      ${text('car-registered', t('car.first_registered'), car.first_registered, 'date')}
+      ${choice('car-source', t('car.source'), car.odometer?.source ?? 'manual', ['manual', 'entity'], 'source')}
+      ${text('car-entity', t('car.entity'), car.odometer?.entity_id, 'text', 'placeholder="sensor.my_car_odometer"')}
+      ${advanced('car', draft, leadFields('car', draft, car, car.unit))}
+      ${errorLine(draft)}
       <div class="ck-actions">
-        <button class="ck-btn" data-act="car-cancel" data-k="car-cancel">${e(t('action.cancel'))}</button>
+        <button class="ck-btn" data-act="cancel" data-k="car-cancel">${e(t('action.cancel'))}</button>
         <button class="ck-btn primary" data-act="car-save" data-k="car-save">${e(t('action.save'))}</button>
       </div></div></section>`;
   }
@@ -247,11 +310,11 @@ function carCard(car: Rec, ui: DetailUi, applianceLink: string): string {
     <div class="ck-actions">
       ${safeLink(applianceLink) ? `<a class="ck-btn text" href="${e(applianceLink)}" data-k="appliance">${e(t('car.in_home_keeper'))}</a>` : ''}
       <button class="ck-btn text danger" data-act="delete-car" data-k="delete-car">${e(t('car.delete'))}</button>
-      <button class="ck-btn" data-act="edit-car" data-k="edit-car">${e(t('action.edit'))}</button>
+      <button class="ck-btn" data-act="open" data-id="car" data-k="edit-car">${e(t('action.edit'))}</button>
     </div></section>`;
 }
 
-export function detailView(state: State, carId: string, ui: DetailUi, applianceLink: string): string {
+export function detailView(state: State, carId: string, drafts: Drafts, applianceLink: string): string {
   const car = state.cars[carId];
   if (!car) {
     return `<div class="ck-empty" data-view="gone"><h2>${e(t('car.gone_title'))}</h2>
@@ -265,8 +328,8 @@ export function detailView(state: State, carId: string, ui: DetailUi, applianceL
   )}</button><h1>${e(car.name)}</h1>${chip(car.summary?.status ?? 'ok')}</div>
     <p class="ck-muted ck-sub">${e(sub)}</p>
     <div class="ck-columns" data-view="car">
-      <div>${odometerCard(car, ui)}${itemsCard(state, car, ui)}</div>
-      <div>${historyCard(state, car)}${carCard(car, ui, applianceLink)}</div>
+      <div>${odometerCard(car, drafts)}${itemsCard(state, car, drafts)}</div>
+      <div>${historyCard(state, car)}${carCard(car, drafts, applianceLink)}</div>
     </div>`;
 }
 
@@ -312,7 +375,7 @@ export function addView(state: State, form: AddForm, error: string): string {
     body = `${field('add-odometer', t('car.new_reading', { unit: form.unit }), form.odometer, 'number', 'min="0" step="0.1" inputmode="decimal"')}
       <p class="ck-muted">${e(t('add.odometer_help'))}</p>`;
   } else {
-    const jobs = starterJobs(state, form.fuel)
+    const jobs = starterJobs(state, form.fuel, 'job')
       .map(
         (job) => `<label class="ck-check"><input type="checkbox" data-act="add-toggle" data-id="${e(
           job.id,
@@ -321,9 +384,17 @@ export function addView(state: State, form: AddForm, error: string): string {
         )}</label>`,
       )
       .join('');
+    const dates = starterJobs(state, form.fuel, 'date')
+      .map((job) => field(`add-date-${job.id}`, t(`template.${job.id}`), form.dates[job.id], 'date'))
+      .join('');
     body = `<p class="ck-note">${e(t('car.manual_note'))}</p><fieldset class="ck-jobs"><legend>${e(
       t('add.jobs'),
-    )}</legend>${jobs}</fieldset>`;
+    )}</legend>${jobs}</fieldset>${
+      dates
+        ? `<fieldset class="ck-jobs ck-form" data-section="due-dates"><legend>${e(t('add.dates'))}</legend>
+          ${help(t('add.dates_help'))}${dates}</fieldset>`
+        : ''
+    }`;
   }
   const last = form.step >= ADD_STEPS;
   return `<div class="ck-head"><button class="ck-btn text" data-act="go" data-path="/" data-k="back">${e(
@@ -343,27 +414,31 @@ export function addView(state: State, form: AddForm, error: string): string {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
-export function settingsView(state: State): string {
+export function settingsView(state: State, drafts: Drafts): string {
+  const draft = drafts.forms.settings;
+  const number = (key: string, stored: unknown, label: string): string =>
+    `<input type="number" min="1" data-k="${e(key)}" value="${e(shown(draft, key, stored) ?? '')}" aria-label="${e(label)}">`;
   const rows = (state.starter_jobs ?? [])
-    .map(
-      (job) => `<tr data-job="${e(job.id)}"><td><label class="ck-check"><input type="checkbox" data-k="tpl-${e(
-        job.id,
-      )}-on" ${job.enabled ? 'checked' : ''}>${e(t(`template.${job.id}`))}</label></td>
-      <td>${job.kind === 'date' ? '' : `<input type="number" min="1" data-k="tpl-${e(job.id)}-km" value="${e(job.km ?? '')}" aria-label="${e(t('settings.km'))}">`}</td>
-      <td><input type="number" min="1" data-k="tpl-${e(job.id)}-months" value="${e(job.months ?? '')}" aria-label="${e(
-        t('settings.months'),
-      )}"></td></tr>`,
-    )
+    .map((job) => {
+      const key = `tpl-${job.id}`;
+      return `<tr data-job="${e(job.id)}"><td>${checkbox(
+        `${key}-on`,
+        t(`template.${job.id}`),
+        shown(draft, `${key}-on`, job.enabled),
+      )}</td>
+      <td>${job.kind === 'date' ? '' : number(`${key}-km`, job.km, t('settings.km'))}</td>
+      <td>${number(`${key}-months`, job.months, t('settings.months'))}</td></tr>`;
+    })
     .join('');
   return `<div class="ck-head"><button class="ck-btn text" data-act="go" data-path="/" data-k="back">${e(
     t('action.back'),
   )}</button><h1>${e(t('settings.title'))}</h1></div>
-    <section class="ck-card" data-view="settings">
-      ${select('set-unit', t('settings.unit'), state.settings.unit, ['km', 'mi'], 'unit')}
+    <section class="ck-card" data-view="settings" data-form="settings">
+      ${select('set-unit', t('settings.unit'), String(shown(draft, 'set-unit', state.settings.unit)), ['km', 'mi'], 'unit')}
       <h2>${e(t('settings.starter_jobs'))}</h2><p class="ck-note">${e(t('car.manual_note'))}</p>
       <div class="ck-table-wrap"><table class="ck-table"><thead><tr><th>${e(t('settings.job'))}</th>
         <th>${e(t('settings.km'))}</th><th>${e(t('settings.months'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="ck-actions"><button class="ck-btn primary" data-act="settings-save" data-k="settings-save">${e(
+      ${errorLine(draft)}<div class="ck-actions"><button class="ck-btn primary" data-act="settings-save" data-k="settings-save">${e(
         t('action.save'),
       )}</button></div></section>
     ${presetsSection(state.presets ?? {})}`;

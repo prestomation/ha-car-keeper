@@ -1,36 +1,12 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Nastavte jednotku vzdálenosti nového auta. Každé auto může mít vlastní jednotku.",
-        "data": {
-          "unit": "Jednotka vzdálenosti"
-        },
-        "data_description": {
-          "unit": "Kilometry nebo míle."
-        }
-      }
-    },
+    "step": {},
     "abort": {
       "already_configured": "Car Keeper je již nastaven.",
       "single_instance_allowed": "Car Keeper je již nastaven.",
       "home_keeper_missing": "Car Keeper vyžaduje Home Keeper. Nainstalujte Home Keeper z HACS, restartujte Home Assistant a pak znovu přidejte Car Keeper. Postup instalace: {url}",
       "home_keeper_not_set_up": "Nejprve přidejte integraci Home Keeper.",
       "home_keeper_too_old": "Aktualizujte Home Keeper na verzi {version} nebo novější."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Možnosti Car Keeper",
-        "data": {
-          "unit": "Jednotka vzdálenosti"
-        },
-        "data_description": {
-          "unit": "Jednotka nového auta. Auto, které jste již přidali, si ponechá svou jednotku."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +51,8 @@
         "coolant": "Chladicí kapalina",
         "spark_plugs": "Zapalovací svíčky",
         "adblue": "Doplnění AdBlue",
+        "timing_belt": "Rozvodový řemen",
+        "transmission_oil": "Olej v převodovce",
         "registration": "Registrace",
         "insurance": "Pojištění",
         "inspection": "Technická kontrola"
@@ -96,7 +74,7 @@
     },
     "odometer_decreased": {
       "title": "Tachometr vozu {car} klesl",
-      "description": "Senzor tachometru vozu {car} hlásil 2krát {value} {unit}, méně než poslední hodnota {current} {unit}. Car Keeper ponechá poslední hodnotu. Pokud je chybný senzor, opravte senzor. Pokud má auto nový přístrojový panel, opravte stav tachometru a nastavte posun."
+      "description": "Senzor tachometru vozu {car} hlásil 2krát {value} {unit}, méně než poslední hodnota {current} {unit}. Car Keeper ponechá poslední hodnotu. Pokud je chybný senzor, opravte senzor. Pokud má auto nový přístrojový panel, otevřete auto na kartě Auta, vyberte „Opravit tachometr“ a nastavte posun."
     },
     "odometer_gone": {
       "title": "Senzor tachometru vozu {car} chybí",
@@ -190,7 +168,7 @@
         },
         "due_dates": {
           "name": "Data splatnosti",
-          "description": "Datum splatnosti každého výchozího úkonu s datem podle jeho ID."
+          "description": "Datum splatnosti každého výchozího úkonu s datem podle jeho ID. Bez zadaného data se úkon nepřidá."
         }
       }
     },
@@ -458,7 +436,7 @@
         },
         "due_dates": {
           "name": "Data splatnosti",
-          "description": "Datum splatnosti každého výchozího úkonu s datem podle jeho ID."
+          "description": "Datum splatnosti každého výchozího úkonu s datem podle jeho ID. Bez zadaného data se úkon nepřidá."
         }
       }
     },
@@ -666,6 +644,9 @@
     },
     "interval_required": {
       "message": "Zadejte interval vzdálenosti, časový interval nebo obojí."
+    },
+    "correction_empty": {
+      "message": "Zadejte stav, posun nebo obojí."
     },
     "invalid_reading": {
       "message": "Stav {value} není platný."

@@ -1,14 +1,17 @@
 """A model test of the full document (``document.py``).
 
 A Hypothesis state machine adds, edits and deletes cars, jobs and service records, types
-and corrects readings, changes the unit and the warning window, moves and edits Home
-Keeper completions, imports a backup, lets days pass and runs the due check. The times
-have the local offset, and the clock starts near the end of summer time.
+and corrects readings, changes the settings, the unit and the warning window, moves and
+edits Home Keeper completions, imports a backup, lets days pass and runs the due check.
+The times have the local offset, and the clock starts near the end of summer time.
 
 The model keeps what it needs in its own way: the distances in meters, the parts that
 the services used, and the due points that fired. After each step:
 
 - Each record has its car, and a service has no job that is gone.
+- A load repairs nothing.
+- An import takes each export, in the same home and in an empty one.
+- The settings are the ones that the admin gave, by starter job and key.
 - Each distance is the one that the user typed, in the unit of its car now.
 - The readings are in time order, and the last one is the odometer.
 - ``last_done`` follows from the history.
@@ -32,6 +35,7 @@ import ex.import_export as import_export
 import ex.models as models
 import ex.projections as projections
 import ex.readings as readings
+import ex.records as records
 import ex.units as units
 import pytest
 from hypothesis import strategies as st
@@ -82,6 +86,20 @@ ITEM_CHANGES = st.sampled_from(
 STARTERS = st.lists(
     st.sampled_from(["engine_oil", "tire_rotation", "registration"]), unique=True
 )
+#: The dates of the date jobs. A starter date job with no date is not added.
+DUE_DATES = st.sampled_from([{}, {"registration": "2026-12-15"}])
+OVERRIDES = st.dictionaries(
+    st.sampled_from(["engine_oil", "wipers"]),
+    st.none()
+    | st.fixed_dictionaries(
+        {},
+        optional={
+            "km": st.sampled_from([None, 9000, 12000]),
+            "months": st.sampled_from([None, 6]),
+            "enabled": st.booleans(),
+        },
+    ),
+)
 PARTS = st.sampled_from([[], [("filter", 1)], [("oil", 2), ("filter", 1)]])
 
 
@@ -107,9 +125,11 @@ class DocumentMachine(RuleBasedStateMachine):
         self.used: dict[str, list[dict]] = {}
         #: The parts of imported services. They took nothing from the stock.
         self.free: list[dict] = []
+        #: The settings that the admin gave, by starter job and key.
+        self.overrides: dict[tuple[str, str], object] = {}
         #: The Home Keeper completions that Home Keeper has.
         self.there: set[str] = set()
-        self.add_car("km", 20000, [], False)
+        self.add_car("km", 20000, [], {}, False)
 
     # ── Help ─────────────────────────────────────────────────────────────────
 
@@ -120,6 +140,10 @@ class DocumentMachine(RuleBasedStateMachine):
     @property
     def today(self) -> str:
         return self.now.date().isoformat()
+
+    def _tick(self) -> None:
+        """2 readings never have the same time."""
+        self.at += dt.timedelta(seconds=1)
 
     def _id(self, prefix: str) -> str:
         return f"{prefix}{next(self.ids)}"
@@ -168,9 +192,10 @@ class DocumentMachine(RuleBasedStateMachine):
         unit=st.sampled_from(["km", "mi"]),
         odometer=st.integers(0, 90000),
         starter=STARTERS,
+        dates=DUE_DATES,
         has_sensor=st.booleans(),
     )
-    def add_car(self, unit, odometer, starter, has_sensor) -> None:
+    def add_car(self, unit, odometer, starter, dates, has_sensor) -> None:
         if len(self.state["cars"]) > 2:
             return
         car_id = self._id("c")
@@ -187,9 +212,11 @@ class DocumentMachine(RuleBasedStateMachine):
             now=self.now.isoformat(),
             starter=starter,
             names={t: f"Starter {t}" for t in starter},
+            due_dates=dates,
             by="u",
             origin="x",
         )
+        starter = [t for t in starter if t != "registration" or dates]
         self._event(
             fired, "car_added", *["item_added"] * len(starter), "odometer_updated"
         )
@@ -216,8 +243,8 @@ class DocumentMachine(RuleBasedStateMachine):
                 "done": False,
             }
 
-    @rule(data=st.data(), starter=STARTERS)
-    def apply_templates(self, data, starter) -> None:
+    @rule(data=st.data(), starter=STARTERS, dates=DUE_DATES)
+    def apply_templates(self, data, starter, dates) -> None:
         car_id = self._draw(data, "cars")
         before = self._items_of(car_id)
         if any(self.state["items"][i]["template_id"] for i in before):
@@ -229,7 +256,9 @@ class DocumentMachine(RuleBasedStateMachine):
             new_id=lambda: self._id("i"),
             today=self.today,
             names={t: f"Starter {t}" for t in starter},
+            due_dates=dates,
         )
+        starter = [t for t in starter if t != "registration" or dates]
         self._event(fired, *["item_added"] * len(starter))
         new = [i for i in self._items_of(car_id) if i not in before]
         self._check_starters(new, starter)
@@ -263,7 +292,7 @@ class DocumentMachine(RuleBasedStateMachine):
         for section, rows in others.items():
             assert list(self.state[section].values()) == rows
         if not self.state["cars"]:
-            self.add_car("mi", 100, [], False)
+            self.add_car("mi", 100, [], {}, False)
 
     @rule(data=st.data(), change=CAR_CHANGES, unit=st.sampled_from(["km", "mi", None]))
     def update_car(self, data, change, unit) -> None:
@@ -334,6 +363,7 @@ class DocumentMachine(RuleBasedStateMachine):
 
     @rule(data=st.data(), drive=st.integers(0, 4000))
     def type_a_reading(self, data, drive) -> None:
+        self._tick()
         car_id = self._draw(data, "cars")
         odometer = self.state["cars"][car_id]["odometer"]
         outcome = readings.typed(
@@ -343,16 +373,50 @@ class DocumentMachine(RuleBasedStateMachine):
         self._event(fired, "odometer_updated")
         self._remember(car_id)
 
-    @rule(data=st.data(), value=st.integers(0, 90000), offset=st.integers(0, 500))
+    @rule(
+        data=st.data(),
+        value=st.none() | st.integers(0, 90000),
+        offset=st.none() | st.integers(0, 500),
+    )
     def correct_the_odometer(self, data, value, offset) -> None:
+        self._tick()
         car_id = self._draw(data, "cars")
-        outcome = readings.corrected(
-            self.state["cars"][car_id]["odometer"],
-            value,
-            self.now.isoformat(),
-            offset=offset,
-        )
-        document.write_reading(self.state, car_id, outcome, origin=None)
+        old = copy.deepcopy(self.state)
+        before = old["cars"][car_id]["odometer"]
+
+        def correct() -> list | None:
+            now = self.now.isoformat()
+            return document.correct_odometer(
+                self.state, car_id, value, now=now, offset=offset, by="u", origin="x"
+            )
+
+        if value is None and offset is None:
+            with pytest.raises(models.CarKeeperError):
+                correct()
+            assert self.state == old
+            return
+        fired = correct()
+        after = self.state["cars"][car_id]["odometer"]
+        assert after["offset"] == (before["offset"] if offset is None else offset)
+        assert after["lower"] is None
+        if value is not None:
+            self._event(fired, "odometer_updated")
+            last = self.state["readings"][car_id][-1]
+            assert (last["value"], last["source"]) == (value, "correction")
+            assert after["value"] == value
+        else:
+            # An offset alone keeps the value and the readings.
+            assert self.state["readings"] == old["readings"]
+            assert {**after, "offset": 0, "lower": None} == {
+                **before,
+                "offset": 0,
+                "lower": None,
+            }
+            if after == before:
+                assert fired is None and self.state == old
+            else:
+                self._event(fired, "car_updated")
+                assert fired[0][1]["changed_fields"] == ["odometer"]
         self._remember(car_id)
 
     @rule(data=st.data())
@@ -446,6 +510,7 @@ class DocumentMachine(RuleBasedStateMachine):
         is_synced=st.booleans(),
     )
     def log_service(self, data, parts, back, drive, is_synced) -> None:
+        self._tick()
         car_id = self.state["items"][self._draw(data, "items")]["car_id"]
         mine = st.sampled_from(self._items_of(car_id))
         value = self.state["cars"][car_id]["odometer"]["value"]
@@ -643,6 +708,46 @@ class DocumentMachine(RuleBasedStateMachine):
                 assert entry == _marked(had, old, new)
         self._remember(old["car_id"])
 
+    # ── Settings ─────────────────────────────────────────────────────────────
+
+    @rule(changes=OVERRIDES, unit=st.sampled_from([None, "km", "mi"]))
+    def set_settings(self, changes, unit) -> None:
+        old = copy.deepcopy(self.state)
+        data = {"templates": changes, **({"unit": unit} if unit else {})}
+        # A starter job must have an interval, or no car can get it.
+        built_in = {"engine_oil": (15000, 12), "wipers": (None, 12)}
+        for job, override in changes.items():
+            given = {k: v for (j, k), v in self.overrides.items() if j == job}
+            row = dict(zip(("km", "months"), built_in[job], strict=True))
+            row |= given | override if override else {}
+            if row["km"] is None and row["months"] is None:
+                with pytest.raises(models.CarKeeperError, match="interval_required"):
+                    document.set_settings(self.state, data)
+                assert self.state == old
+                return
+        fired = document.set_settings(self.state, data, origin="x")
+        for job, override in changes.items():
+            if override is None:
+                self.overrides = {
+                    k: v for k, v in self.overrides.items() if k[0] != job
+                }
+            for key, value in (override or {}).items():
+                self.overrides[job, key] = value
+        new = self.state["settings"]
+        assert {
+            (job, key): value
+            for job, override in new["templates"].items()
+            for key, value in override.items()
+        } == self.overrides
+        assert new["unit"] == (unit or old["settings"]["unit"])
+        changed = sorted(k for k, v in new.items() if old["settings"][k] != v)
+        assert {**self.state, "settings": None} == {**old, "settings": None}
+        if not changed:
+            assert fired is None
+            return
+        self._event(fired, "settings_updated")
+        assert fired[0][1]["changed_fields"] == changed
+
     # ── Import ───────────────────────────────────────────────────────────────
 
     @rule(
@@ -667,7 +772,10 @@ class DocumentMachine(RuleBasedStateMachine):
         before = copy.deepcopy(self.state["services"])
         waiting = copy.deepcopy(self.state["sync"])
         plan = import_export.plan_import(
-            self.state, backup, entity_ids={"sensor.a", "sensor.b"}
+            self.state,
+            backup,
+            entity_ids={"sensor.a", "sensor.b"},
+            today=self.today,
         )
         assert plan["report"]["ok"]
         fired = document.import_plan(self.state, plan, origin="x")
@@ -742,6 +850,22 @@ class DocumentMachine(RuleBasedStateMachine):
             assert service["car_id"] in cars
             assert set(service["items"]) <= set(self._items_of(service["car_id"]))
             assert set(service["hk_completions"]) <= set(service["items"])
+
+    @invariant()
+    def a_load_repairs_nothing(self) -> None:
+        assert records.repair(self.state, self.today) == (self.state, [])
+
+    @invariant()
+    def each_export_can_be_imported(self) -> None:
+        """In the same home it changes nothing. An empty home gets each record."""
+        backup = import_export.export_document(self.state, "1")
+        for home in (self.state, models.empty_state()):
+            plan = import_export.plan_import(
+                home, backup, entity_ids={"sensor.a", "sensor.b"}, today=self.today
+            )
+            assert plan["report"]["problems"] == []
+            new = import_export.apply_plan(home, plan)
+            assert import_export.export_document(new, "1") == backup
 
     @invariant()
     def each_distance_is_the_typed_one(self) -> None:

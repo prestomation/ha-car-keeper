@@ -5,6 +5,73 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b5]
+
+### Added
+
+- **[Odometer correction form](https://prestomation.github.io/ha-car-keeper/docs/guide/odometer).**
+  An admin can set the true reading of a car on its page, also a lower one. The form also
+  takes an offset for a new instrument cluster.
+- **[Warning window fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
+  The forms of a car and a job now have the distance and the days before a limit, under
+  **Advanced**.
+- **[Due date fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
+  Add car asks for the dates of the registration, the insurance and the inspection. The form
+  of a date job has its date, so you can correct it.
+
+### Changed
+
+- **Breaking: starter date jobs.** Car Keeper now adds a starter date job only with a date.
+  Such a job was due today before, so each new car was overdue. The services `add_car` and
+  `apply_templates` return the ids of these jobs in `left_out`.
+- **Breaking: no unit option.** The setup question and the **Configure** form for
+  the distance unit of a new car are gone. Use the Settings page of the Cars tab for it. A unit
+  that you selected before stays.
+- **Breaking: starter job settings.** The service `set_settings` now keeps each starter job
+  and each field that `templates` leaves out. Before, it replaced all of them. Use `null` for a
+  starter job to get its built-in values again.
+
+### Fixed
+
+- **Import with an invalid record.** An import now checks each record and reports each error
+  with no change to your data. If an import broke Car Keeper before, this version starts
+  again and corrects the stored record.
+- **Import over a car.** An import keeps each field that the file does not have, such as
+  the VIN. It also converts the distances to the unit of your car. An old export no longer
+  takes the odometer back.
+- **Typed text in forms.** A new odometer value or a Home Keeper change no longer clears the
+  text in an open form. The text also stays when a save fails. If you leave the page before
+  the reply, the error shows as a message.
+- **Unit change in open forms.** If another admin changes the distance unit of a car, its
+  open forms drop the typed text and say so, so no distance is saved in the wrong unit.
+- **Offset with no reading.** **Correct odometer** and the service `correct_odometer` can now
+  change only the offset. The save no longer takes a newer reading back.
+- **Settings of 2 admins.** A save in Settings now sends only your changes, so it no longer
+  takes back a change that another admin made before it.
+- **Starter job with no interval.** Settings now refuses a starter job with no distance and
+  no time. Before, **Add car** failed with such a job.
+- **Dates of other centuries.** Car Keeper now takes only dates from the year 1900 to 2999,
+  because other dates stopped the Home Keeper tasks. It corrects a stored one at the next start.
+- **Too large readings.** A typing error or a broken sensor can no longer give an odometer
+  value above 10,000,000. After a restart, such a value was gone.
+- **Import of settings.** An import now keeps the starter job settings that the file does not
+  have. It also takes a job with no limit, with a warning.
+- **Refresh during your work.** A refresh no longer clears a half-typed date or stops a click.
+- **Half-typed dates.** A save no longer clears a saved date when the date field is not complete.
+- **Tasks with no interval.** A job with no interval no longer gets a monthly task in Home Keeper.
+- **Unit change on the card.** A new distance unit now clears the typed reading on the car card.
+- **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
+  yet".
+- **Keyboard in Log service.** Escape closes the dialog, and the Tab key stays in it. The
+  question **Delete car** now closes when you open another page.
+- **Next job of a car.** The card and the page of a car now show the same job first.
+- **Data after a reconnect.** The Cars tab and the cards now read the data again when the
+  connection to Home Assistant comes back.
+- **Days left after midnight.** An open card, the Cars tab and the date sensor now show the
+  correct days left each day.
+- **Starter jobs on a phone.** The table in Settings now shows its full right column.
+- **Event example.** The example in the guide no longer prints "None km left".
+
 ## [0.1.0b4]
 
 ### Fixed

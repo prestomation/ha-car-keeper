@@ -1,7 +1,8 @@
 // The shared dialogs of the tab. Each delete asks first in `confirmDestructive`:
 // there is no undo, so the question comes before the call. The keyboard rules are the
 // same as in the confirm dialog of Home Keeper: Cancel has the focus, Escape and a
-// click on the backdrop cancel, and Tab stays on the 2 buttons.
+// click on the backdrop cancel, and Tab stays on the 2 buttons. The Log service dialog
+// is a part of the page, and `dialogKey` gives it the same rules.
 import { t } from './i18n';
 import { escapeHTML } from './utils';
 
@@ -18,13 +19,48 @@ export interface ConfirmOptions {
 /** The close function of the open question of each root, so a new question can end it. */
 const openQuestion = new WeakMap<ShadowRoot, () => void>();
 
+/** Whether a question is open in *root*. */
+export function questionOpen(root: ShadowRoot): boolean {
+  return openQuestion.has(root);
+}
+
+/** End the open question of *root*, with no call. Another page has no use for it. */
+export function closeQuestion(root: ShadowRoot): void {
+  openQuestion.get(root)?.();
+}
+
+/** The controls of a dialog that can have the focus, in order. */
+export function dialogControls(dialog: Element): HTMLElement[] {
+  return [...dialog.querySelectorAll<HTMLElement>('input, select, textarea, button, a[href]')];
+}
+
+/**
+ * The keyboard rules of a form dialog. Escape runs *cancel*. Tab stays in the dialog:
+ * it goes from the last control to the first one. In the middle, the browser moves the
+ * focus, because a date field has more than 1 stop.
+ */
+export function dialogKey(root: ShadowRoot, dialog: Element, ev: KeyboardEvent, cancel: () => void): void {
+  if (ev.key === 'Escape') {
+    ev.stopImmediatePropagation();
+    cancel();
+    return;
+  }
+  if (ev.key !== 'Tab') return;
+  const controls = dialogControls(dialog);
+  const last = controls.length - 1;
+  const at = controls.indexOf(root.activeElement as HTMLElement);
+  if (at >= 0 && at !== (ev.shiftKey ? 0 : last)) return;
+  ev.preventDefault();
+  controls[ev.shiftKey ? last : 0].focus();
+}
+
 /**
  * Show a modal question in *root*. The confirm button runs `onConfirm` and closes
  * the dialog. Cancel, Escape and a click on the backdrop close it with no call.
  */
 export function confirmDestructive(root: ShadowRoot, opts: ConfirmOptions): HTMLElement {
   // A new question ends the open one, with its keydown listener.
-  openQuestion.get(root)?.();
+  closeQuestion(root);
   root.querySelector('.ck-modal[data-confirm]')?.remove();
   const wrap = document.createElement('div');
   wrap.className = 'ck-modal';

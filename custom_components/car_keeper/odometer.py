@@ -17,29 +17,28 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import math
 from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
 
+from . import readings
 from .const import DUE_CHECK_INTERVAL_S
 from .coordinator import CarCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _has_number(raw: str) -> bool:
-    try:
-        return math.isfinite(float(raw))
-    except ValueError:
-        return False
 
 
 class OdometerFollower:
@@ -155,11 +154,19 @@ class OdometerFollower:
         if car_id in store.state["cars"]:
             await store.update_car(car_id, {"odometer_entity_id": entity_id})
 
+    def _has_number(self, car_id: str, state: State) -> bool:
+        """Whether the sensor reports a number that can be an odometer value."""
+        car = self._coordinator.store.state["cars"].get(car_id)
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        return car is not None and not readings.is_no_value(
+            car["odometer"], state.state, unit, car["unit"]
+        )
+
     async def _check_gone(self, _now: dt.datetime) -> None:
         """Show a repair issue for each sensor that is gone for a long time."""
         for car_id, entity_id in list(self._bound.items()):
             state = self._hass.states.get(entity_id)
-            if state is not None and _has_number(state.state):
+            if state is not None and self._has_number(car_id, state):
                 self._coordinator.clear_odometer_gone_issue(car_id)
             elif car_id in self._coordinator.store.state["cars"] and (
                 await self._coordinator.store.sensor_silent(car_id)
@@ -173,7 +180,7 @@ class OdometerFollower:
             return
         for car_id, entity_id in self._bound.items():
             if entity_id == state.entity_id:
-                if _has_number(state.state):
+                if self._has_number(car_id, state):
                     self._coordinator.clear_odometer_gone_issue(car_id)
                 self._schedule(car_id, state.state, state.attributes)
 

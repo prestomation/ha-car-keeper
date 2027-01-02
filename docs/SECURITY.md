@@ -18,8 +18,9 @@ reading and log a service.
   job, a template, a document, a rule or a setting, and run an export or an import.
 - **The use of a car is open.** Every user can type an odometer reading and log a service.
 
-The admin UI is the Cars tab of the Home Keeper panel, and that panel is admin-only. Every
-user can use the cards and the entities.
+Since Home Keeper 0.32.0, each user can open the Home Keeper panel, but it shows the **Cars**
+tab only to an admin. Each admin service
+also refuses a caller who is not an admin. Every user can use the cards and the entities.
 
 ## The caller
 

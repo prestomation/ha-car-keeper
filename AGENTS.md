@@ -135,7 +135,7 @@ in the rules files below. Read the file for your topic before you change code or
 - **Never raise `ConfigEntryNotReady` for Home Keeper.** Show the repair issue.
 - **Every state change fires a `car_keeper_<noun>_<verb>` event** from the store.
 - **Every integrator surface is declared in `api_surface.py`.**
-- **An options flow returns `config_flow.merge_flow_input(...)`**, never `user_input`
+- **A setting lives in the store, never in the config entry options**
   ([architecture.md](.amazonq/rules/architecture.md#options)).
 - **Car Keeper has no credential.** A new one comes in only through a flow step.
 - **Every user-facing exception has a `translation_key`.**

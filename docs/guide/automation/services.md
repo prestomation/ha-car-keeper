@@ -1,7 +1,8 @@
 # Services
 
-Each Car Keeper data action is a `car_keeper.*` service. An automation, a script or a
-voice assistant can do what the Cars tab does.
+Each Car Keeper data action is a `car_keeper.*` service, so an automation or a script can do
+what the Cars tab does. A voice assistant has no Car Keeper command of its own. To use a
+service by voice, call it from a script and expose the script to the assistant.
 
 ## Services
 
@@ -26,6 +27,39 @@ voice assistant can do what the Cars tab does.
 | `car_keeper.get_car` | Every user | Returns 1 car with its jobs and history. |
 | `car_keeper.list_items` | Every user | Returns the jobs with their limits. |
 | `car_keeper.list_services` | Every user | Returns the service records. |
+
+## Starter date jobs
+
+`car_keeper.add_car` and `car_keeper.apply_templates` take the date of each date job in
+`due_dates`. A date job with no date is not added, and `left_out` in the reply has its id.
+
+```yaml
+action: car_keeper.add_car
+data:
+  name: Civic
+  starter_jobs: [engine_oil, registration, insurance]
+  due_dates:
+    registration: "2027-03-01"
+```
+
+This call adds the oil change and the registration. The reply has
+`left_out: [insurance]`.
+
+## Starter job settings
+
+`car_keeper.set_settings` changes only the starter jobs and the fields that you give in
+`templates`. Use `null` for a starter job to get its built-in values again.
+
+```yaml
+action: car_keeper.set_settings
+data:
+  templates:
+    engine_oil:
+      km: 12000
+    wipers: null
+```
+
+## More about the services
 
 The full list of the services and their fields is in the
 [API reference](https://prestomation.github.io/ha-car-keeper/developer/api).

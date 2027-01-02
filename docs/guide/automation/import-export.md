@@ -7,7 +7,7 @@ Home Assistant.
 ## Export the cars
 
 1. Open the Home Keeper panel, then **Settings → Import and export**.
-2. In **Save to a file**, make sure that **Car Keeper** is checked.
+2. In the part for the export, make sure that **Car Keeper** is checked.
 3. Select **Export data (.yaml)** or **Export bundle (.zip)**.
 
 The file has a `car_keeper` section with the cars, the jobs, the service records, the
@@ -25,7 +25,7 @@ The export does not include these fields:
 ## Import the cars
 
 1. Open the Home Keeper panel, then **Settings → Import and export**.
-2. In **Read from a file**, select the file.
+2. In the part for the import, select the file.
 3. Read the preview. It shows how many records are new and how many change.
 4. Select **Import**.
 
@@ -40,9 +40,21 @@ An import adds a record, or updates the record that it matches. It never deletes
 | Car | The id, then the VIN, then the name. |
 | Job | The id, then the car and the name. |
 
+An import changes only the fields that the file has. Each other field of the record stays,
+such as the VIN and the plate. A car that you have keeps its distance unit, and the import
+converts each distance of the file to it.
+
+An old file does not take the odometer back. If the odometer of the car has a newer reading
+than the file, it stays. The older readings of the file go in the history of the car.
+
 If the odometer of a car reads a sensor that this Home Assistant does not have, the car
-gets a typed odometer. The import report has a warning for that car. If a record has an error,
-the import stops and writes no change.
+gets a typed odometer. The import report has a warning for that car.
+
+A job with no interval and no date comes in with a warning. It is never due until you give it
+one.
+
+Car Keeper checks each record of the file with the same rules as the Cars tab. For a record with an error, the report names the
+field. The import then writes no change.
 
 An import of an export into the same Home Assistant changes no record.
 

@@ -30,6 +30,11 @@ export type RefreshEvent =
   | { type: 'changed' }
   /** The `get_state` call in flight is done, with a reply or an error. */
   | { type: 'loaded' }
+  /**
+   * The connection to Home Assistant is back. The library opened the subscription again,
+   * but the server sends no message for a change that came while it was away.
+   */
+  | { type: 'reconnected' }
   | { type: 'subscribed' }
   | { type: 'subscribeFailed' };
 
@@ -85,6 +90,10 @@ export function refreshStep(state: RefreshState, event: RefreshEvent): RefreshSt
       break;
     case 'changed':
       if (state.hass) next = load(state, effects);
+      break;
+    case 'reconnected':
+      // A subscribe call that failed before gets a second try.
+      if (state.hass && state.connected) next = subscribe(load(state, effects), effects);
       break;
     case 'loaded':
       next = { ...state, loading: false };

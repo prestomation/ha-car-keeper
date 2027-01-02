@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/sync_steps.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 107b7cf2fe19
+source_hash: 0b611bf696f5
 ---
 
 # Home Keeper link
@@ -82,10 +82,10 @@ no completion from the day that the task was made. If the job is older, the limi
 days. A floating task with no history gets its due date from `snooze_task` (`defers`), 1 time for
 each interval and date of the job (`hk_due`). So a date that a user selects in Home Keeper stays.
 
-`hk_task_id` with no task means that a user deleted the task, but only while the job wants one.
-For a job that is off, the plan clears the link. Each completion of a task has its own time. A
-service gets that time before the call, with the mark `open`, and a move also keeps the old time
-in `was`. So if the reply of a call is lost, the next pass finds the completion again.
+`hk_task_id` with no task means that a user deleted the task, but only while the job wants one. For
+a job that is off or has no limit (`wants_task`), the plan clears the link. Each completion of a
+task has its own time. A service gets that time before the call, with the mark `open`. A move keeps
+the old time in `was`. So a lost reply does no harm: the next pass finds the completion.
 
 A task reads the attribute of the odometer sensor, because the state is in the unit of the home.
 A task of 0.1.0b1 has none, and a change of the unit of a car leaves the old number in Home

@@ -20,17 +20,18 @@ The Cars tab needs Home Keeper version 0.35.0 or later.
    [open it in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=prestomation&repository=ha-car-keeper&category=integration).
 2. Install **Car Keeper** and restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration**, and select **Car Keeper**.
-4. Select the distance unit of a new car: kilometers or miles. The default comes from the
-   unit system of Home Assistant.
-5. Select **Submit**.
+
+The setup asks no question. The distance unit of a new car comes from the unit system of
+Home Assistant.
 
 With Home Assistant before 2026.11, use HACS: the same link opens it there.
 
 The Home Keeper panel then has a **Cars** tab. Open it from the Home Keeper entry in the
 sidebar.
 
-To change the unit of a new car later, open **Settings → Devices & services → Car
-Keeper** and select **Configure**. A car that you added keeps its own unit.
+To change the unit of a new car, open the **Settings** page of the Cars tab. Read
+[Settings](../views/settings.md#distance-unit-of-a-new-car). A car that you added keeps its
+own unit.
 
 ## Update Car Keeper
 

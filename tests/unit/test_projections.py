@@ -196,6 +196,7 @@ def test_a_car_with_no_items() -> None:
         "cost_total": 0,
         "daily_distance": None,
         "next_item_id": None,
+        "item_ids": [],
         "due_count": 0,
         "items": {},
     }
@@ -212,6 +213,39 @@ def test_the_cost_total_counts_only_the_car() -> None:
     ):
         state["services"][f"s{n}"] = {"car_id": car_id, "cost": cost}
     assert pr.car_summary(state, "c", TODAY)["cost_total"] == 30.3
+
+
+def test_each_surface_has_1_order_of_the_jobs() -> None:
+    """The page, the card and the next job use ``item_ids``: no second sort."""
+    state = m.empty_state()
+    car = m.build_car(
+        {"name": "A", "odometer": 1000}, car_id="c", today=TODAY, default_unit="km"
+    )
+    state["cars"]["c"] = car
+
+    def add(item_id: str, **data) -> None:
+        state["items"][item_id] = m.build_item(
+            {"name": item_id, **data}, item_id=item_id, car=car, today=TODAY
+        )
+
+    # A date job sorts a capital and an accent by casefold, not by a locale.
+    add("zulu", interval_months=12)
+    add("\u00c9clair", interval_months=12)
+    add("alpha", interval_months=12)
+    add("no_limit", interval_months=12)
+    add("off", interval_months=1, enabled=False)
+    add("late", kind="date", due_date="2020-01-01")
+    state["items"]["no_limit"].update(interval_months=None)
+    summary = pr.car_summary(state, "c", TODAY)
+    order = ["late", "alpha", "zulu", "\u00c9clair", "no_limit", "off"]
+    assert summary["item_ids"] == order
+    assert summary["next_item_id"] == "late"
+    assert [i["id"] for i in pr.project_car(state, "c", TODAY)["items"]] == order
+    for item_id in order[:-2]:
+        del state["items"][item_id]
+    summary = pr.car_summary(state, "c", TODAY)
+    assert summary["item_ids"] == ["no_limit", "off"]
+    assert summary["next_item_id"] is None
 
 
 def test_the_newest_service_of_the_hour_that_comes_2_times() -> None:

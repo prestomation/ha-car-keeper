@@ -32,7 +32,8 @@ How the tab and the cards work is in [frontend](../../docs/design/frontend.md).
 - All UI text comes from `t()` and `tn()` in `i18n.ts`. A lookup falls back to English and
   then to the raw key, so a missing translation never renders `undefined`.
 - Every control has a stable `data-k` attribute, so a render keeps the focus, the caret
-  and the typed text.
+  and the typed text. Render only with `dom.renderKeepFocus`, and test a form with key by key
+  typing: `fill` of Playwright does not show a control that a render replaces.
 
 ## Destructive actions
 

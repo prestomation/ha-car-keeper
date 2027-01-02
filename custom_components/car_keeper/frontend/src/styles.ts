@@ -42,6 +42,7 @@ const SHARED = `
   input[type='checkbox'] { padding: 0; width: 18px; height: 18px; flex: 0 0 auto; margin: 0;
     accent-color: var(--ck-primary); }
   .ck-list { margin-top: 8px; }
+  .ck-error { color: var(--ck-overdue); margin: 8px 0 0; }
 `;
 
 export const TAB_STYLES = `${TOKENS}${SHARED}
@@ -83,7 +84,8 @@ export const TAB_STYLES = `${TOKENS}${SHARED}
   .ck-kv { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0;
     border-top: 1px solid var(--ck-divider); overflow-wrap: anywhere; }
   .ck-note { font-size: 13px; color: var(--ck-muted); margin: 8px 0 0; }
-  .ck-error { color: var(--ck-overdue); margin: 8px 0 0; }
+  .ck-help { font-size: 13px; color: var(--ck-muted); margin: 0; }
+  .ck-advanced { align-self: flex-start; padding-left: 0; }
   .ck-table-wrap { overflow-x: auto; }
   .ck-table { width: 100%; border-collapse: collapse; }
   .ck-table th, .ck-table td { text-align: left; padding: 6px; border-top: 1px solid var(--ck-divider); }
@@ -105,6 +107,9 @@ export const TAB_STYLES = `${TOKENS}${SHARED}
     .ck-columns { grid-template-columns: minmax(0, 1fr); }
     .ck-head h1 { font-size: 20px; }
     .ck-presets li { grid-template-columns: minmax(0, 1fr); }
+    .ck-table th, .ck-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+    .ck-table input[type='number'] { width: 72px; padding-inline: 8px; appearance: textfield; }
+    .ck-table input::-webkit-inner-spin-button { appearance: none; }
   }
 `;
 

@@ -1,36 +1,12 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Defineix la unitat de distància d'un cotxe nou. Cada cotxe pot tenir la seva unitat.",
-        "data": {
-          "unit": "Unitat de distància"
-        },
-        "data_description": {
-          "unit": "Quilòmetres o milles."
-        }
-      }
-    },
+    "step": {},
     "abort": {
       "already_configured": "Car Keeper ja està configurat.",
       "single_instance_allowed": "Car Keeper ja està configurat.",
       "home_keeper_missing": "Car Keeper necessita Home Keeper. Instal·la Home Keeper des de HACS, reinicia Home Assistant i torna a afegir Car Keeper. Passos d'instal·lació: {url}",
       "home_keeper_not_set_up": "Primer afegeix la integració Home Keeper.",
       "home_keeper_too_old": "Actualitza Home Keeper a la versió {version} o posterior."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Opcions de Car Keeper",
-        "data": {
-          "unit": "Unitat de distància"
-        },
-        "data_description": {
-          "unit": "La unitat d'un cotxe nou. Un cotxe que ja has afegit manté la seva unitat."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +51,8 @@
         "coolant": "Refrigerant",
         "spark_plugs": "Bugies",
         "adblue": "Recàrrega d'AdBlue",
+        "timing_belt": "Corretja de distribució",
+        "transmission_oil": "Oli de la caixa de canvis",
         "registration": "Matriculació",
         "insurance": "Assegurança",
         "inspection": "Inspecció tècnica"
@@ -96,7 +74,7 @@
     },
     "odometer_decreased": {
       "title": "El comptaquilòmetres de {car} ha baixat",
-      "description": "El sensor del comptaquilòmetres de {car} ha informat {value} {unit} 2 vegades, per sota de l'última lectura de {current} {unit}. Car Keeper manté l'última lectura. Si el sensor és erroni, corregeix el sensor. Si el cotxe té un quadre d'instruments nou, corregeix el comptaquilòmetres del cotxe i defineix un desplaçament."
+      "description": "El sensor del comptaquilòmetres de {car} ha informat {value} {unit} 2 vegades, per sota de l'última lectura de {current} {unit}. Car Keeper manté l'última lectura. Si el sensor és erroni, corregeix el sensor. Si el cotxe té un quadre d'instruments nou, obre el cotxe a la pestanya Cotxes, selecciona «Corregeix el comptaquilòmetres» i defineix un desplaçament."
     },
     "odometer_gone": {
       "title": "El sensor del comptaquilòmetres de {car} no respon",
@@ -190,7 +168,7 @@
         },
         "due_dates": {
           "name": "Dates de venciment",
-          "description": "La data de venciment de cada feina inicial amb data, per identificador."
+          "description": "La data de venciment de cada feina inicial amb data, per identificador. Si falta la data, la feina no s'afegeix."
         }
       }
     },
@@ -458,7 +436,7 @@
         },
         "due_dates": {
           "name": "Dates de venciment",
-          "description": "La data de venciment de cada feina inicial amb data, per identificador."
+          "description": "La data de venciment de cada feina inicial amb data, per identificador. Si falta la data, la feina no s'afegeix."
         }
       }
     },
@@ -666,6 +644,9 @@
     },
     "interval_required": {
       "message": "Introdueix un interval de distància, un interval de temps o tots dos."
+    },
+    "correction_empty": {
+      "message": "Introdueix una lectura, un desplaçament o tots dos."
     },
     "invalid_reading": {
       "message": "La lectura {value} no és vàlida."

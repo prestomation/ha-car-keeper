@@ -354,7 +354,7 @@ HTTP_VIEWS: tuple[HttpViewSpec, ...] = (
 
 # ── Config entry options ─────────────────────────────────────────────────────
 
-OPTIONS: tuple[OptionSpec, ...] = (OptionSpec(const.CONF_UNIT, in_flow=True),)
+OPTIONS: tuple[OptionSpec, ...] = ()
 
 
 # ── The whole surface space ──────────────────────────────────────────────────
@@ -400,14 +400,14 @@ SURFACE_KINDS: tuple[SurfaceKind, ...] = (
     ),
     SurfaceKind(
         "Config entry options",
-        "published",
-        "The distance unit of a new car.",
+        "not_applicable",
+        "The settings are in the store. The Cars tab and `car_keeper.set_settings` "
+        "change them.",
     ),
     SurfaceKind(
         "Config flow",
         "published",
-        "A single-instance setup flow with a distance unit field, and an options "
-        "flow that changes it.",
+        "A single-instance setup flow that checks Home Keeper and asks no question.",
     ),
     SurfaceKind(
         "Websocket commands",

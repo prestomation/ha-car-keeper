@@ -20,14 +20,19 @@ of its jobs:
 2. Type the name. The other fields are optional, such as the VIN and the plate. Select
    **Next**.
 3. Type the odometer reading now. You can connect a sensor later. Select **Next**.
-4. Select the starter jobs. Car Keeper offers the common jobs of the fuel type. Check the
+4. Select the starter jobs, such as an oil change. Car Keeper offers the common jobs of the fuel type. Check the
    manual of your car, because these are common intervals, not the schedule of the maker.
    The inspection repeats every 12 months, the shortest common rule. Your country and the
    age of the car decide the real interval, such as 24 months in Germany. Change it in
    **Settings** or on the job.
-5. Select **Add car**.
+5. Type the due date of the registration, the insurance and the inspection, if you know
+   it. Car Keeper adds only the jobs with a date. You can add the others later, on the page
+   of the car.
+6. Select **Add car**.
 
 ![The starter jobs of a new car](../../images/add-car-desktop.png)
+
+![The due dates of the date jobs](../../images/add-car-dates-desktop.png)
 
 A car with no timing belt has a timing chain. Clear **Timing belt** for that car.
 
@@ -35,7 +40,8 @@ A car with no timing belt has a timing chain. Clear **Timing belt** for that car
 
 The page of a car has the odometer, the jobs, the service history and the car details.
 Select **Edit** in **Car details** to change a field. A car also has the engine code,
-the transmission code and the date of its first registration.
+the transmission code and the date of its first registration. **Advanced** shows the
+[warning window](jobs.md#the-warning-window) of the car.
 
 ![The page of a car](../../images/car-detail-desktop.png)
 

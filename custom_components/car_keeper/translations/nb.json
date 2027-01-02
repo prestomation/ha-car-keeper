@@ -1,36 +1,12 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Angi avstandsenheten for en ny bil. Hver bil kan ha sin egen enhet.",
-        "data": {
-          "unit": "Avstandsenhet"
-        },
-        "data_description": {
-          "unit": "Kilometer eller miles."
-        }
-      }
-    },
+    "step": {},
     "abort": {
       "already_configured": "Car Keeper er allerede satt opp.",
       "single_instance_allowed": "Car Keeper er allerede satt opp.",
       "home_keeper_missing": "Car Keeper krever Home Keeper. Installer Home Keeper fra HACS, start Home Assistant på nytt, og legg deretter til Car Keeper igjen. Installasjonstrinn: {url}",
       "home_keeper_not_set_up": "Legg til Home Keeper-integrasjonen først.",
       "home_keeper_too_old": "Oppdater Home Keeper til versjon {version} eller nyere."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeper-alternativer",
-        "data": {
-          "unit": "Avstandsenhet"
-        },
-        "data_description": {
-          "unit": "Enheten for en ny bil. En bil du har lagt til, beholder sin enhet."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +51,8 @@
         "coolant": "Kjølevæske",
         "spark_plugs": "Tennplugger",
         "adblue": "Påfylling av AdBlue",
+        "timing_belt": "Registerreim",
+        "transmission_oil": "Girolje",
         "registration": "Registrering",
         "insurance": "Forsikring",
         "inspection": "EU-kontroll"
@@ -96,7 +74,7 @@
     },
     "odometer_decreased": {
       "title": "Kilometertelleren til {car} gikk ned",
-      "description": "Kilometertellersensoren til {car} rapporterte {value} {unit} 2 ganger, under den siste avlesningen på {current} {unit}. Car Keeper beholder den siste avlesningen. Hvis sensoren er feil, rett sensoren. Hvis bilen har nytt instrumentpanel, rett kilometertelleren til bilen og angi en forskyvning."
+      "description": "Kilometertellersensoren til {car} rapporterte {value} {unit} 2 ganger, under den siste avlesningen på {current} {unit}. Car Keeper beholder den siste avlesningen. Hvis sensoren er feil, rett sensoren. Hvis bilen har nytt instrumentpanel, åpne bilen i fanen Biler, velg «Rett kilometerteller» og angi en forskyvning."
     },
     "odometer_gone": {
       "title": "Kilometertellersensoren for {car} er borte",
@@ -190,7 +168,7 @@
         },
         "due_dates": {
           "name": "Forfallsdatoer",
-          "description": "Forfallsdatoen for hver startjobb med dato, etter ID."
+          "description": "Forfallsdatoen for hver startjobb med dato, etter ID. En datojobb uten dato blir ikke lagt til."
         }
       }
     },
@@ -458,7 +436,7 @@
         },
         "due_dates": {
           "name": "Forfallsdatoer",
-          "description": "Forfallsdatoen for hver startjobb med dato, etter ID."
+          "description": "Forfallsdatoen for hver startjobb med dato, etter ID. En datojobb uten dato blir ikke lagt til."
         }
       }
     },
@@ -666,6 +644,9 @@
     },
     "interval_required": {
       "message": "Angi et avstandsintervall, et tidsintervall eller begge."
+    },
+    "correction_empty": {
+      "message": "Skriv inn en avlesning, en forskyvning eller begge deler."
     },
     "invalid_reading": {
       "message": "Avlesningen {value} er ugyldig."

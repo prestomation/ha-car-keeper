@@ -10,6 +10,7 @@ export function fixture() {
 
 export function fakeHass({ state = fixture(), replies = {}, language = 'en' } = {}) {
   const subs = [];
+  const ready = new Set();
   const send = vi.fn(async (msg) => {
     const cmd = msg.type.replace('car_keeper/', '');
     if (cmd in replies) {
@@ -28,6 +29,8 @@ export function fakeHass({ state = fixture(), replies = {}, language = 'en' } = 
         subs.push({ cb, msg });
         return () => undefined;
       }),
+      addEventListener: (event, cb) => event === 'ready' && ready.add(cb),
+      removeEventListener: (event, cb) => event === 'ready' && ready.delete(cb),
     },
   };
   return {
@@ -35,6 +38,9 @@ export function fakeHass({ state = fixture(), replies = {}, language = 'en' } = 
     send,
     state,
     subs,
+    /** The connection is back. The library subscribes again and sends no message. */
+    reconnect: () => [...ready].forEach((cb) => cb()),
+    listeners: () => ready.size,
     push: () => subs.forEach((s) => s.cb({ type: 'changed', revision: 2 })),
     calls: (cmd) => send.mock.calls.map((c) => c[0]).filter((m) => m.type === `car_keeper/${cmd}`),
   };

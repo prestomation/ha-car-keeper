@@ -48,11 +48,12 @@ due and the time zone.
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
-from . import history, schedule
+from . import history, models, schedule
 from .const import DOMAIN
 from .units import convert, known, round_reading
 
@@ -226,8 +227,17 @@ def base(item: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def wants_task(item: Mapping[str, Any]) -> bool:
-    """Whether *item* is on and its user wants a Home Keeper task."""
-    return bool(item.get("add_task")) and bool(item.get("enabled", True))
+    """Whether *item* is on, has a limit, and its user wants a Home Keeper task.
+
+    An import and an old document can have an interval job with no interval. It is
+    never due, so it has no task until it gets one.
+    """
+    has_limit = (
+        item.get("kind") == "date"
+        or item.get("interval_distance")
+        or item.get("interval_months")
+    )
+    return bool(item.get("add_task") and item.get("enabled", True) and has_limit)
 
 
 def desired_task(
@@ -247,7 +257,7 @@ def desired_task(
       job has no fields, and the task that it has stays as it is.
 
     A job with a distance interval and no odometer sensor gets no task until the
-    sensor is there.
+    sensor is there. A job with no limit gets none (:func:`wants_task`).
     """
     if not wants_task(item):
         return None
@@ -280,7 +290,7 @@ def desired_task(
     return {
         **fields,
         "recurrence_type": FLOATING,
-        "interval": int(months or 1),
+        "interval": int(months or 0),
         "unit": "months",
     }
 
@@ -402,7 +412,9 @@ def local_date(ts: Any, tz: dt.tzinfo) -> str | None:
     except ValueError:
         return None
     if when.tzinfo is not None:
-        when = when.astimezone(tz)
+        # No service has a time on the first or the last day of the calendar.
+        with contextlib.suppress(OverflowError):
+            when = when.astimezone(tz)
     return when.date().isoformat()
 
 
@@ -998,8 +1010,9 @@ def plan_tasks(
     - ``adds``: a job with ``add_task`` and no task.
     - ``binds``: a task of a job that the job does not know yet.
     - ``updates``: a task with a field that is not the field of its job, or a task of a
-      job that is off. A task that is due by mistake gets 2: Home Keeper clears the due
-      date of a task that changes its type, with no completion. *shown* is the state of
+      job that is off or has no limit. A task that is due by mistake gets 2: Home
+      Keeper clears the due date of a task that changes its type, with no completion.
+      *shown* is the state of
       the odometer sensor of each car, and *overdue* the ids of the jobs that are due.
     - ``marks``: a job whose ``hk_due`` is old, because its task has a history
       or is due now.
@@ -1162,7 +1175,11 @@ def instant(value: Any) -> str:
         return str(value)
     if when.tzinfo is None:
         return str(value)
-    return when.astimezone(dt.UTC).isoformat()
+    try:
+        return when.astimezone(dt.UTC).isoformat()
+    except OverflowError:
+        # A time at the first or the last day of the calendar stays as it is.
+        return str(value)
 
 
 #: A completion that Home Keeper has counts as the lost one of a service when its
@@ -1316,10 +1333,11 @@ def changed_start(
 
     The user gave a date on which the job was done, so the start is a real last service
     now. With no reading in Home Keeper, a new date takes the reading that Car Keeper
-    knows for it.
+    knows for it. A date that no service can have is an error.
     """
     start = item.get("start") or {}
     day = local_date(data.get("completed_at"), tz) or str(start.get("date"))
+    models.date_field({"completed_at": day}, "completed_at")
     reading = data.get("reading")
     if not isinstance(reading, int | float):
         reading = start.get("reading")

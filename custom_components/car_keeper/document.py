@@ -12,6 +12,7 @@ document in place and returns the events of the change, in order.
 - A change of a service that Home Keeper must follow goes in the ``sync`` queues, or
   gets ``edit: true`` on its completions. A change from Home Keeper queues no undo.
 - An import that changes a service changes its Home Keeper completions too.
+- A change of the settings keeps each starter job and each key that it leaves out.
 - Each due point of a job fires 1 event. A change of the unit is no new due point.
 
 The caller gives the ids and the time. This module is pure. It imports no Home Assistant
@@ -49,6 +50,7 @@ from .const import (
     EVENT_SERVICE_LOGGED,
     EVENT_SERVICE_REMOVED,
     EVENT_SERVICE_UPDATED,
+    EVENT_SETTINGS_UPDATED,
     HOME_KEEPER_ORIGIN,
     UNITS,
 )
@@ -170,13 +172,12 @@ def change_unit(state: dict[str, Any], car: dict[str, Any], unit: str) -> None:
 
     def _whole(record: dict[str, Any], key: str) -> None:
         if record.get(key) is not None:
-            record[key] = units.round_interval(units.convert(record[key], old, unit))
+            value = units.round_interval(units.convert(record[key], old, unit))
+            record[key] = min(value, models.MAX_INTERVAL)
 
     def _reading(record: dict[str, Any]) -> None:
         if record.get("reading") is not None:
-            record["reading"] = units.round_reading(
-                units.convert(record["reading"], old, unit)
-            )
+            record["reading"] = readings.convert_value(record["reading"], old, unit)
 
     told = [
         item
@@ -255,6 +256,31 @@ def write_reading(
     ]
 
 
+def correct_odometer(
+    state: dict[str, Any],
+    car_id: str,
+    value: float | None,
+    *,
+    now: str,
+    offset: float | None = None,
+    by: str | None = None,
+    origin: str | None = None,
+) -> list[Event] | None:
+    """Write an admin correction: any value, a new offset, or both.
+
+    An offset alone makes no reading. Return None when nothing changes.
+    """
+    car = state["cars"][car_id]
+    outcome = readings.corrected(car["odometer"], value, now, offset=offset, by=by)
+    if outcome.reading is None and outcome.odometer == car["odometer"]:
+        return None
+    fired = write_reading(state, car_id, outcome, origin=origin)
+    if outcome.reading is not None:
+        return fired
+    data = events.car_event_data(state["cars"][car_id], origin)
+    return [(EVENT_CAR_UPDATED, events.changed_data(data, ["odometer"]))]
+
+
 # ── Jobs ─────────────────────────────────────────────────────────────────────
 
 
@@ -275,7 +301,6 @@ def _starter_jobs(
         overrides=state["settings"]["templates"],
         names=names or {},
         due_dates=due_dates,
-        today=today,
     )
     return [
         models.build_item(
@@ -664,6 +689,30 @@ def remove_completion(
     )
 
 
+# ── Settings ─────────────────────────────────────────────────────────────────
+
+
+def set_settings(
+    state: dict[str, Any], changes: Mapping[str, Any], *, origin: str | None = None
+) -> list[Event] | None:
+    """Change the settings. Return None when nothing changes.
+
+    The ``templates`` of *changes* go on top of the stored ones
+    (``templates.merge_overrides``).
+    """
+    settings = state["settings"]
+    new = {**settings, **changes}
+    if "templates" in changes:
+        new["templates"] = templates.merge_overrides(
+            settings["templates"], changes["templates"]
+        )
+    changed = sorted(k for k, v in new.items() if settings.get(k) != v)
+    if not changed:
+        return None
+    state["settings"] = new
+    return [(EVENT_SETTINGS_UPDATED, events.settings_event_data(changed, origin))]
+
+
 # ── Import ───────────────────────────────────────────────────────────────────
 
 
@@ -685,6 +734,9 @@ def import_plan(
         _queue_undo(state, old, gone)
         for item_id in gone:
             (service.get("hk_completions") or {}).pop(item_id, None)
+        if any(service[key] != old[key] for key in ("date", "reading")):
+            # The import gave the reading, so a new date does not take it away.
+            service.pop(models.FILLED, None)
         seen = history.completion_view(old)
         if seen != history.completion_view(service):
             mark_edited(service, seen)

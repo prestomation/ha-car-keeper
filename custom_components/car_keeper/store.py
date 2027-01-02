@@ -18,21 +18,22 @@ import uuid
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import (
     document,
-    events,
     models,
     readings,
+    records,
 )
 from .const import (
-    EVENT_SETTINGS_UPDATED,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
+    UNIT_MI,
 )
 from .models import CarKeeperError
 
@@ -86,19 +87,30 @@ class CarStore:
             hass, STORAGE_VERSION, STORAGE_KEY, minor_version=STORAGE_MINOR_VERSION
         )
         self.state: dict[str, Any] = models.empty_state()
+        #: True until the first save: there is no storage file.
+        self.fresh = True
         self.revision = 0
         self._listeners: list[Callable[[], None]] = []
 
     async def load(self) -> None:
         """Load the document, or start an empty one.
 
-        Version 0.1.0b2 wrote no reading in ``last_done`` of a service with no reading,
-        so its jobs had no distance limit. ``last_done`` follows from the history, so
-        the load computes it again.
+        The unit of a new car starts from the unit system of Home Assistant.
+
+        A record that is not valid gets safe values (``records.repair``), so it never
+        stops a read. The next save writes them. ``repair`` also computes ``last_done``
+        again, because version 0.1.0b2 wrote no reading there for a service without one.
         """
-        self.state = models.normalize_state(await self._storage.async_load())
-        for car_id in self.state["cars"]:
-            document.refresh_last_done(self.state, car_id)
+        data = await self._storage.async_load()
+        self.fresh = data is None
+        self.state, repaired = records.repair(models.normalize_state(data), today())
+        if self.fresh and self.hass.config.units.length_unit == UnitOfLength.MILES:
+            self.state["settings"]["unit"] = UNIT_MI
+        if repaired:
+            _LOGGER.warning(
+                "Car Keeper corrected stored values that were not valid: %s",
+                ", ".join(repaired),
+            )
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -241,19 +253,20 @@ class CarStore:
     async def correct_odometer(
         self,
         car_id: str,
-        value: float,
+        value: float | None,
         *,
         offset: float | None = None,
         by: str | None = None,
         origin: str | None = None,
     ) -> dict[str, Any]:
-        """Store an admin correction, also a lower value, and a new offset."""
-        car = self.car(car_id)
-        outcome = readings.corrected(
-            car["odometer"], value, now(), offset=offset, by=by
+        """Store an admin correction: any value, a new offset, or both."""
+        self.car(car_id)
+        fired = document.correct_odometer(
+            self.state, car_id, value, now=now(), offset=offset, by=by, origin=origin
         )
-        await self._write_reading(car_id, outcome, origin)
-        return copy.deepcopy(self.state["cars"][car_id])
+        car = self.car(car_id)
+        await self._commit_change(fired)
+        return car
 
     async def entity_reading(
         self, car_id: str, raw: Any, raw_unit: str | None
@@ -470,15 +483,10 @@ class CarStore:
         self, changes: dict[str, Any], *, origin: str | None = None
     ) -> dict[str, Any]:
         """Change the settings. A call that changes no value fires no event."""
-        settings = self.state["settings"]
-        changed = sorted(k for k, v in changes.items() if settings.get(k) != v)
-        if not changed:
-            return copy.deepcopy(settings)
-        self.state["settings"] = {**settings, **{k: changes[k] for k in changed}}
-        await self._commit(
-            [(EVENT_SETTINGS_UPDATED, events.settings_event_data(changed, origin))]
-        )
-        return copy.deepcopy(self.state["settings"])
+        fired = document.set_settings(self.state, changes, origin=origin)
+        settings = copy.deepcopy(self.state["settings"])
+        await self._commit_change(fired)
+        return settings
 
     # ── The due check ────────────────────────────────────────────────────────
 

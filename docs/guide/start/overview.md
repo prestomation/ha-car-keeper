@@ -19,7 +19,7 @@ service. Only an admin can change the records. An example is a new car or a dele
 
 | Place | Who | What |
 |---|---|---|
-| The **Cars** tab of the Home Keeper panel | Admins | Add and edit cars, jobs and settings. |
+| The **Cars** tab of the Home Keeper panel, which only an admin sees | Admins | Add and edit cars, jobs and settings. |
 | Dashboard cards | Every user | See what is due. Type a reading. Mark a job done. |
 | Services and entities | Every user and every automation | Read the data and log a service. |
 

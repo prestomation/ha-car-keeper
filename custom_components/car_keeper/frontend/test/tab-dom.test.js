@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../src/tab-index.ts';
 import { fakeHass, fixture, flush } from './fake-hass.js';
 import GARAGE from './fixtures/garage.json';
@@ -356,6 +356,66 @@ describe('Cars tab', () => {
     for (const id of dialog.getAttribute('aria-describedby').split(' ')) expect($(`#${id}`)).not.toBeNull();
   });
 
+  it('saves a date that the user deleted with no event', async () => {
+    const state = structuredClone(GARAGE);
+    state.cars.civic.first_registered = '2020-02-02';
+    const { fake, $, click } = mount({ state }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    $('[data-k="car-registered"]').value = '';
+    // A refresh does not bring the date back.
+    fake.push();
+    await flush();
+    expect($('[data-k="car-registered"]').value).toBe('');
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car')[0]).toMatchObject({ first_registered: null });
+    // An empty field that the user did not touch sends nothing.
+    state.cars.civic.first_registered = null;
+    fake.push();
+    await flush();
+    await click('[data-k="edit-car"]');
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car').slice(1).every((c) => !('first_registered' in c))).toBe(true);
+  });
+
+  it('logs and adds no date that the user typed and then deleted', async () => {
+    const { el, fake, $, click, type } = mount({ state: structuredClone(GARAGE) }, '/car/civic');
+    await flush();
+    await click('[data-k="done-civic-engine_oil"]');
+    $('[data-k="log-date"]').value = '';
+    await click('[data-k="log-save"]');
+    expect(fake.calls('log_service')).toEqual([]);
+    el.route = { path: '/add' };
+    await flush();
+    type('add-name', 'Wiped');
+    await click('[data-k="add-next"]');
+    await click('[data-k="add-next"]');
+    type('add-date-registration', '2030-05-05');
+    $('[data-k="add-date-registration"]').value = '';
+    await click('[data-k="add-next"]');
+    expect(fake.calls('add_car')).toHaveLength(1);
+    expect(fake.calls('add_car')[0]).not.toHaveProperty('due_dates');
+  });
+
+  it('never saves a half-edited date', async () => {
+    const { fake, $, click, type } = mount({ state: structuredClone(GARAGE) }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-name', 'New name');
+    const date = $('[data-k="car-registered"]');
+    let badInput = true;
+    Object.defineProperty(date, 'validity', { value: { get badInput() { return badInput; } } });
+    date.reportValidity = vi.fn();
+    type('car-registered', '');
+    await click('[data-k="car-save"]');
+    expect(date.reportValidity).toHaveBeenCalledTimes(1);
+    expect(fake.calls('update_car')).toEqual([]);
+    badInput = false;
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car')).toEqual([expect.objectContaining({ name: 'New name' })]);
+    expect(fake.calls('update_car')[0]).not.toHaveProperty('first_registered');
+  });
+
   it('keeps the focus on the 2 buttons of a question', async () => {
     // A tab of an earlier test can still hold an open question with its own listener.
     document.body.replaceChildren();
@@ -490,10 +550,9 @@ describe('Cars tab', () => {
     expect(fake.calls('update_item')[0]).toMatchObject({
       item_id: 'civic-engine_oil',
       interval_distance: 10000,
-      interval_months: 12,
-      add_task: true,
-      enabled: true,
     });
+    // The save sends no field that the user did not touch.
+    expect(fake.calls('update_item')[0]).not.toHaveProperty('interval_months');
     await click('[data-k="add-item"]');
     type('item-new-name', 'Wax');
     type('item-new-months', '6');
@@ -501,7 +560,6 @@ describe('Cars tab', () => {
     expect(fake.calls('add_item')[0]).toMatchObject({
       car_id: 'civic',
       name: 'Wax',
-      interval_distance: null,
       interval_months: 6,
     });
     await click('[data-k="add-item"]');
@@ -518,12 +576,10 @@ describe('Cars tab', () => {
     await click('[data-k="car-save"]');
     expect(fake.calls('update_car')[0]).toMatchObject({
       car_id: 'civic',
-      name: 'Civic',
       engine_code: 'K20C',
       first_registered: '2018-03-01',
-      odometer_source: 'manual',
-      year: 2018,
     });
+    expect(fake.calls('update_car')[0]).not.toHaveProperty('name');
   });
 
   it('adds a car in 3 steps', async () => {
@@ -564,16 +620,14 @@ describe('Cars tab', () => {
   });
 
   it('saves the settings with the starter job overrides', async () => {
-    const { $, click, fake } = mount({ state: garage() }, '/settings');
+    const { $, click, type, fake } = mount({ state: garage() }, '/settings');
     await flush();
     $('[data-k="tpl-wipers-on"]').click();
-    $('[data-k="tpl-engine_oil-km"]').value = '12000';
+    type('tpl-engine_oil-km', '12000');
     await click('[data-k="settings-save"]');
     const call = fake.calls('set_settings')[0];
-    expect(call.unit).toBe('km');
-    expect(call.templates.wipers).toMatchObject({ enabled: false });
-    expect(call.templates.engine_oil).toMatchObject({ km: 12000, months: 12, enabled: true });
-    expect(call.templates.registration).not.toHaveProperty('km');
+    expect(call).not.toHaveProperty('unit');
+    expect(call.templates).toEqual({ wipers: { enabled: false }, engine_oil: { km: 12000 } });
   });
 
   it('lists the car presets and says that Home Keeper holds them', async () => {
@@ -625,5 +679,442 @@ describe('Cars tab', () => {
     const { $ } = mount({ state: fixture() }, '/car/x');
     await flush();
     expect($('[data-view="gone"]')).not.toBeNull();
+  });
+
+  // ── The open forms ────────────────────────────────────────────────────────
+
+  /** A service call that waits for the test. */
+  const waiting = () => {
+    const calls = [];
+    const reply = () => new Promise((resolve, reject) => calls.push({ resolve, reject }));
+    return { calls, reply };
+  };
+
+  it('shows the error of a save as a toast when its form is closed', async () => {
+    const { calls, reply } = waiting();
+    const { el, click, type, toasts } = mount(
+      { state: garage(), replies: { set_odometer: reply, update_car: reply } },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-name', 'New');
+    await click('[data-k="car-save"]');
+    await click('[data-form="car"] [data-act="cancel"]');
+    calls[0].reject(new Error('No car.'));
+    await flush();
+    expect(toasts).toEqual(['No car.']);
+    type('odometer', '50000');
+    await click('[data-act="odometer"]');
+    el.route = { path: '/' };
+    calls[1].reject(new Error('No reading.'));
+    await flush();
+    expect(toasts).toEqual(['No car.', 'No reading.']);
+  });
+
+  it('closes a saved form when a second Save with a bad value came before the reply', async () => {
+    const { calls, reply } = waiting();
+    const { $, click, type } = mount({ state: garage(), replies: { correct_odometer: reply } }, '/car/civic');
+    await flush();
+    await click('[data-k="correct-odometer"]');
+    type('correct-value', '40000');
+    await click('[data-k="correct-save"]');
+    type('correct-value', '');
+    await click('[data-k="correct-save"]');
+    expect(calls.length).toBe(1);
+    expect($('[data-form="correct"] .ck-error')).toBeNull();
+    type('correct-value', '40000');
+    calls[0].resolve({});
+    await flush();
+    expect($('[data-form="correct"]')).toBeNull();
+  });
+
+  it('drops the typed text of a car when its unit changes, with a message', async () => {
+    const { $, click, type, fake, toasts } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-civic-engine_oil"]');
+    type('item-civic-engine_oil-distance', '12000');
+    await click('[data-k="correct-odometer"]');
+    fake.state.cars.civic.notes = 'Other';
+    fake.push();
+    await flush();
+    expect($('[data-k="item-civic-engine_oil-distance"]').value).toBe('12000');
+    expect(toasts).toEqual([]);
+    Object.assign(fake.state.cars.civic, { unit: 'mi' });
+    fake.push();
+    await flush();
+    expect($('[data-k="item-civic-engine_oil-distance"]')).toBeNull();
+    // A form with no typed text has nothing in the old unit.
+    expect($('[data-form="correct"]')).not.toBeNull();
+    const text = 'The distance unit of this car changed. Type your changes again.';
+    expect(toasts).toEqual([text]);
+    fake.push();
+    await flush();
+    expect(toasts).toEqual([text]);
+  });
+
+  it('shows no message when the admin saves a new unit', async () => {
+    const { $, click, type, fake, toasts } = mount(
+      {
+        state: garage(),
+        replies: {
+          update_car: () => {
+            fake.state.cars.civic.unit = 'mi';
+            return {};
+          },
+        },
+      },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-unit', 'mi');
+    await click('[data-k="car-save"]');
+    expect($('[data-form="car"]')).toBeNull();
+    expect(toasts).toEqual(['Saved']);
+  });
+
+  it('puts the new odometer in an open Log service form when the unit changes', async () => {
+    const { $, type, fake, toasts } = mount({ state: garage() }, '/car/civic/log');
+    await flush();
+    type('log-reading', '41900');
+    type('log-shop', 'Joe');
+    fake.state.cars.civic.unit = 'mi';
+    fake.state.cars.civic.odometer.value = 25973.3;
+    fake.push();
+    await flush();
+    expect($('[data-k="log-reading"]').value).toBe('25973.3');
+    expect($('[data-k="log-shop"]').value).toBe('Joe');
+    expect(toasts.length).toBe(1);
+  });
+
+  it('keeps the typed text of each form when the store changes', async () => {
+    const { $, click, type, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    await click('[data-k="edit-civic-engine_oil"]');
+    await click('[data-k="add-item"]');
+    type('car-name', 'Civic Type');
+    type('item-civic-engine_oil-months', '9');
+    type('item-new-name', 'Wax');
+    type('odometer', '42');
+    $('[data-k="item-civic-engine_oil-task"]').click();
+    // A sensor reading and a write of the sync arrive.
+    fake.state.cars.civic.odometer.value = 41900;
+    fake.state.cars.civic.plate = 'NEW 1';
+    fake.push();
+    await flush();
+    expect($('.ck-big').textContent).toBe('41,900 km');
+    expect($('[data-k="car-name"]').value).toBe('Civic Type');
+    // A control that the user did not touch shows the new value.
+    expect($('[data-k="car-plate"]').value).toBe('NEW 1');
+    expect($('[data-k="item-civic-engine_oil-months"]').value).toBe('9');
+    expect($('[data-k="item-civic-engine_oil-task"]').checked).toBe(false);
+    expect($('[data-k="item-new-name"]').value).toBe('Wax');
+    expect($('[data-k="odometer"]').value).toBe('42');
+  });
+
+  // A different admin or an import changed the record, and this tab does not know it yet.
+  it('sends only the changed controls of each form', async () => {
+    const { el, $, click, type, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    await click('[data-k="edit-civic-engine_oil"]');
+    type('car-plate', 'NEW 1');
+    $('[data-k="item-civic-engine_oil-task"]').click();
+    Object.assign(fake.state.cars.civic, { name: 'Other', vin: 'OTHER' });
+    await click('[data-k="car-save"]');
+    const { type: _t, id: _i, ...car } = fake.calls('update_car')[0];
+    expect(car).toEqual({ car_id: 'civic', plate: 'NEW 1' });
+    await click('[data-k="item-civic-engine_oil-save"]');
+    const { type: _u, id: _j, ...item } = fake.calls('update_item')[0];
+    expect(Object.keys(item).sort()).toEqual(['add_task', 'item_id']);
+    el.route = { path: '/settings' };
+    await flush();
+    await click('[data-k="settings-save"]');
+    expect(fake.calls('set_settings')).toEqual([]);
+    type('tpl-engine_oil-km', '12000');
+    await click('[data-k="settings-save"]');
+    const { type: _v, id: _k, ...settings } = fake.calls('set_settings')[0];
+    expect(settings).toEqual({ templates: { engine_oil: { km: 12000 } } });
+  });
+
+  it('keeps the typed settings when the store changes', async () => {
+    const { $, type, fake } = mount({ state: garage() }, '/settings');
+    await flush();
+    type('tpl-engine_oil-km', '12000');
+    $('[data-k="tpl-wipers-on"]').click();
+    fake.push();
+    await flush();
+    expect($('[data-k="tpl-engine_oil-km"]').value).toBe('12000');
+    expect($('[data-k="tpl-wipers-on"]').checked).toBe(false);
+  });
+
+  it('keeps a form with its text and the error when the save fails', async () => {
+    const { $, click, type } = mount(
+      { state: garage(), replies: { update_car: () => Promise.reject(new Error('The year is <b>bad</b>.')) } },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-year', '1');
+    await click('[data-k="car-save"]');
+    expect($('[data-form="car"] [role="alert"]').textContent).toBe('The year is <b>bad</b>.');
+    expect($('[data-k="car-year"]').value).toBe('1');
+    await click('[data-k="car-cancel"]');
+    expect($('[data-form="car"]')).toBeNull();
+  });
+
+  it('sends a form 1 time for 2 clicks on Save', async () => {
+    let done;
+    const { $, type, click, fake } = mount(
+      { state: garage(), replies: { add_item: () => new Promise((resolve) => (done = resolve)) } },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="add-item"]');
+    type('item-new-name', 'Wax');
+    await click('[data-k="item-new-save"]');
+    await click('[data-k="item-new-save"]');
+    expect(fake.calls('add_item')).toHaveLength(1);
+    done({});
+    await flush();
+    expect($('[data-form="item-new"]')).toBeNull();
+  });
+
+  it('closes a form with no change, with no call, and drops the text on another page', async () => {
+    const { el, $, click, type, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-civic-engine_oil"]');
+    await click('[data-k="item-civic-engine_oil-save"]');
+    expect($('[data-form="item-civic-engine_oil"]')).toBeNull();
+    expect(fake.calls('update_item')).toEqual([]);
+    await click('[data-k="edit-car"]');
+    type('car-name', 'X');
+    // The Log dialog is on the same page.
+    el.route = { path: '/car/civic/log' };
+    expect($('[data-k="car-name"]').value).toBe('X');
+    el.route = { path: '/car/model3' };
+    el.route = { path: '/car/civic' };
+    expect($('[data-form="car"]')).toBeNull();
+  });
+
+  it('shows a change that came while the connection was away', async () => {
+    const { el, $, fake } = mount({ state: garage() });
+    await flush();
+    fake.state.cars.civic.name = 'Changed away';
+    fake.reconnect();
+    await flush();
+    expect($('[data-car="civic"]').textContent).toContain('Changed away');
+    el.remove();
+    expect(fake.listeners()).toBe(0);
+  });
+
+  it('keeps the page with an open form when a later read fails', async () => {
+    let fail = false;
+    const { $, click, type, fake } = mount(
+      { replies: { get_state: () => (fail ? Promise.reject(new Error('boom')) : garage()) } },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-name', 'X');
+    fail = true;
+    fake.push();
+    await flush();
+    expect($('[role="alert"]').textContent).toContain('boom');
+    expect($('[data-k="car-name"]').value).toBe('X');
+    fail = false;
+    fake.push();
+    await flush();
+    expect($('[role="alert"]')).toBeNull();
+  });
+
+  it('corrects the due date of a date job, and adds a date job', async () => {
+    const { $, click, type, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-civic-registration"]');
+    expect($('[data-k="item-civic-registration-due"]').value).toBe('2026-11-01');
+    expect($('[data-k="item-civic-registration-distance"]')).toBeNull();
+    type('item-civic-registration-due', '2027-02-03');
+    await click('[data-k="item-civic-registration-save"]');
+    expect(fake.calls('update_item')[0]).toMatchObject({
+      item_id: 'civic-registration',
+      due_date: '2027-02-03',
+    });
+    await click('[data-k="add-item"]');
+    expect($('[data-k="item-new-due"]')).toBeNull();
+    const kind = $('[data-k="item-new-kind"]');
+    kind.value = 'date';
+    kind.dispatchEvent(new Event('change', { bubbles: true }));
+    type('item-new-name', 'Road tax');
+    type('item-new-due', '2027-05-01');
+    await click('[data-k="item-new-save"]');
+    expect(fake.calls('add_item')[0]).toMatchObject({ kind: 'date', due_date: '2027-05-01' });
+  });
+
+  it('shows the next due date of a date job that was done', async () => {
+    const state = garage();
+    state.items['civic-registration'].due.date_limit = '2027-11-01';
+    const { $, click } = mount({ state }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-civic-registration"]');
+    expect($('[data-k="item-civic-registration-due"]').value).toBe('2027-11-01');
+  });
+
+  it('has the warning window of a car and of a job behind Advanced', async () => {
+    const { $, click, type, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    expect($('[data-k="car-lead-days"]')).toBeNull();
+    expect($('[data-k="car-advanced"]').getAttribute('aria-expanded')).toBe('false');
+    await click('[data-k="car-advanced"]');
+    expect($('[data-k="car-advanced"]').getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-k="car-lead-days"]').value).toBe(String(GARAGE.cars.civic.lead_days));
+    type('car-lead-days', '10');
+    type('car-lead-distance', '300');
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car')[0]).toMatchObject({ lead_days: 10, lead_distance: 300 });
+    await click('[data-k="edit-civic-engine_oil"]');
+    await click('[data-k="item-civic-engine_oil-advanced"]');
+    const days = $('[data-k="item-civic-engine_oil-lead-days"]');
+    expect(days.value).toBe('');
+    expect(days.placeholder).toBe(String(GARAGE.cars.civic.lead_days));
+    type('item-civic-engine_oil-lead-days', '5');
+    await click('[data-k="item-civic-engine_oil-save"]');
+    expect(fake.calls('update_item')[0]).toMatchObject({ lead_days: 5 });
+  });
+
+  it('corrects the odometer, with an offset only for a sensor', async () => {
+    const state = garage();
+    const { el, $, click, type, fake } = mount({ state }, '/car/civic');
+    await flush();
+    await click('[data-k="correct-odometer"]');
+    expect($('[data-k="correct-value"]').value).toBe('41800');
+    expect($('[data-k="correct-offset"]')).toBeNull();
+    type('correct-value', '-1');
+    await click('[data-k="correct-save"]');
+    expect($('.ck-error').textContent).toBe('Type a number that is 0 or more.');
+    type('correct-value', '40000');
+    await click('[data-k="correct-save"]');
+    expect(fake.calls('correct_odometer')[0]).toMatchObject({ car_id: 'civic', value: 40000 });
+    expect($('[data-form="correct"]')).toBeNull();
+    Object.assign(fake.state.cars.civic.odometer, { source: 'entity', entity_id: 'sensor.a', offset: 5 });
+    fake.push();
+    await flush();
+    await click('[data-k="correct-odometer"]');
+    expect($('[data-k="correct-offset"]').value).toBe('5');
+    // A new reading arrives while the form is open.
+    fake.state.cars.civic.odometer.value = 42000;
+    fake.push();
+    await flush();
+    expect($('[data-k="correct-value"]').value).toBe('42000');
+    type('correct-offset', '120000');
+    await click('[data-k="correct-save"]');
+    const { type: _t, id: _i, ...sent } = fake.calls('correct_odometer')[1];
+    expect(sent).toEqual({ car_id: 'civic', offset: 120000 });
+    await click('[data-k="correct-odometer"]');
+    await click('[data-k="correct-save"]');
+    expect($('[data-form="correct"]')).toBeNull();
+    expect(fake.calls('correct_odometer')).toHaveLength(2);
+    el.remove();
+  });
+
+  it('asks for the due dates of a new car, and adds only the jobs with a date', async () => {
+    const { $, $$, click, type, fake } = mount(
+      { state: garage(), replies: { add_car: { car: { id: 'fit' } } } },
+      '/add',
+    );
+    await flush();
+    type('add-name', 'Fit');
+    await click('[data-k="add-next"]');
+    await click('[data-k="add-next"]');
+    const dates = $$('[data-section="due-dates"] input').map((i) => i.dataset.k);
+    expect(dates).toEqual(['add-date-registration', 'add-date-insurance', 'add-date-inspection']);
+    expect($('[data-k="add-job-registration"]')).toBeNull();
+    type('add-date-insurance', '2027-03-01');
+    fake.push();
+    await flush();
+    expect($('[data-k="add-date-insurance"]').value).toBe('2027-03-01');
+    await click('[data-k="add-next"]');
+    const sent = fake.calls('add_car')[0];
+    expect(sent.due_dates).toEqual({ insurance: '2027-03-01' });
+    expect(sent.starter_jobs).toContain('insurance');
+    expect(sent.starter_jobs).not.toContain('registration');
+  });
+
+  // ── The dialogs and the keyboard ──────────────────────────────────────────
+
+  const press = (key, shiftKey = false) => {
+    const ev = new KeyboardEvent('keydown', { key, shiftKey, cancelable: true });
+    document.dispatchEvent(ev);
+    return ev;
+  };
+
+  it('closes an open question when the page changes or the tab goes', async () => {
+    document.body.replaceChildren();
+    const { el, $, click, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="delete-car"]');
+    el.route = { path: '/car/civic' };
+    expect($('[data-confirm]')).not.toBeNull();
+    el.route = { path: '/car/model3' };
+    expect($('[data-confirm]')).toBeNull();
+    await click('[data-k="delete-car"]');
+    el.remove();
+    expect($('[data-confirm]')).toBeNull();
+    expect(fake.calls('delete_car')).toEqual([]);
+  });
+
+  it('gives the Log dialog the focus, Escape and a Tab trap', async () => {
+    document.body.replaceChildren();
+    const { el, $, click, nav, fake } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    const focused = () => el.shadowRoot.activeElement?.dataset.k;
+    $('[data-k="done-civic-engine_oil"]').focus();
+    await click('[data-k="done-civic-engine_oil"]');
+    expect(focused()).toBe('log-item-civic-registration');
+    // Shift+Tab goes from the first control to the last one, and Tab goes back.
+    expect(press('Tab', true).defaultPrevented).toBe(true);
+    expect(focused()).toBe('log-save');
+    press('Tab');
+    expect(focused()).toBe('log-item-civic-registration');
+    // In the middle, the browser moves the focus.
+    $('[data-k="log-date"]').focus();
+    expect(press('Tab').defaultPrevented).toBe(false);
+    // The page behind never keeps the focus.
+    $('[data-k="edit-car"]').focus();
+    press('Tab');
+    expect(focused()).toBe('log-item-civic-registration');
+    // A change of the store does not move the focus.
+    $('[data-k="log-shop"]').focus();
+    fake.push();
+    await flush();
+    expect(focused()).toBe('log-shop');
+    expect(press('Enter').defaultPrevented).toBe(false);
+    let later = 0;
+    const after = () => (later += 1);
+    document.addEventListener('keydown', after);
+    press('Escape');
+    document.removeEventListener('keydown', after);
+    expect(later).toBe(0);
+    expect($('[data-log]')).toBeNull();
+    expect(nav.at(-1)).toEqual(['/car/civic', true]);
+    expect(focused()).toBe('done-civic-engine_oil');
+  });
+
+  it('leaves the keys alone with no dialog, and when the tab is gone', async () => {
+    document.body.replaceChildren();
+    const { el, $, nav } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    const moves = nav.length;
+    expect(press('Tab').defaultPrevented).toBe(false);
+    press('Escape');
+    expect(nav).toHaveLength(moves);
+    el.route = { path: '/car/civic/log' };
+    expect($('[data-log]')).not.toBeNull();
+    el.remove();
+    press('Escape');
+    expect(nav).toHaveLength(moves);
   });
 });

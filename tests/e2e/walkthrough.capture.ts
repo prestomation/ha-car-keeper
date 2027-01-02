@@ -5,7 +5,7 @@
  *   bash ci/capture-video.sh        # writes docs/videos/walkthrough.{webm,mp4,gif}
  *
  * The tour: open the Cars tab in Home Keeper, see the garage, open a car, type a
- * reading, log a service, see the Home Keeper presets in the settings, look at Add car,
+ * reading, see the correction form and the due date of a job, log a service, see the Home Keeper presets in the settings, look at Add car,
  * and open the cards on a dashboard. `BEAT` pauses let each step read in the video.
  *
  * The recording needs its own context: `recordVideo` is set when a context is made.
@@ -44,6 +44,16 @@ test('record the Car Keeper walkthrough', async ({ browser }) => {
     await beat(page);
     await tab.locator('[data-k="save-odometer"]').click();
     await beat(page, 2);
+    // The correction form, the warning window and the due date of a job.
+    await tab.locator('[data-k="correct-odometer"]').click();
+    await beat(page, 2);
+    await tab.locator('[data-k="correct-cancel"]').click();
+    await tab.locator('[data-k="edit-civic-registration"]').click();
+    const job = tab.locator('[data-form="item-civic-registration"]');
+    await job.locator('[data-act="advanced"]').click();
+    await job.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    await beat(page, 2);
+    await job.locator('[data-act="cancel"]').click();
     // 4. Log a service for 2 jobs.
     await tab.locator('[data-k="done-civic-tire_rotation"]').click();
     await tab.locator('[data-k="log-item-civic-engine_oil"]').check();
@@ -61,6 +71,9 @@ test('record the Car Keeper walkthrough', async ({ browser }) => {
     await tab.locator('[data-k="add-name"]').fill('Fit');
     await tab.locator('[data-k="add-next"]').click();
     await tab.locator('[data-k="add-next"]').click();
+    await beat(page, 2);
+    await tab.locator('[data-section="due-dates"]').evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    await tab.locator('[data-k="add-date-registration"]').fill('2031-03-01');
     await beat(page, 2);
     // 6. The garage card and the car card on a dashboard.
     await openCarCard(page);

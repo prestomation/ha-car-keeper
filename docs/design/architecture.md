@@ -10,7 +10,7 @@ implements:
   - custom_components/car_keeper/coordinator.py
   - custom_components/car_keeper/manifest.json
 related: [data-model, home-keeper-link, services-events, frontend]
-source_hash: 22bb589822b9
+source_hash: 6192f3991641
 ---
 
 # Architecture
@@ -61,7 +61,7 @@ Do not mix the 2. A card never edits a car. Each data action of the tab is also 
 
 | Layer | Modules | Rule |
 |---|---|---|
-| Pure core | `const.py`, `units.py`, `models.py`, `readings.py`, `schedule.py`, `history.py`, `templates.py`, `events.py`, `projections.py`, `import_export.py`, `task_plan.py`, `sync_steps.py`, `document.py`, `presets.py`, `card_resource.py`, `backend_i18n.py`, `api_surface.py` | No Home Assistant import. |
+| Pure core | `const.py`, `units.py`, `models.py`, `readings.py`, `records.py`, `schedule.py`, `history.py`, `templates.py`, `events.py`, `projections.py`, `import_export.py`, `task_plan.py`, `sync_steps.py`, `document.py`, `presets.py`, `card_resource.py`, `backend_i18n.py`, `api_surface.py` | No Home Assistant import. |
 | Boundary | `store.py`, `coordinator.py`, `odometer.py`, `hk_sync.py`, `hk_presets.py` | Talks to storage, the bus and the state machine. |
 | Glue | `__init__.py`, `services.py`, `websocket_api.py`, `home_keeper.py`, `frontend_assets.py`, `card.py`, `config_flow.py`, `diagnostics.py` | Registers and connects, with no rules of its own. |
 | Platforms | `sensor.py`, `binary_sensor.py`, `todo.py`, with `entity.py` | `const.PLATFORMS` lists them. |
@@ -72,12 +72,13 @@ Do not mix the 2. A card never edits a car. Each data action of the tab is also 
 
 `async_setup_entry` runs these steps in order:
 
-1. Read the string tables in an executor job, and load the store.
+1. Read the string tables in an executor job, load the store, and move the old unit option.
 2. Make the coordinator and store it as `entry.runtime_data`.
 3. Register the static path, the card resource and the websocket commands.
 4. Forward the platforms and register the services.
-5. Start the odometer follower and the due check, which runs after each change and each
-   hour.
+5. Start the odometer follower and the due check. It runs after each change, each hour, at
+   local midnight and after a change of the time zone. With a new date, the entities and the
+   open views show the new days left, without a store write.
 6. Start the Home Keeper sync and the preset sync (`hk_presets.PresetSync`), then
    `home_keeper.HomeKeeperLink`. The link adds the tab and the companion row, or shows a
    repair issue.
@@ -87,10 +88,11 @@ The static path and the card resource stay, because most unloads are half of a r
 
 ### Config entry and options
 
-The config flow checks Home Keeper first and stops with the reason if the check fails. It
-asks for the distance unit of a new car, with the unit system of Home Assistant as the
-default. The options flow returns `config_flow.merge_flow_input`, so no stored key is lost.
-Car Keeper has no credential.
+The config flow checks Home Keeper and stops with the reason if the check fails. Else it
+adds the entry and asks no question. The entry has no options, because each setting is in
+the store ([data-model](data-model.md#settings)). `async_setup_entry` moves the option `unit`
+of an entry from 0.1.0b2 or before to the settings, then removes it. Car Keeper has no
+credential.
 
 ### Manifest
 
@@ -143,5 +145,4 @@ into these docs when it is built.
 
 - The domain `car_keeper`, the static path `/car_keeper_static` and the tab path
   `/home-keeper/cars`.
-- The config entry option `unit`.
 - `const.HOME_KEEPER_MIN_VERSION`, which users read in the repair issue.

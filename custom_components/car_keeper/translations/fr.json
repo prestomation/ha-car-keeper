@@ -1,36 +1,12 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Définissez l'unité de distance d'une nouvelle voiture. Chaque voiture peut avoir sa propre unité.",
-        "data": {
-          "unit": "Unité de distance"
-        },
-        "data_description": {
-          "unit": "Kilomètres ou miles."
-        }
-      }
-    },
+    "step": {},
     "abort": {
       "already_configured": "Car Keeper est déjà configuré.",
       "single_instance_allowed": "Car Keeper est déjà configuré.",
       "home_keeper_missing": "Car Keeper nécessite Home Keeper. Installez Home Keeper depuis HACS, redémarrez Home Assistant, puis ajoutez de nouveau Car Keeper. Étapes d'installation : {url}",
       "home_keeper_not_set_up": "Ajoutez d'abord l'intégration Home Keeper.",
       "home_keeper_too_old": "Mettez à jour Home Keeper vers la version {version} ou ultérieure."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Options de Car Keeper",
-        "data": {
-          "unit": "Unité de distance"
-        },
-        "data_description": {
-          "unit": "L'unité d'une nouvelle voiture. Une voiture déjà ajoutée garde son unité."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +51,8 @@
         "coolant": "Liquide de refroidissement",
         "spark_plugs": "Bougies",
         "adblue": "Appoint d'AdBlue",
+        "timing_belt": "Courroie de distribution",
+        "transmission_oil": "Huile de boîte de vitesses",
         "registration": "Immatriculation",
         "insurance": "Assurance",
         "inspection": "Contrôle technique"
@@ -96,7 +74,7 @@
     },
     "odometer_decreased": {
       "title": "Le compteur de {car} a baissé",
-      "description": "Le capteur du compteur de {car} a signalé {value} {unit} 2 fois, sous le dernier relevé de {current} {unit}. Car Keeper garde le dernier relevé. Si le capteur est faux, corrigez le capteur. Si la voiture a un nouveau combiné d'instruments, corrigez le compteur de la voiture et définissez un décalage."
+      "description": "Le capteur du compteur de {car} a signalé {value} {unit} 2 fois, sous le dernier relevé de {current} {unit}. Car Keeper garde le dernier relevé. Si le capteur est faux, corrigez le capteur. Si la voiture a un nouveau combiné d'instruments, ouvrez la voiture dans l'onglet Voitures, sélectionnez « Corriger le compteur » et définissez un décalage."
     },
     "odometer_gone": {
       "title": "Le capteur du compteur kilométrique de {car} ne répond plus",
@@ -190,7 +168,7 @@
         },
         "due_dates": {
           "name": "Dates d'échéance",
-          "description": "La date d'échéance de chaque travail de départ à date, par son identifiant."
+          "description": "La date d'échéance de chaque travail de départ à date, par son identifiant. Sans date, le travail n'est pas ajouté."
         }
       }
     },
@@ -458,7 +436,7 @@
         },
         "due_dates": {
           "name": "Dates d'échéance",
-          "description": "La date d'échéance de chaque travail de départ à date, par son identifiant."
+          "description": "La date d'échéance de chaque travail de départ à date, par son identifiant. Sans date, le travail n'est pas ajouté."
         }
       }
     },
@@ -666,6 +644,9 @@
     },
     "interval_required": {
       "message": "Saisissez un intervalle de distance, un intervalle de temps ou les deux."
+    },
+    "correction_empty": {
+      "message": "Saisissez un relevé, un décalage ou les deux."
     },
     "invalid_reading": {
       "message": "Le relevé {value} n'est pas valide."

@@ -127,6 +127,24 @@ describe('garage card', () => {
 describe('car card', () => {
   const config = { type: 'custom:car-keeper-car-card', car_id: 'civic' };
 
+  it('drops a typed reading when the unit of the car changes', async () => {
+    const state = structuredClone(GARAGE);
+    const { fake, $ } = mount('car-keeper-car-card', config, { state });
+    await flush();
+    $('[data-k="odometer"]').value = '42000';
+    state.cars.civic.name = 'Other';
+    fake.push();
+    await flush();
+    expect($('.ck-title').textContent).toBe('Other');
+    expect($('[data-k="odometer"]').value).toBe('42000');
+    expect($('[role="status"]')).toBeNull();
+    state.cars.civic.unit = state.cars.civic.unit === 'km' ? 'mi' : 'km';
+    fake.push();
+    await flush();
+    expect($('[data-k="odometer"]').value).toBe('');
+    expect($('[role="status"]').textContent).toContain('unit of this car changed');
+  });
+
   it('shows the car, its odometer and its jobs', async () => {
     const { $, el } = mount('car-keeper-car-card', config, { state: structuredClone(GARAGE) });
     await flush();
@@ -170,5 +188,50 @@ describe('car card', () => {
     const { $ } = mount('car-keeper-car-card', { ...config, car_id: 'nope' }, { state: structuredClone(GARAGE) });
     await flush();
     expect($('.ck-empty').textContent).toBe('This car is gone.');
+  });
+});
+
+describe.each([
+  ['car-keeper-garage-card', {}],
+  ['car-keeper-car-card', { car_id: 'civic' }],
+])('the states of %s', (tag, extra) => {
+  const config = { type: `custom:${tag}`, ...extra };
+
+  it('says that it loads, and not that there is no car', async () => {
+    let done;
+    const { $, el } = mount(tag, config, {
+      replies: { get_state: () => new Promise((resolve) => (done = resolve)) },
+    });
+    await flush();
+    expect($('ha-card').textContent.trim()).toBe('Loading');
+    expect($('[role="status"]')).not.toBeNull();
+    done(structuredClone(GARAGE));
+    await flush();
+    expect(el.shadowRoot.textContent).toContain('Civic');
+    expect(el.shadowRoot.textContent).not.toContain('Loading');
+  });
+
+  it('shows the error of a failed read, and the cars after the next one', async () => {
+    let fail = true;
+    const { $, el, fake } = mount(tag, config, {
+      replies: {
+        get_state: () => (fail ? Promise.reject(new Error('boom <b>')) : structuredClone(GARAGE)),
+      },
+    });
+    await flush();
+    expect($('[role="alert"]').textContent).toBe('Car Keeper is not available: boom <b>');
+    expect(el.shadowRoot.textContent).not.toContain('No cars');
+    expect(el.shadowRoot.textContent).not.toContain('Loading');
+    fail = false;
+    fake.push();
+    await flush();
+    expect($('[role="alert"]')).toBeNull();
+    expect(el.shadowRoot.textContent).toContain('Civic');
+    // A later error shows above the cars, which stay.
+    fail = true;
+    fake.push();
+    await flush();
+    expect($('ha-card').firstElementChild.getAttribute('role')).toBe('alert');
+    expect(el.shadowRoot.textContent).toContain('Civic');
   });
 });

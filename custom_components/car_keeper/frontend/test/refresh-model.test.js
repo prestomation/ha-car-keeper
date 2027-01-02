@@ -77,6 +77,14 @@ const commands = [
     }),
   ),
   fc.constant(
+    // The library opens the subscription again, and the server sends no message for a
+    // change that came while the connection was away.
+    cmd('reconnect after a change', () => true, (w) => {
+      w.version += 1;
+      w.dispatch({ type: 'reconnected' });
+    }),
+  ),
+  fc.constant(
     cmd('subscribed', (w) => w.pendingSubs > 0, (w) => {
       w.pendingSubs -= 1;
       w.openSubs += 1;
@@ -219,6 +227,21 @@ describe('refresh machine', () => {
     const back = refreshStep(s, { type: 'connected' });
     expect(back.effects).not.toContain('subscribe');
     expect(back.state.sub).toBe('pending');
+  });
+
+  it('reads again after a reconnect, and subscribes again after a failed call', () => {
+    let s = refreshStep(inDocument(), { type: 'hass' }).state;
+    s = refreshStep(s, { type: 'loaded' }).state;
+    s = refreshStep(s, { type: 'subscribed' }).state;
+    s = refreshStep(s, { type: 'loaded' }).state;
+    expect(refreshStep(s, { type: 'reconnected' }).effects).toEqual(['load']);
+    const failed = { ...s, sub: 'none' };
+    expect(refreshStep(failed, { type: 'reconnected' }).effects).toEqual(['load', 'subscribe']);
+    // An element with no hass, or out of the document, does nothing.
+    for (const away of [{ hass: false }, { connected: false }]) {
+      const still = { ...s, ...away };
+      expect(refreshStep(still, { type: 'reconnected' })).toEqual({ state: still, effects: [] });
+    }
   });
 
   it('waits for the document before it subscribes', () => {

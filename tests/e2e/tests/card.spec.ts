@@ -1,3 +1,4 @@
+import { carKeeper } from '../ha-ws';
 import { expect, odometer, openCard, openCarCard, test, trackErrors } from './helpers';
 
 test.describe('cards', () => {
@@ -25,5 +26,27 @@ test.describe('cards', () => {
     await expect(card.locator('[role="status"]')).toHaveText('Reading saved');
     expect(await odometer('civic')).toBe(before + 5);
     await context.close();
+  });
+
+  test('a refresh keeps a typed reading, and a new unit takes it away', async ({ page }) => {
+    const before = await odometer('civic');
+    const card = await openCarCard(page);
+    const input = card.locator('[data-k="odometer"]');
+    await input.focus();
+    for (const [at, key] of [...String(before + 100)].entries()) {
+      await page.keyboard.press(key);
+      await carKeeper('set_odometer', { car_id: 'civic', value: before + at + 1 });
+      await expect(card.locator('.ck-big')).toContainText((before + at + 1).toLocaleString('en-US'));
+    }
+    await expect(input).toHaveValue(String(before + 100));
+    const unit = (await carKeeper('get_state')).cars.civic.unit;
+    try {
+      await carKeeper('update_car', { car_id: 'civic', unit: unit === 'km' ? 'mi' : 'km' });
+      await expect(input).toHaveValue('');
+      await expect(card.locator('[role="status"]')).toContainText('unit of this car changed');
+    } finally {
+      await carKeeper('update_car', { car_id: 'civic', unit });
+      await carKeeper('correct_odometer', { car_id: 'civic', value: before });
+    }
   });
 });

@@ -8,7 +8,8 @@ distance counts from it.
 Type the new reading in **Odometer** and select **Save**. Every Home Assistant user can do
 this, on the page of the car or on the car card.
 
-A reading cannot go down. A lower value shows an error, and the odometer keeps its value.
+The largest reading is 10,000,000. An odometer cannot go down. A lower value shows an error, and
+the odometer keeps its value.
 A service with a reading above the odometer also moves the odometer.
 
 ## Read a sensor
@@ -19,8 +20,26 @@ converts the unit of the sensor to the unit of the car.
 
 A sensor that reports 1 lower value is noise, and Car Keeper ignores it. 2 lower values in
 a row show a repair issue. Then check the sensor. If the car has a new instrument cluster,
-an admin corrects the odometer with the service `car_keeper.correct_odometer`, which can
-also set an offset.
+correct the odometer.
+
+## Correct the odometer
+
+Only an admin can correct the odometer. A correction can also be lower than the last
+reading.
+
+1. On the page of the car, select **Correct odometer**.
+2. Type the true reading.
+3. If a sensor reports the odometer and the car has a new instrument cluster, type the
+   offset: the true reading minus the value that the sensor shows now. Car Keeper adds the
+   offset to each value of the sensor.
+4. Select **Save**.
+
+The form saves only the fields that you change. A change of only the offset keeps
+the reading. Car Keeper then uses the offset from the next value of the sensor.
+
+The service `car_keeper.correct_odometer` does the same. Give it a reading, an offset, or both.
+
+![The form that corrects the odometer](../../images/correct-odometer-desktop.png)
 
 If you rename the sensor in Home Assistant, the car follows it. A sensor that has no reading
 for some days shows a repair issue. Then repair its integration or select another sensor.

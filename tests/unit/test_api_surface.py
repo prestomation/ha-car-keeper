@@ -391,12 +391,11 @@ def test_http_views_match_source() -> None:
 # ── Options and the ledger ───────────────────────────────────────────────────
 
 
-def test_options_are_in_the_flow() -> None:
+def test_the_entry_has_no_options() -> None:
+    """Each setting is in the store. A second copy in the entry had no effect."""
     flow = (_COMPONENT / "config_flow.py").read_text(encoding="utf-8")
-    for option in api_surface.OPTIONS:
-        assert option.in_flow
-        name = next(n for n in dir(const) if getattr(const, n) == option.key)
-        assert name in flow, option.key
+    assert api_surface.OPTIONS == ()
+    assert "options=" not in flow and "OptionsFlow" not in flow
 
 
 def test_api_surface_imports_stay_light() -> None:

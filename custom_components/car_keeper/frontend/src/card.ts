@@ -4,6 +4,7 @@
 // scrolls inside the card; with no `max_height` the card grows with its content.
 // `min_height` (pixels) keeps the card at least that tall.
 import { call, type Hass, type State } from './api';
+import { Press, renderKeepFocus } from './dom';
 import { LiveState } from './live';
 import { setLanguage, t } from './i18n';
 import { carRows, distance, itemRows, nextItem, type Rec } from './model';
@@ -50,14 +51,20 @@ abstract class BaseCard extends HTMLElement {
   protected _hass?: Hass;
   protected _config: CardConfig = { type: '' };
   protected _state?: State;
+  /** The result of the last action of the user. */
   protected _message = '';
+  /** The error of the last read. A good read clears it. */
+  private _error = '';
+  private _press?: Press;
   protected _live = new LiveState({
     hass: () => this._hass,
     onState: (state) => {
+      this._before(state);
       this._state = state;
+      this._error = '';
     },
     onError: (err) => {
-      this._message = String((err as { message?: string })?.message ?? err);
+      this._error = String((err as { message?: string })?.message ?? err);
     },
     onDone: () => this._render(),
   });
@@ -77,6 +84,7 @@ abstract class BaseCard extends HTMLElement {
     this._live.connected();
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
+      this._press = new Press(root, () => this._render());
       root.addEventListener('click', (ev) => void this._onClick(ev));
     }
     this._render();
@@ -84,6 +92,7 @@ abstract class BaseCard extends HTMLElement {
 
   disconnectedCallback(): void {
     this._live.disconnected();
+    this._press?.stop();
   }
 
   protected _scroll(inner: string): string {
@@ -99,17 +108,36 @@ abstract class BaseCard extends HTMLElement {
     /* the garage card has no control */
   }
 
-  protected abstract _body(): string;
+  /** The card gets a new state. */
+  protected _before(_state: State): void {
+    /* the garage card has no typed text */
+  }
+
+  /** The content for a state that the card has. */
+  protected abstract _body(state: State): string;
+
+  /**
+   * The content, with the error of a failed read above it. With no state yet, only the
+   * error or the loading text: an empty list would say that there is no car.
+   */
+  private _content(): string {
+    const error = this._error
+      ? `<div class="ck-error" role="alert">${e(t('error.title'))}: ${e(this._error)}</div>`
+      : '';
+    if (this._state) return error + this._body(this._state);
+    return error || `<div class="ck-empty" role="status">${e(t('state.loading'))}</div>`;
+  }
 
   protected _render(): void {
     const root = this.shadowRoot;
-    if (!root) return;
-    const focusKey = (root.activeElement as HTMLElement | null)?.dataset?.k;
+    if (!root || this._press?.hold()) return;
     const typed = root.querySelector<HTMLInputElement>('[data-k="odometer"]')?.value ?? '';
-    root.innerHTML = `<style>${CARD_STYLES}</style><ha-card>${this._body()}</ha-card>`;
-    const input = root.querySelector<HTMLInputElement>('[data-k="odometer"]');
-    if (input && typed) input.value = typed;
-    if (focusKey) root.querySelector<HTMLElement>(`[data-k="${focusKey}"]`)?.focus();
+    renderKeepFocus(root, `<style>${CARD_STYLES}</style><ha-card>${this._content()}</ha-card>`, {
+      prepare: (fresh) => {
+        const input = fresh.querySelector<HTMLInputElement>('[data-k="odometer"]');
+        if (input) input.value = typed;
+      },
+    });
   }
 }
 
@@ -123,13 +151,11 @@ export class CarKeeperGarageCard extends BaseCard {
     return { type: `custom:${GARAGE_CARD_TAG}` };
   }
 
-  protected _body(): string {
+  protected _body(state: State): string {
     const title = this._config.title ?? t('card.garage_title');
-    const state = this._state;
-    const cars = state ? carRows(state) : [];
-    const rows = cars
+    const rows = carRows(state)
       .map((car) => {
-        const next = state ? nextItem(state, car) : undefined;
+        const next = nextItem(state, car);
         return `<li class="ck-row-card" data-car="${e(car.id)}"><div class="ck-line">
           <span class="ck-name">${e(car.name)}</span>${chip(car.summary?.status ?? 'ok')}</div>
           <div class="ck-muted">${e(distance(car.odometer?.value, car.unit) || t('car.no_reading'))}${
@@ -158,6 +184,16 @@ export class CarKeeperCarCard extends BaseCard {
     return this._state?.cars[this._config.car_id ?? ''];
   }
 
+  /** A typed reading is in the unit that the car had, so a new unit takes it away. */
+  protected _before(state: State): void {
+    const unit = this._car()?.unit;
+    const next = state.cars[this._config.car_id ?? '']?.unit;
+    const input = this.shadowRoot?.querySelector<HTMLInputElement>('[data-k="odometer"]');
+    if (!input?.value || !unit || !next || unit === next) return;
+    input.value = '';
+    this._message = t('toast.unit_changed');
+  }
+
   protected async _onClick(ev: Event): Promise<void> {
     const target = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
     const car = this._car();
@@ -184,12 +220,11 @@ export class CarKeeperCarCard extends BaseCard {
     await this._live.reload();
   }
 
-  protected _body(): string {
+  protected _body(state: State): string {
     const car = this._car();
-    if (!this._state) return `<div class="ck-empty">${e(t('state.loading'))}</div>`;
     if (!car) return `<div class="ck-empty">${e(t('card.car_gone'))}</div>`;
     const title = this._config.title ?? car.name;
-    const jobs = itemRows(this._state, car.id)
+    const jobs = itemRows(state, car.id)
       .filter((item) => item.enabled !== false)
       .map(
         (item) => `<li class="ck-row-card" data-item="${e(item.id)}"><div class="ck-line">
