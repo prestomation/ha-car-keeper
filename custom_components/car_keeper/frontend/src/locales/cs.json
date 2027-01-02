@@ -139,6 +139,7 @@
   "toast.car_deleted": "Auto smazáno",
   "toast.logged": "Servis zapsán",
   "toast.reading_saved": "Stav uložen",
+  "toast.unit_changed": "Jednotka vzdálenosti tohoto auta se změnila. Zadejte své změny znovu.",
   "card.car_name": "Auto Car Keeper",
   "card.car_description": "Zobrazí 1 auto s tachometrem a úkony. Zadejte stav nebo označte úkon jako hotový.",
   "card.invalid_max_height": "max_height musí být počet pixelů větší než 0.",

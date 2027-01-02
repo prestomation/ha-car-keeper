@@ -139,6 +139,7 @@
   "toast.car_deleted": "Auto verwijderd",
   "toast.logged": "Onderhoud geregistreerd",
   "toast.reading_saved": "Stand opgeslagen",
+  "toast.unit_changed": "De afstandseenheid van deze auto is gewijzigd. Typ je wijzigingen opnieuw.",
   "card.car_name": "Car Keeper-auto",
   "card.car_description": "Toont 1 auto met de kilometerteller en de taken. Typ een stand of markeer een taak als klaar.",
   "card.invalid_max_height": "max_height moet een aantal pixels boven 0 zijn.",

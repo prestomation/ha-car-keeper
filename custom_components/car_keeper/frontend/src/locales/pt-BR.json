@@ -139,6 +139,7 @@
   "toast.car_deleted": "Carro excluído",
   "toast.logged": "Revisão registrada",
   "toast.reading_saved": "Leitura salva",
+  "toast.unit_changed": "A unidade de distância deste carro mudou. Digite suas alterações novamente.",
   "card.car_name": "Carro do Car Keeper",
   "card.car_description": "Mostra 1 carro com o hodômetro e os trabalhos. Digite uma leitura ou marque um trabalho como feito.",
   "card.invalid_max_height": "max_height deve ser um número de pixels maior que 0.",

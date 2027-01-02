@@ -139,6 +139,7 @@
   "toast.car_deleted": "Auto gelöscht",
   "toast.logged": "Service eingetragen",
   "toast.reading_saved": "Stand gespeichert",
+  "toast.unit_changed": "Die Entfernungseinheit dieses Autos hat sich geändert. Geben Sie Ihre Änderungen erneut ein.",
   "card.car_name": "Car Keeper-Auto",
   "card.car_description": "Zeigt 1 Auto mit seinem Kilometerstand und seinen Arbeiten. Geben Sie einen Stand ein oder markieren Sie eine Arbeit als erledigt.",
   "card.invalid_max_height": "max_height muss eine Anzahl Pixel über 0 sein.",

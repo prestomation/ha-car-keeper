@@ -139,6 +139,7 @@
   "toast.car_deleted": "Cotxe suprimit",
   "toast.logged": "Revisió registrada",
   "toast.reading_saved": "Lectura desada",
+  "toast.unit_changed": "La unitat de distància d'aquest cotxe ha canviat. Torna a escriure els canvis.",
   "card.car_name": "Cotxe de Car Keeper",
   "card.car_description": "Mostra 1 cotxe amb el comptaquilòmetres i les feines. Escriu una lectura o marca una feina com a feta.",
   "card.invalid_max_height": "max_height ha de ser un nombre de píxels superior a 0.",

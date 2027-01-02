@@ -23,6 +23,8 @@ export interface Draft {
 export interface Drafts {
   /** The page that the forms are on. */
   page: string;
+  /** The distance unit of the car on the page, or "" before the first state. */
+  unit: string;
   /** The number of the next draft. */
   next: number;
   /** The open forms, by their name: `car`, `item-new`, `item-<id>`, `correct`, … */
@@ -41,10 +43,14 @@ export type DraftEvent =
   | { type: 'advanced'; form: string }
   | { type: 'save'; form: string }
   | { type: 'saved'; form: string; id: number }
-  | { type: 'failed'; form: string; id: number; error: string };
+  | { type: 'failed'; form: string; id: number; error: string }
+  /** The tab found an error in the typed values, so it sends no call. */
+  | { type: 'refused'; form: string; error: string }
+  /** The car on the page has *unit*. The typed distances are in the unit before it. */
+  | { type: 'unit'; unit: string };
 
 export function draftsStart(): Drafts {
-  return { page: '', next: 1, forms: {} };
+  return { page: '', unit: '', next: 1, forms: {} };
 }
 
 /** *drafts* with the draft of *form* changed, or ended with null. */
@@ -64,7 +70,14 @@ function open(drafts: Drafts, form: string): Drafts {
 /** The drafts after *event*. An event for a form that is not open changes nothing. */
 export function draftsStep(drafts: Drafts, event: DraftEvent): Drafts {
   if (event.type === 'page') {
-    return event.page === drafts.page ? drafts : { ...drafts, page: event.page, forms: {} };
+    return event.page === drafts.page ? drafts : { ...drafts, page: event.page, unit: '', forms: {} };
+  }
+  if (event.type === 'unit') {
+    if (event.unit === drafts.unit) return drafts;
+    const forms = drafts.unit
+      ? Object.fromEntries(Object.entries(drafts.forms).filter(([, d]) => !Object.keys(d.values).length))
+      : drafts.forms;
+    return { ...drafts, unit: event.unit, forms };
   }
   if (event.type === 'open') return open(drafts, event.form);
   const now = ALWAYS_OPEN.includes(event.form) ? open(drafts, event.form) : drafts;
@@ -83,6 +96,9 @@ export function draftsStep(drafts: Drafts, event: DraftEvent): Drafts {
     case 'save':
       // 1 save at a time: a second click does not send the form again.
       return draft.sent ? drafts : put(now, event.form, { ...draft, sent: draft.values, error: '' });
+    case 'refused':
+      // The reply to the save in flight decides what the form shows.
+      return draft.sent ? drafts : put(now, event.form, { ...draft, error: event.error });
     case 'failed':
       if (draft.id !== event.id) return drafts;
       return put(now, event.form, { ...draft, sent: null, error: event.error });
@@ -95,6 +111,14 @@ export function draftsStep(drafts: Drafts, event: DraftEvent): Drafts {
       return put(now, event.form, { ...draft, values: Object.fromEntries(later), sent: null });
     }
   }
+}
+
+/** Whether *after* has lost a typed value of *before* that no save sent. */
+export function textLost(before: Drafts, after: Drafts): boolean {
+  return Object.entries(before.forms).some(
+    ([form, { values, sent }]) =>
+      !after.forms[form] && Object.entries(values).some(([key, value]) => sent?.[key] !== value),
+  );
 }
 
 /** The value of a control: the typed value, else the value of the stored record. */

@@ -625,6 +625,111 @@ describe('Cars tab', () => {
 
   // ── The open forms ────────────────────────────────────────────────────────
 
+  /** A service call that waits for the test. */
+  const waiting = () => {
+    const calls = [];
+    const reply = () => new Promise((resolve, reject) => calls.push({ resolve, reject }));
+    return { calls, reply };
+  };
+
+  it('shows the error of a save as a toast when its form is closed', async () => {
+    const { calls, reply } = waiting();
+    const { el, click, type, toasts } = mount(
+      { state: garage(), replies: { set_odometer: reply, update_car: reply } },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-name', 'New');
+    await click('[data-k="car-save"]');
+    await click('[data-form="car"] [data-act="cancel"]');
+    calls[0].reject(new Error('No car.'));
+    await flush();
+    expect(toasts).toEqual(['No car.']);
+    type('odometer', '50000');
+    await click('[data-act="odometer"]');
+    el.route = { path: '/' };
+    calls[1].reject(new Error('No reading.'));
+    await flush();
+    expect(toasts).toEqual(['No car.', 'No reading.']);
+  });
+
+  it('closes a saved form when a second Save with a bad value came before the reply', async () => {
+    const { calls, reply } = waiting();
+    const { $, click, type } = mount({ state: garage(), replies: { correct_odometer: reply } }, '/car/civic');
+    await flush();
+    await click('[data-k="correct-odometer"]');
+    type('correct-value', '40000');
+    await click('[data-k="correct-save"]');
+    type('correct-value', '');
+    await click('[data-k="correct-save"]');
+    expect(calls.length).toBe(1);
+    expect($('[data-form="correct"] .ck-error')).toBeNull();
+    type('correct-value', '40000');
+    calls[0].resolve({});
+    await flush();
+    expect($('[data-form="correct"]')).toBeNull();
+  });
+
+  it('drops the typed text of a car when its unit changes, with a message', async () => {
+    const { $, click, type, fake, toasts } = mount({ state: garage() }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-civic-engine_oil"]');
+    type('item-civic-engine_oil-distance', '12000');
+    await click('[data-k="correct-odometer"]');
+    fake.state.cars.civic.notes = 'Other';
+    fake.push();
+    await flush();
+    expect($('[data-k="item-civic-engine_oil-distance"]').value).toBe('12000');
+    expect(toasts).toEqual([]);
+    Object.assign(fake.state.cars.civic, { unit: 'mi' });
+    fake.push();
+    await flush();
+    expect($('[data-k="item-civic-engine_oil-distance"]')).toBeNull();
+    // A form with no typed text has nothing in the old unit.
+    expect($('[data-form="correct"]')).not.toBeNull();
+    const text = 'The distance unit of this car changed. Type your changes again.';
+    expect(toasts).toEqual([text]);
+    fake.push();
+    await flush();
+    expect(toasts).toEqual([text]);
+  });
+
+  it('shows no message when the admin saves a new unit', async () => {
+    const { $, click, type, fake, toasts } = mount(
+      {
+        state: garage(),
+        replies: {
+          update_car: () => {
+            fake.state.cars.civic.unit = 'mi';
+            return {};
+          },
+        },
+      },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-unit', 'mi');
+    await click('[data-k="car-save"]');
+    expect($('[data-form="car"]')).toBeNull();
+    expect(toasts).toEqual(['Saved']);
+  });
+
+  it('puts the new odometer in an open Log service form when the unit changes', async () => {
+    const { $, type, fake, toasts } = mount({ state: garage() }, '/car/civic/log');
+    await flush();
+    type('log-reading', '41900');
+    type('log-shop', 'Joe');
+    fake.state.cars.civic.unit = 'mi';
+    fake.state.cars.civic.odometer.value = 25973.3;
+    fake.push();
+    await flush();
+    expect($('[data-k="log-reading"]').value).toBe('25973.3');
+    expect($('[data-k="log-shop"]').value).toBe('Joe');
+    expect(toasts.length).toBe(1);
+  });
+
   it('keeps the typed text of each form when the store changes', async () => {
     const { $, click, type, fake } = mount({ state: garage() }, '/car/civic');
     await flush();

@@ -342,8 +342,10 @@ export function correctData(car: Rec, values: Values): Rec | 'bad_reading' | 'ba
   if (value == null) return 'bad_reading';
   const data: Rec = { car_id: car.id, value };
   if (car.odometer.source === 'entity') {
-    data.offset = Number(String(values['correct-offset'] ?? car.odometer.offset ?? 0));
-    if (!Number.isFinite(data.offset)) return 'bad_offset';
+    const offset = String(values['correct-offset'] ?? car.odometer.offset ?? 0);
+    // A number field gives "" for partial text. An empty field is not the offset 0.
+    data.offset = Number(offset);
+    if (!offset.trim() || !Number.isFinite(data.offset)) return 'bad_offset';
   }
   return data;
 }

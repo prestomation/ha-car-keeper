@@ -4,7 +4,7 @@
 import { call, type Hass, type State } from './api';
 import { LiveState } from './live';
 import { closeQuestion, confirmDestructive, dialogControls, dialogKey, questionOpen } from './dialog';
-import { draftsStart, draftsStep, type DraftEvent, type DraftValue } from './drafts';
+import { draftsStart, draftsStep, textLost, type DraftEvent, type DraftValue } from './drafts';
 import { formatDate, setLanguage, t, tn } from './i18n';
 import {
   addData,
@@ -52,6 +52,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     onState: (state) => {
       this._state = state;
       this._error = '';
+      this._checkUnit();
     },
     onError: (err) => {
       this._error = errorText(err);
@@ -86,6 +87,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     if (!next.log) this._log = undefined;
     if (next.view !== 'add') this._add = undefined;
     this._route = next;
+    this._checkUnit();
     this._render();
   }
 
@@ -123,6 +125,28 @@ export class HomeKeeperCarsTab extends HTMLElement {
     this._drafts = draftsStep(this._drafts, event);
   }
 
+  /**
+   * Another admin can change the unit of the car while a form is open. The typed
+   * distances are in the old unit, so they go away, with a message.
+   */
+  private _checkUnit(): void {
+    const car = this._route.view === 'car' ? this._state?.cars[this._route.id] : undefined;
+    if (!car) return;
+    const before = this._drafts;
+    this._draft({ type: 'unit', unit: car.unit });
+    if (!before.unit || before.unit === car.unit) return;
+    let lost = textLost(before, this._drafts);
+    if (this._log) {
+      this._log = logReduce(this._log, {
+        type: 'set',
+        field: 'reading',
+        value: String(car.odometer?.value ?? ''),
+      });
+      lost = true;
+    }
+    if (lost) this.host?.showToast(t('toast.unit_changed'));
+  }
+
   /** Read the state again, and wait for a load that started after this call. */
   private _reload(): Promise<void> {
     return this._live.reload();
@@ -147,7 +171,8 @@ export class HomeKeeperCarsTab extends HTMLElement {
 
   /**
    * Save the draft of *form*. The form closes when the service call and the next read
-   * are done. An error shows in the form, which keeps the typed text.
+   * are done. An error shows in the form, which keeps the typed text. With no form, it
+   * shows as a toast.
    */
   private async _save(form: string, service: string, data: Rec, done: string): Promise<void> {
     if (this._drafts.forms[form]?.sent) return;
@@ -159,6 +184,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
       await this._reload();
       this._draft({ type: 'saved', form, id: draft.id });
     } catch (err) {
+      if (this._drafts.forms[form]?.id !== draft.id) this.host?.showToast(errorText(err));
       this._draft({ type: 'failed', form, id: draft.id, error: errorText(err) });
     }
     this._render();
@@ -166,8 +192,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
 
   /** Show an error that the tab found before a call. */
   private _refuse(form: string, error: string): void {
-    this._draft({ type: 'save', form });
-    this._draft({ type: 'failed', form, id: this._drafts.forms[form].id, error });
+    this._draft({ type: 'refused', form, error });
     this._render();
   }
 

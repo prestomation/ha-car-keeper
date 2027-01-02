@@ -139,6 +139,7 @@
   "toast.car_deleted": "Usunięto samochód",
   "toast.logged": "Zapisano serwis",
   "toast.reading_saved": "Zapisano odczyt",
+  "toast.unit_changed": "Jednostka odległości tego samochodu się zmieniła. Wpisz zmiany ponownie.",
   "card.car_name": "Samochód Car Keeper",
   "card.car_description": "Pokazuje 1 samochód z licznikiem przebiegu i pracami. Wpisz odczyt lub oznacz pracę jako wykonaną.",
   "card.invalid_max_height": "max_height musi być liczbą pikseli większą od 0.",

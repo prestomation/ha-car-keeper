@@ -139,6 +139,7 @@
   "toast.car_deleted": "Coche eliminado",
   "toast.logged": "Servicio registrado",
   "toast.reading_saved": "Lectura guardada",
+  "toast.unit_changed": "La unidad de distancia de este coche ha cambiado. Vuelve a escribir tus cambios.",
   "card.car_name": "Coche de Car Keeper",
   "card.car_description": "Muestra 1 coche con su cuentakilómetros y sus trabajos. Escribe una lectura o marca un trabajo como hecho.",
   "card.invalid_max_height": "max_height debe ser un número de píxeles mayor que 0.",

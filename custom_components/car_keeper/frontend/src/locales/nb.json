@@ -139,6 +139,7 @@
   "toast.car_deleted": "Bil slettet",
   "toast.logged": "Service registrert",
   "toast.reading_saved": "Avlesning lagret",
+  "toast.unit_changed": "Avstandsenheten for denne bilen er endret. Skriv inn endringene på nytt.",
   "card.car_name": "Car Keeper-bil",
   "card.car_description": "Viser 1 bil med kilometertelleren og jobbene. Skriv inn en avlesning eller merk en jobb som utført.",
   "card.invalid_max_height": "max_height må være et antall piksler over 0.",

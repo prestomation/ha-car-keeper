@@ -407,7 +407,10 @@ describe('the data of the car page forms', () => {
     });
     expect(correctData(sensor, { 'correct-value': '5' })).toEqual({ car_id: 'civic', value: 5, offset: 40 });
     expect(correctData(sensor, { 'correct-offset': '-3' }).offset).toBe(-3);
-    expect(correctData(sensor, { 'correct-offset': '' }).offset).toBe(0);
+    // A number field also gives '' for partial text, such as '-'.
+    expect(correctData(sensor, { 'correct-offset': '' })).toBe('bad_offset');
+    expect(correctData(sensor, { 'correct-offset': ' ' })).toBe('bad_offset');
+    expect(correctData(sensor, { 'correct-offset': '0' }).offset).toBe(0);
     expect(correctData(sensor, { 'correct-offset': 'x' })).toBe('bad_offset');
     const fresh = { id: 'c', odometer: { source: 'entity', value: null } };
     expect(correctData(fresh, {})).toBe('bad_reading');

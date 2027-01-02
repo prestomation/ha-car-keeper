@@ -139,6 +139,7 @@
   "toast.car_deleted": "Auto poistettu",
   "toast.logged": "Huolto kirjattu",
   "toast.reading_saved": "Lukema tallennettu",
+  "toast.unit_changed": "Tämän auton matkan yksikkö muuttui. Kirjoita muutokset uudelleen.",
   "card.car_name": "Car Keeper -auto",
   "card.car_description": "Näyttää 1 auton matkamittarin ja työt. Kirjoita lukema tai merkitse työ tehdyksi.",
   "card.invalid_max_height": "max_height on oltava pikselimäärä, joka on yli 0.",

@@ -37,7 +37,11 @@ is the single source of truth (see `RELEASE.md`).
   the VIN. It also converts the distances to the unit of your car. An old export no longer
   takes the odometer back.
 - **Typed text in forms.** A new odometer value or a Home Keeper change no longer clears the
-  text in an open form. The text also stays when a save fails.
+  text in an open form. The text also stays when a save fails. If you leave the page before
+  the reply, the error shows as a message.
+- **Unit change in open forms.** If another admin changes the distance unit of a car, its
+  open forms drop the typed text and say so, so no distance is saved in the wrong unit.
+- **Dates near year 9999.** A service with such a date no longer stops Car Keeper.
 - **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
   yet".
 - **Keyboard in Log service.** Escape closes the dialog, and the Tab key stays in it. The

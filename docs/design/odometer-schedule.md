@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 2f9ea9f44a16
+source_hash: ee91c369abf8
 ---
 
 # Odometer and due rule
@@ -63,6 +63,7 @@ shows the repair issue `odometer_decreased_<car id>`. A correction deletes it.
 
 - The base is `last_done`, else `start`. The distance limit is the base reading plus
   `interval_distance`. The date limit is the base date plus `interval_months`.
+  A date after the year 9999 is no limit, so each stored date stays readable.
 - A date item is due at `due_date`. A service near or after it moves it to the next due
   date of `interval_months`. Without an interval, the job is done for good
   (`schedule.date_due`).

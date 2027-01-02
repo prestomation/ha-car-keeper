@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 8bc10501c011
+source_hash: 0b9f038f57c9
 ---
 
 # Cars tab and cards
@@ -100,12 +100,15 @@ stored record, so a sensor reading or a sync write never takes typed text away.
 - A save sends only the touched controls, except for the settings, which are 1 value.
 - The draft ends when the save and the next read are done. A failed save keeps it, with the
   error in the form. Text typed after the save started stays.
-- A reply to a closed form changes nothing. Another page ends each draft. The Log service
-  dialog is on the same page.
+- An error that the tab finds before a call changes nothing while a save is in flight.
+- A new unit of the car drops its drafts with typed text, with a message, because the
+  distances are in the old unit. The Log service form gets the new odometer value.
+- A reply to a closed form changes no form, and its error shows as a toast. Another page ends
+  each draft. The Log service dialog is on the same page.
 - The warning window is behind **Advanced** in the forms of a car and of a job.
 
-A fast-check model test runs typing, store updates, navigation, saves, failures and late
-replies in random order.
+A fast-check model test runs typing, store updates, unit changes, navigation, saves, refused
+saves, failures and late replies in random order.
 
 ### The cards
 

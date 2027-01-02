@@ -139,6 +139,7 @@
   "toast.car_deleted": "Bilen har tagits bort",
   "toast.logged": "Service registrerad",
   "toast.reading_saved": "Mätarställning sparad",
+  "toast.unit_changed": "Avståndsenheten för den här bilen har ändrats. Ange dina ändringar igen.",
   "card.car_name": "Car Keeper-bil",
   "card.car_description": "Visar 1 bil med vägmätaren och dess jobb. Ange en mätarställning eller markera ett jobb som klart.",
   "card.invalid_max_height": "max_height måste vara ett antal pixlar över 0.",

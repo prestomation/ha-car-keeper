@@ -139,6 +139,7 @@
   "toast.car_deleted": "Car deleted",
   "toast.logged": "Service logged",
   "toast.reading_saved": "Reading saved",
+  "toast.unit_changed": "The distance unit of this car changed. Type your changes again.",
   "card.car_name": "Car Keeper car",
   "card.car_description": "Shows 1 car with its odometer and its jobs. Type a reading or mark a job done.",
   "card.invalid_max_height": "max_height must be a number of pixels above 0.",

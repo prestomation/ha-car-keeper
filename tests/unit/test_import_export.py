@@ -26,6 +26,12 @@ NAMES = (
 )
 
 
+#: The first and the last date that a document can hold, and days near them.
+DATES = st.sampled_from(["2026-01-01", "2026-02-15", "9999-06-01", "9999-12-31"]) | (
+    st.just("0001-01-01")
+)
+
+
 @st.composite
 def documents(draw) -> dict:
     state = m.empty_state()
@@ -68,10 +74,13 @@ def documents(draw) -> dict:
             item = m.build_item(
                 {
                     "name": f"job {i}",
+                    "kind": draw(st.sampled_from(m.ITEM_KINDS)),
                     "interval_distance": draw(
                         st.one_of(st.none(), st.integers(1000, 20000))
                     ),
                     "interval_months": draw(st.integers(1, 24)),
+                    "due_date": draw(DATES),
+                    "last_date": draw(DATES),
                 },
                 item_id=f"c{c}i{i}",
                 car=car,
@@ -82,7 +91,7 @@ def documents(draw) -> dict:
         for s in range(draw(st.integers(0, 3))):
             service = m.build_service(
                 {
-                    "date": f"2026-0{s + 1}-15",
+                    "date": draw(DATES),
                     "reading": draw(st.one_of(st.none(), st.integers(0, 90000))),
                     "items": draw(st.lists(st.sampled_from(items), unique=True))
                     if items
@@ -820,3 +829,36 @@ def test_an_import_over_a_document_is_an_error_or_readable(
     assert plan["report"]["ok"] or out == state
     assert rec.repair(out, TODAY) == (out, [])
     pr.project_state(out, today=TODAY, tab=True, revision=1)
+
+
+def test_a_part_of_the_start_keeps_the_other_part() -> None:
+    state = _garage()
+    state["items"]["i"]["start"] = {"date": "2026-01-02", "reading": 500.0}
+    start = {"id": "i", "car_id": "c", "start": {"reading": 900}}
+    out, _ = _import(state, items=[start])
+    assert out["items"]["i"]["start"] == {"date": "2026-01-02", "reading": 900.0}
+
+
+def test_the_repair_computes_last_done_again() -> None:
+    state = _garage()
+    good = copy.deepcopy(state)
+    assert good["items"]["i"]["last_done"]["service_id"] == "s"
+    state["items"]["i"]["last_done"] = None
+    repaired, changed = rec.repair(state, TODAY)
+    assert repaired == good
+    # It follows from the history, so an admin has nothing to check.
+    assert changed == []
+
+
+@given(
+    documents(),
+    st.sampled_from(["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"]),
+)
+def test_each_read_accepts_each_date(state: dict, ts: str) -> None:
+    for car_id, car in state["cars"].items():
+        state["readings"][car_id].append(_reading(ts, 7.0))
+        car["odometer"]["updated"] = ts
+    _, report = _import(state, **ie.export_document(state, "x")["data"])
+    assert report["ok"]
+    fixed, _ = rec.repair(state, TODAY)
+    pr.project_state(fixed, today=TODAY, tab=True, revision=1)

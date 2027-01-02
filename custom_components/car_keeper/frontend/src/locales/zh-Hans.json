@@ -139,6 +139,7 @@
   "toast.car_deleted": "已删除车辆",
   "toast.logged": "已记录保养",
   "toast.reading_saved": "已保存读数",
+  "toast.unit_changed": "此车辆的距离单位已更改。请重新输入你的更改。",
   "card.car_name": "Car Keeper 车辆",
   "card.car_description": "显示 1 辆车及其里程表和保养项目。可输入读数或将项目标记为完成。",
   "card.invalid_max_height": "max_height 必须是大于 0 的像素数。",

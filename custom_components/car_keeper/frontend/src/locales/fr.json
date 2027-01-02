@@ -139,6 +139,7 @@
   "toast.car_deleted": "Voiture supprimée",
   "toast.logged": "Entretien noté",
   "toast.reading_saved": "Relevé enregistré",
+  "toast.unit_changed": "L’unité de distance de cette voiture a changé. Saisissez à nouveau vos modifications.",
   "card.car_name": "Voiture Car Keeper",
   "card.car_description": "Affiche 1 voiture avec son compteur et ses travaux. Saisissez un relevé ou marquez un travail comme fait.",
   "card.invalid_max_height": "max_height doit être un nombre de pixels supérieur à 0.",
