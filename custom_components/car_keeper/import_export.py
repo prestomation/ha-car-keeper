@@ -22,7 +22,7 @@ from typing import Any
 
 from . import history
 from .const import UNITS
-from .readings import moment
+from .models import moment
 
 FORMAT = 1
 
@@ -339,6 +339,8 @@ def apply_plan(state: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     if plan.get("settings"):
         out["settings"] = {**out["settings"], **plan["settings"]}
     out["items"].update(
-        history.refresh(out["items"], out["services"], list(out["items"]))
+        history.refresh(
+            out["items"], out["services"], list(out["items"]), out["readings"]
+        )
     )
     return out

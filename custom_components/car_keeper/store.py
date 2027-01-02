@@ -25,23 +25,14 @@ from homeassistant.util import dt as dt_util
 from . import (
     document,
     events,
-    import_export,
     models,
     readings,
-    templates,
 )
 from .const import (
-    EVENT_CAR_ADDED,
-    EVENT_CAR_UPDATED,
-    EVENT_DATA_IMPORTED,
-    EVENT_ITEM_ADDED,
-    EVENT_ITEM_UPDATED,
-    EVENT_ODOMETER_UPDATED,
     EVENT_SETTINGS_UPDATED,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
-    UNITS,
 )
 from .models import CarKeeperError
 
@@ -173,88 +164,34 @@ class CarStore:
         by: str | None = None,
     ) -> dict[str, Any]:
         """Add a car, its first reading and the selected starter jobs."""
-        day, stamp = today(), now()
-        car = models.build_car(
+        car_id = new_id()
+        fired = document.add_car(
+            self.state,
             data,
-            car_id=new_id(),
-            today=day,
-            default_unit=self.state["settings"]["unit"],
+            car_id=car_id,
+            new_id=new_id,
+            today=today(),
+            now=now(),
+            starter=starter,
+            names=names,
+            due_dates=due_dates,
+            by=by,
+            origin=origin,
         )
-        source = data.get("odometer_source") or readings.MANUAL
-        car["odometer"] = readings.bound(
-            car["odometer"], source, data.get("odometer_entity_id")
-        )
-        plans = []
-        if starter:
-            plans = templates.items_for(
-                list(starter),
-                unit=car["unit"],
-                overrides=self.state["settings"]["templates"],
-                names=names or {},
-                due_dates=due_dates,
-                today=day,
-            )
-        fired: list[Event] = [(EVENT_CAR_ADDED, events.car_event_data(car, origin))]
-        new_items = []
-        for plan in plans:
-            item = models.build_item(
-                plan["data"],
-                item_id=new_id(),
-                car=car,
-                today=day,
-                template_id=plan["template_id"],
-            )
-            new_items.append(item)
-            fired.append((EVENT_ITEM_ADDED, events.item_event_data(item, origin)))
-        self.state["cars"][car["id"]] = car
-        for item in new_items:
-            self.state["items"][item["id"]] = item
-        value = car["odometer"]["value"]
-        if value is not None:
-            first = readings.reading(value, stamp, readings.MANUAL, by)
-            self.state["readings"][car["id"]] = [first]
-            car["odometer"]["updated"] = stamp
-            fired.append(
-                (EVENT_ODOMETER_UPDATED, events.odometer_event_data(car, first, origin))
-            )
+        # A record can go while the save waits.
+        car = self.car(car_id)
         await self._commit(fired)
-        return copy.deepcopy(car)
+        return car
 
     async def update_car(
         self, car_id: str, data: dict[str, Any], *, origin: str | None = None
     ) -> dict[str, Any]:
         """Change the fields of a car, its unit or the source of its odometer."""
+        self.car(car_id)
+        fired = document.update_car(self.state, car_id, data, origin=origin)
         car = self.car(car_id)
-        new, changed = models.update_car(car, data)
-        if "odometer_source" in data or "odometer_entity_id" in data:
-            odometer = readings.bound(
-                new["odometer"],
-                data.get("odometer_source") or new["odometer"]["source"],
-                data.get("odometer_entity_id", new["odometer"]["entity_id"]),
-            )
-            if odometer != new["odometer"]:
-                new["odometer"] = odometer
-                changed.append("odometer")
-        unit = data.get("unit")
-        if unit is not None and unit != car["unit"]:
-            if unit not in UNITS:
-                raise CarKeeperError("invalid_field", field="unit")
-            document.change_unit(self.state, new, unit)
-            changed.append("unit")
-        if not changed:
-            return car
-        self.state["cars"][car_id] = new
-        await self._commit(
-            [
-                (
-                    EVENT_CAR_UPDATED,
-                    events.changed_data(
-                        events.car_event_data(new, origin), sorted(changed)
-                    ),
-                )
-            ]
-        )
-        return copy.deepcopy(new)
+        await self._commit_change(fired)
+        return car
 
     async def delete_car(
         self, car_id: str, *, origin: str | None = None
@@ -350,11 +287,14 @@ class CarStore:
         self, car_id: str, data: dict[str, Any], *, origin: str | None = None
     ) -> dict[str, Any]:
         """Add a maintenance item to a car."""
-        car = self.car(car_id)
-        item = models.build_item(data, item_id=new_id(), car=car, today=today())
-        self.state["items"][item["id"]] = item
-        await self._commit([(EVENT_ITEM_ADDED, events.item_event_data(item, origin))])
-        return copy.deepcopy(item)
+        self.car(car_id)
+        item_id = new_id()
+        fired = document.add_item(
+            self.state, car_id, data, item_id=item_id, today=today(), origin=origin
+        )
+        item = self.item(item_id)
+        await self._commit(fired)
+        return item
 
     async def apply_templates(
         self,
@@ -366,53 +306,30 @@ class CarStore:
         origin: str | None = None,
     ) -> list[dict[str, Any]]:
         """Add the selected starter jobs to a car."""
-
-        car = self.car(car_id)
-        day = today()
-        plans = templates.items_for(
+        self.car(car_id)
+        fired = document.apply_templates(
+            self.state,
+            car_id,
             template_ids,
-            unit=car["unit"],
-            overrides=self.state["settings"]["templates"],
+            new_id=new_id,
+            today=today(),
             names=names,
             due_dates=due_dates,
-            today=day,
+            origin=origin,
         )
-        new = [
-            models.build_item(
-                plan["data"],
-                item_id=new_id(),
-                car=car,
-                today=day,
-                template_id=plan["template_id"],
-            )
-            for plan in plans
-        ]
-        for item in new:
-            self.state["items"][item["id"]] = item
-        await self._commit(
-            [(EVENT_ITEM_ADDED, events.item_event_data(i, origin)) for i in new]
-        )
-        return copy.deepcopy(new)
+        items = [self.item(data["item_id"]) for _, data in fired]
+        await self._commit(fired)
+        return items
 
     async def update_item(
         self, item_id: str, data: dict[str, Any], *, origin: str | None = None
     ) -> dict[str, Any]:
         """Change the fields of an item."""
+        self.item(item_id)
+        fired = document.update_item(self.state, item_id, data, origin=origin)
         item = self.item(item_id)
-        new, changed = models.update_item(item, data)
-        if not changed:
-            return item
-        self.state["items"][item_id] = new
-        document.refresh_last_done(self.state, new["car_id"])
-        await self._commit(
-            [
-                (
-                    EVENT_ITEM_UPDATED,
-                    events.changed_data(events.item_event_data(new, origin), changed),
-                )
-            ]
-        )
-        return copy.deepcopy(new)
+        await self._commit_change(fired)
+        return item
 
     async def delete_item(
         self, item_id: str, *, origin: str | None = None
@@ -445,7 +362,7 @@ class CarStore:
             by=by,
             origin=origin,
         )
-        # The record can go while the save waits.
+        # A record can go while the save waits.
         service = self.service(service_id)
         await self._commit(fired)
         return service
@@ -565,14 +482,4 @@ class CarStore:
         self, plan: dict[str, Any], *, origin: str | None = None
     ) -> None:
         """Write a checked import plan (``import_export.plan_import``)."""
-        self.state = import_export.apply_plan(self.state, plan)
-        for car_id in self.state["cars"]:
-            document.refresh_last_done(self.state, car_id)
-        await self._commit(
-            [
-                (
-                    EVENT_DATA_IMPORTED,
-                    events.data_imported_event_data(plan["report"]["counts"], origin),
-                )
-            ]
-        )
+        await self._commit(document.import_plan(self.state, plan, origin=origin))

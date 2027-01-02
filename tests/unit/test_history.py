@@ -221,3 +221,11 @@ def test_the_same_source_changes_nothing() -> None:
     assert other["lower"] is None and "gone_since" not in other
     typed = r.bound(odometer, "manual", "sensor.a")
     assert typed["entity_id"] is None and typed["lower"] is None
+
+
+def test_the_last_reading_of_the_hour_that_comes_2_times_counts() -> None:
+    rows = [
+        r.reading(2000, "2026-11-01T01:10:00-08:00", "manual", None),
+        r.reading(1000, "2026-11-01T01:50:00-07:00", "manual", None),
+    ]
+    assert h.reading_at("2026-11-01", rows) == 2000

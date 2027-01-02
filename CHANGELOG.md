@@ -15,8 +15,10 @@ is the single source of truth (see `RELEASE.md`).
   event for a job that is due soon or overdue.
 - **Lower odometer repair.** The repair message about a sensor that reports lower values
   now goes away when you delete the car or change its odometer source.
-- **Readings at the clock change.** Readings from the hour that comes 2 times in autumn
-  are now in the right order.
+- **Readings at the clock change.** Readings and services from the hour that comes 2 times
+  in autumn are now in the right order. This also corrects the readings that you have.
+- **Import of changed services.** When an import changes a service, Home Keeper now gets
+  the change too.
 
 ## [0.1.0b3]
 

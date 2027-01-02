@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from .readings import moment
+from .models import moment
 
 
 def _order(service: Mapping[str, Any]) -> tuple[str, float, float]:

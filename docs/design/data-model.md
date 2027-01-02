@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 7f825ff9dbc8
+source_hash: 286f99a9f9f2
 ---
 
 # Data model
@@ -74,8 +74,12 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 
 - A store method changes `state`, then `_commit` saves, adds 1 to `revision`, fires the
   events and tells each listener. A failed listener is logged, and the next one still runs.
-- `document.py` has the rules of a change that touches more than 1 record. Each function
-  changes the document and returns the events. 1 model test drives all of them.
+- `document.py` has the rules of each change of a car, a job, a service record or a reading.
+  Each function changes the document and returns the events. 1 model test drives all of them.
+- `document.update_car` applies the fields, then the odometer source, then the unit.
+- `document.import_plan` writes an import. A service that it changes gets `edit: true`, or an
+  entry in `sync.undo` for a job that goes. An import moves no stock.
+- `models.normalize_state` sorts the readings by their time at each load.
 - An update that changes no field fires no event.
 - `document.log_service` with a reading above the odometer moves the odometer to it.
 - `document.change_unit` converts each distance of a car 1 time, also in the due points of

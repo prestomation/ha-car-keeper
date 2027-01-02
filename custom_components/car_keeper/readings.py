@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import units
-from .models import CarKeeperError
+from .models import CarKeeperError, moment
 
 MANUAL = "manual"
 ENTITY = "entity"
@@ -200,19 +200,6 @@ def bound(
     out["entity_id"] = entity_id if source == ENTITY else None
     out["lower"] = None
     return out
-
-
-def moment(ts: Any) -> float:
-    """The time *ts* as a number that sorts. Text with no time sorts first.
-
-    The text of a time does not sort: at the end of summer time, 01:10 in winter time is
-    later than 01:50 in summer time.
-    """
-    try:
-        when = dt.datetime.fromisoformat(str(ts))
-    except ValueError:
-        return float("-inf")
-    return when.replace(tzinfo=when.tzinfo or dt.UTC).timestamp()
 
 
 def add(readings: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any]]:

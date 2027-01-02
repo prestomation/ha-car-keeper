@@ -87,7 +87,9 @@ def documents(draw) -> dict:
             )
             state["services"][service["id"]] = service
     state["items"].update(
-        h.refresh(state["items"], state["services"], list(state["items"]))
+        h.refresh(
+            state["items"], state["services"], list(state["items"]), state["readings"]
+        )
     )
     state["settings"]["templates"] = draw(
         st.sampled_from([{}, {"engine_oil": {"km": 9000}}])
@@ -304,3 +306,17 @@ def test_export_shape() -> None:
     for section, keys in ie.NOT_EXPORTED.items():
         assert not set(keys) & set(ie.FIELDS[section]), section
         assert all(reason for reason in keys.values())
+
+
+def test_an_import_sorts_the_readings_by_their_time() -> None:
+    state = m.empty_state()
+    summer = {"ts": "2026-11-01T01:50:00-07:00", "value": 1, "source": "manual"}
+    winter = {"ts": "2026-11-01T01:10:00-08:00", "value": 2, "source": "manual"}
+    state["cars"]["c"] = m.build_car(
+        {"name": "Car"}, car_id="c", today="2026-10-01", default_unit="km"
+    )
+    state["readings"]["c"] = [summer]
+    exported = ie.export_document(state, VERSION)
+    exported["data"]["readings"]["c"] = [winter]
+    plan = ie.plan_import(state, exported, entity_ids=set())
+    assert [row["value"] for row in plan["readings"]["c"]] == [1, 2]

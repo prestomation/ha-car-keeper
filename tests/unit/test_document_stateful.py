@@ -1,8 +1,9 @@
 """A model test of the full document (``document.py``).
 
 A Hypothesis state machine adds, edits and deletes cars, jobs and service records, types
-and corrects readings, changes the unit, lets days pass and runs the due check. The
-times have the local offset, and the clock starts near the end of summer time.
+and corrects readings, changes the unit and the warning window, moves and edits Home
+Keeper completions, imports a backup, lets days pass and runs the due check. The times
+have the local offset, and the clock starts near the end of summer time.
 
 The model keeps what it needs in its own way: the distances in meters, the parts that
 the services used, and the due points that fired. After each step:
@@ -14,6 +15,8 @@ the services used, and the due points that fired. After each step:
 - The stock queue adds up to the parts of the services.
 - Each Home Keeper completion is on its service, in the undo queue, or gone.
 - A due point fires 1 event, also after a change of the unit.
+- A job is due soon at most a quarter of its interval before its limit, or inside its
+  own warning window.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from zoneinfo import ZoneInfo
 
 import ex.document as document
 import ex.history as history
+import ex.import_export as import_export
 import ex.models as models
 import ex.projections as projections
 import ex.readings as readings
@@ -49,6 +53,35 @@ KINDS = st.sampled_from(
         {"kind": "date", "due_date": "2026-12-15", "interval_months": 12},
     ]
 )
+CAR_CHANGES = st.sampled_from(
+    [
+        {"name": "New name"},
+        {"lead_days": 10},
+        {"lead_days": 90},
+        {"lead_distance": 50},
+        {"lead_distance": 9000},
+        {"odometer_source": "entity", "odometer_entity_id": "sensor.a"},
+        {"odometer_source": "entity", "odometer_entity_id": "sensor.b"},
+        {"odometer_source": "manual"},
+        {},
+    ]
+)
+ITEM_CHANGES = st.sampled_from(
+    [
+        {"name": "Oil"},
+        {"interval_distance": 6000},
+        {"interval_distance": None, "interval_months": 3},
+        {"lead_distance": 2000, "lead_days": 60},
+        {"lead_distance": None, "lead_days": None},
+        {"enabled": False},
+        {"parts": [{"asset_id": "a", "part_id": "oil", "quantity": 1}]},
+        {"last_done": None, "car_id": "x"},
+        {},
+    ]
+)
+STARTERS = st.lists(
+    st.sampled_from(["engine_oil", "tire_rotation", "registration"]), unique=True
+)
 PARTS = st.sampled_from([[], [("filter", 1)], [("oil", 2), ("filter", 1)]])
 
 
@@ -63,9 +96,11 @@ class DocumentMachine(RuleBasedStateMachine):
         self.slack: dict[str, float] = {}
         #: The parts of the services that are there, or were there with their car.
         self.used: dict[str, list[dict]] = {}
+        #: The parts of imported services. They took nothing from the stock.
+        self.free: list[dict] = []
         #: The Home Keeper completions that Home Keeper has.
         self.there: set[str] = set()
-        self.add_car("km", 20000)
+        self.add_car("km", 20000, [], False)
 
     # ── Help ─────────────────────────────────────────────────────────────────
 
@@ -120,21 +155,72 @@ class DocumentMachine(RuleBasedStateMachine):
 
     # ── Cars ─────────────────────────────────────────────────────────────────
 
-    @rule(unit=st.sampled_from(["km", "mi"]), odometer=st.integers(0, 90000))
-    def add_car(self, unit, odometer) -> None:
+    @rule(
+        unit=st.sampled_from(["km", "mi"]),
+        odometer=st.integers(0, 90000),
+        starter=STARTERS,
+        has_sensor=st.booleans(),
+    )
+    def add_car(self, unit, odometer, starter, has_sensor) -> None:
         if len(self.state["cars"]) > 2:
             return
-        car = models.build_car(
-            {"name": "Car", "odometer": odometer, "unit": unit},
-            car_id=self._id("c"),
+        car_id = self._id("c")
+        # An import finds a car by its name, so each car has its own.
+        data = {"name": f"Car {car_id}", "odometer": odometer, "unit": unit}
+        if has_sensor:
+            data.update(odometer_source="entity", odometer_entity_id="sensor.a")
+        fired = document.add_car(
+            self.state,
+            data,
+            car_id=car_id,
+            new_id=lambda: self._id("i"),
             today=self.today,
-            default_unit="km",
+            now=self.now.isoformat(),
+            starter=starter,
+            names={t: f"Starter {t}" for t in starter},
+            by="u",
+            origin="x",
         )
-        car["odometer"] = readings.bound(car["odometer"], "manual", None)
-        self.state["cars"][car["id"]] = car
-        first = readings.reading(odometer, self.now.isoformat(), "manual", None)
-        self.state["readings"][car["id"]] = [first]
-        self._remember(car["id"])
+        self._event(
+            fired, "car_added", *["item_added"] * len(starter), "odometer_updated"
+        )
+        assert all(data["origin"] == "x" for _, data in fired)
+        car = self.state["cars"][car_id]
+        assert car["unit"] == unit
+        assert car["odometer"]["source"] == ("entity" if has_sensor else "manual")
+        assert car["odometer"]["updated"] == self.now.isoformat()
+        (first,) = self.state["readings"][car_id]
+        assert (first["source"], first["by"]) == ("manual", "u")
+        self._check_starters(self._items_of(car_id), starter)
+        self._remember(car_id)
+
+    def _check_starters(self, item_ids: list[str], starter: list[str]) -> None:
+        """Each starter job counts from the odometer of today."""
+        items = [self.state["items"][i] for i in item_ids]
+        assert sorted(i["template_id"] for i in items) == sorted(starter)
+        for item in items:
+            odometer = self.state["cars"][item["car_id"]]["odometer"]["value"]
+            assert item["name"] == f"Starter {item['template_id']}"
+            assert item["start"] == {"date": self.today, "reading": odometer}
+
+    @rule(data=st.data(), starter=STARTERS)
+    def apply_templates(self, data, starter) -> None:
+        car_id = self._draw(data, "cars")
+        before = self._items_of(car_id)
+        if any(self.state["items"][i]["template_id"] for i in before):
+            return
+        fired = document.apply_templates(
+            self.state,
+            car_id,
+            starter,
+            new_id=lambda: self._id("i"),
+            today=self.today,
+            names={t: f"Starter {t}" for t in starter},
+        )
+        self._event(fired, *["item_added"] * len(starter))
+        new = [i for i in self._items_of(car_id) if i not in before]
+        self._check_starters(new, starter)
+        self._remember(car_id)
 
     @rule(data=st.data())
     def delete_car(self, data) -> None:
@@ -164,27 +250,74 @@ class DocumentMachine(RuleBasedStateMachine):
         for section, rows in others.items():
             assert list(self.state[section].values()) == rows
         if not self.state["cars"]:
-            self.add_car("mi", 100)
+            self.add_car("mi", 100, [], False)
 
-    @rule(data=st.data())
-    def change_unit(self, data) -> None:
+    @rule(data=st.data(), change=CAR_CHANGES, unit=st.sampled_from(["km", "mi", None]))
+    def update_car(self, data, change, unit) -> None:
         car_id = self._draw(data, "cars")
+        if "name" in change:
+            change = {"name": f"New name {car_id}"}
         document.check_due(self.state, self.today)
         before = projections.car_summary(self.state, car_id, self.today)["items"]
-        car = copy.deepcopy(self.state["cars"][car_id])
-        unit = "mi" if car["unit"] == "km" else "km"
-        document.change_unit(self.state, car, unit)
-        assert self.state["cars"][car_id]["unit"] == unit
-        # 1 change rounds each value 1 time.
-        self.slack[car_id] += units.convert(1, "mi", "m")
+        old = copy.deepcopy(self.state["cars"][car_id])
+        was_told = copy.deepcopy(self.state["cars"])
+        document_before = copy.deepcopy(self.state)
+        with pytest.raises(models.CarKeeperError):
+            document.update_car(self.state, car_id, {**change, "unit": "parsec"})
+        assert self.state == document_before
+
+        fired = document.update_car(
+            self.state, car_id, {**change, "unit": unit}, origin="x"
+        )
+        new = self.state["cars"][car_id]
+        is_converted = unit not in (None, old["unit"])
+        odometer = new["odometer"]
+        is_bound = "odometer_source" in change and (
+            (odometer["source"], odometer["entity_id"])
+            != (old["odometer"]["source"], old["odometer"]["entity_id"])
+            or (odometer["source"] == "manual" and old["odometer"]["lower"] is not None)
+        )
+        expected = {
+            k
+            for k, v in change.items()
+            if k in ("name", "lead_days", "lead_distance") and old[k] != v
+        }
+        expected |= {"odometer"} if is_bound else set()
+        expected |= {"unit"} if is_converted else set()
+        if not expected:
+            assert fired is None and self.state == document_before
+            return
+        self._event(fired, "car_updated")
+        assert fired[0][1]["changed_fields"] == sorted(expected)
+        assert new["unit"] == (unit if is_converted else old["unit"])
+        if is_bound:
+            assert odometer["source"] == change["odometer_source"]
+            assert odometer["entity_id"] == change.get("odometer_entity_id")
+            assert odometer["lower"] is None
+        if "lead_distance" in expected:
+            # The user types it in the unit that the car had.
+            typed = units.convert(change["lead_distance"], old["unit"], "m")
+            self.metres[car_id, "lead"] = typed
+        if is_converted:
+            # 1 change rounds each value 1 time.
+            self.slack[car_id] += units.convert(1, "mi", "m")
+            for service in self.state["services"].values():
+                if service["car_id"] == car_id:
+                    assert all(d["edit"] for d in service["hk_completions"].values())
+        del was_told[car_id]
+        assert was_told.items() <= self.state["cars"].items()
+        # The rounding can move a limit over its edge, and the window can give a job
+        # another status or due date. No other job fires again.
         after = projections.car_summary(self.state, car_id, self.today)["items"]
-        # The rounding can move a limit over its edge. That is a new status.
-        moved = [i for i in after if after[i]["status"] != before[i]["status"]]
+        want = {
+            i
+            for i, row in after.items()
+            if row["status"] != "ok"
+            and (row["status"], row["date_limit"])
+            != (before[i]["status"], before[i]["date_limit"])
+        }
         fired = document.check_due(self.state, self.today) or []
-        assert {d["item_id"] for _, d in fired} <= set(moved), "the same due point"
-        for service in self.state["services"].values():
-            if service["car_id"] == car_id:
-                assert all(d["edit"] for d in service["hk_completions"].values())
+        assert {d["item_id"] for _, d in fired} == want, "the same due point"
 
     @rule(data=st.data(), drive=st.integers(0, 4000))
     def type_a_reading(self, data, drive) -> None:
@@ -229,14 +362,37 @@ class DocumentMachine(RuleBasedStateMachine):
     @rule(data=st.data(), kind=KINDS, start=st.sampled_from([None, "2026-09-10"]))
     def add_item(self, data, kind, start) -> None:
         car_id = self._draw(data, "cars")
-        item = models.build_item(
-            {"name": "Job", "last_date": start, **kind},
-            item_id=self._id("i"),
-            car=self.state["cars"][car_id],
+        item_id = self._id("i")
+        fired = document.add_item(
+            self.state,
+            car_id,
+            {"name": f"Job {item_id}", "last_date": start, **kind},
+            item_id=item_id,
             today=self.today,
         )
-        self.state["items"][item["id"]] = item
+        self._event(fired, "item_added")
+        assert self.state["items"][item_id]["car_id"] == car_id
         self._remember(car_id)
+
+    @precondition(lambda self: self.state["items"])
+    @rule(data=st.data(), change=ITEM_CHANGES)
+    def update_item(self, data, change) -> None:
+        item_id = self._draw(data, "items")
+        if "name" in change:
+            change = {"name": f"New name {item_id}"}
+        old = copy.deepcopy(self.state)
+        fired = document.update_item(self.state, item_id, change, origin="x")
+        new = self.state["items"][item_id]
+        changed = sorted(k for k, v in new.items() if old["items"][item_id][k] != v)
+        assert set(changed) <= set(change)
+        if not changed:
+            assert fired is None and self.state == old
+            return
+        self._event(fired, "item_updated")
+        assert fired[0][1]["changed_fields"] == changed and fired[0][1]["origin"] == "x"
+        old["items"][item_id] = new
+        assert self.state == old, "1 job changes"
+        self._remember(new["car_id"])
 
     @precondition(lambda self: self.state["items"])
     @rule(data=st.data())
@@ -414,6 +570,121 @@ class DocumentMachine(RuleBasedStateMachine):
         assert queued == (len(done) if is_ours else 0)
         del self.used[service_id]
 
+    @precondition(
+        lambda self: any(s["hk_completions"] for s in self.state["services"].values())
+    )
+    @rule(
+        data=st.data(),
+        back=st.sampled_from([None, 0, 2, 40]),
+        values=st.sampled_from(
+            [{}, {"cost": 7}, {"note": "From Home Keeper"}, {"reading": 1234}]
+        ),
+    )
+    def a_completion_changes_in_home_keeper(self, data, back, values) -> None:
+        held = [
+            (service_id, item_id)
+            for service_id, service in self.state["services"].items()
+            for item_id in service["hk_completions"]
+        ]
+        service_id, item_id = data.draw(st.sampled_from(held))
+        old = copy.deepcopy(self.state["services"][service_id])
+        mine = old["hk_completions"][item_id]
+        ts = mine["ts"]
+        if back is not None:
+            # A move to a time that no other completion has.
+            when = self.now - dt.timedelta(days=back, microseconds=next(self.ids) + 1)
+            ts = when.isoformat()
+            self.there = self.there - {mine["ts"]} | {ts}
+        fired = document.change_completion(
+            self.state,
+            service_id,
+            item_id,
+            {"task_id": mine["task_id"], "completed_at": ts, **values},
+            tz=TZ,
+            today=self.today,
+        )
+        new = self.state["services"][service_id]
+        done = new["hk_completions"][item_id]
+        assert (done["task_id"], done["ts"]) == (mine["task_id"], ts)
+        if mine.get("edit"):
+            # The change of the user is not in Home Keeper yet, so it wins.
+            assert history.completion_view(new) == history.completion_view(old)
+            assert fired == [] and done["edit"] is True
+            return
+        self._event(fired, *["service_updated"] * (fired != []))
+        assert new["notes"] == values.get("note", "")
+        if back is not None:
+            assert new["date"] == when.date().isoformat()
+        # The sync writes a reading that Home Keeper does not have.
+        has_lost = self.state["items"][item_id]["interval_distance"] is not None and (
+            old["reading"] is not None and "reading" not in values
+        )
+        is_cleared = old["reading"] is not None and new["reading"] is None
+        assert done.get("edit", False) == (has_lost or is_cleared)
+        is_new = any(old[k] != new[k] for k in history.COMPLETION_FIELDS)
+        for other, entry in new["hk_completions"].items():
+            if other != item_id:
+                had = old["hk_completions"][other]
+                assert entry == ({**had, "edit": True} if is_new else had)
+        self._remember(old["car_id"])
+
+    # ── Import ───────────────────────────────────────────────────────────────
+
+    @rule(
+        data=st.data(),
+        what=st.sampled_from(["nothing", "car", "item", "service", "edit", "jobs"]),
+    )
+    def a_backup_comes_back(self, data, what) -> None:
+        """Export, change 1 thing, and import: each record of the backup is there."""
+        backup = import_export.export_document(self.state, "1")
+        if what == "car":
+            self.delete_car(data)
+        elif what == "item" and self.state["items"]:
+            self.delete_item(data)
+        elif what == "service" and self.state["services"]:
+            self.delete_service(data, True)
+        elif what in ("edit", "jobs") and self.state["services"]:
+            service_id = self._draw(data, "services")
+            mine = self._items_of(self.state["services"][service_id]["car_id"])
+            change = {"cost": 55.0} if what == "edit" else {"items": mine}
+            document.update_service(self.state, service_id, change, today=self.today)
+            self._complete(service_id)
+        before = copy.deepcopy(self.state["services"])
+        waiting = copy.deepcopy(self.state["sync"])
+        plan = import_export.plan_import(
+            self.state, backup, entity_ids={"sensor.a", "sensor.b"}
+        )
+        assert plan["report"]["ok"]
+        fired = document.import_plan(self.state, plan, origin="x")
+        self._event(fired, "data_imported")
+        assert fired[0][1]["origin"] == "x"
+        after = import_export.export_document(self.state, "1")["data"]
+        for section in ("cars", "items", "services"):
+            rows = {r["id"]: r for r in after[section]}
+            assert all(rows[r["id"]] == r for r in backup["data"][section])
+        for car_id, rows in backup["data"]["readings"].items():
+            assert after["readings"][car_id] == rows
+        undone = []
+        for service_id, new in self.state["services"].items():
+            old = before.get(service_id)
+            if old is None:
+                # Its parts are history, if the stock has them back.
+                if service_id not in self.used:
+                    self.free += new["parts_used"]
+                self.used[service_id] = new["parts_used"]
+                continue
+            is_new = any(old[k] != new[k] for k in history.COMPLETION_FIELDS)
+            for item_id, done in old["hk_completions"].items():
+                if item_id not in new["items"]:
+                    undone.append({"task_id": done["task_id"], "ts": done["ts"]})
+                else:
+                    now = new["hk_completions"][item_id]
+                    assert now == ({**done, "edit": True} if is_new else done)
+        assert self.state["sync"]["stock"] == waiting["stock"]
+        assert self.state["sync"]["undo"] == waiting["undo"] + undone
+        for car_id in self.state["cars"]:
+            self._remember(car_id)
+
     # ── Time ─────────────────────────────────────────────────────────────────
 
     @rule(
@@ -505,7 +776,27 @@ class DocumentMachine(RuleBasedStateMachine):
                 total[part["part_id"]] = (
                     total.get(part["part_id"], 0) + part["quantity"]
                 )
+        for part in self.free:
+            total[part["part_id"]] -= part["quantity"]
         assert not any(total.values())
+
+    @invariant()
+    def the_warning_window_is_short(self) -> None:
+        for car_id, car in self.state["cars"].items():
+            odometer = car["odometer"]["value"]
+            summary = projections.car_summary(self.state, car_id, self.today)
+            for item_id, row in summary["items"].items():
+                item = self.state["items"][item_id]
+                interval = item["interval_distance"]
+                is_other = interval is None or item["interval_months"] is not None
+                if is_other or not item["enabled"]:
+                    continue
+                window = item["lead_distance"]
+                if window is None:
+                    window = min(car["lead_distance"], interval / 4)
+                left = row["distance_limit"] - odometer
+                status = "overdue" if left <= 0 else "soon" if left <= window else "ok"
+                assert row["status"] == status
 
     @invariant()
     def each_completion_has_a_place(self) -> None:

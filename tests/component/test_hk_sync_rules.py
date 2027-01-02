@@ -20,7 +20,13 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
-from custom_components.car_keeper import hk_sync, home_keeper, projections, task_plan
+from custom_components.car_keeper import (
+    hk_sync,
+    home_keeper,
+    import_export,
+    projections,
+    task_plan,
+)
 from custom_components.car_keeper.const import DOMAIN
 
 HK = "home_keeper"
@@ -560,6 +566,23 @@ async def test_2_undos_of_1_task_at_the_same_time(world) -> None:
         world.model.delete_completion(task_id, ts)
     await world.settle()
     assert world.store.state["services"] == {}
+
+
+async def test_an_import_that_changes_a_service_reaches_home_keeper(world) -> None:
+    job, other = await world.job(interval_months=6), await world.job(interval_months=9)
+    service = await world.log(job, cost=40)
+    backup = import_export.export_document(world.store.state, "1")
+    await world.change(
+        "update_service", service_id=service, items=[job, other], cost=55
+    )
+    undone = world.entry_of(service, other)["ts"]
+    assert world.entry_of(service, job)["cost"] == 55
+    plan = import_export.plan_import(world.store.state, backup, entity_ids=set())
+    await world.store.import_plan(plan)
+    await world.settle()
+    assert world.service(service)["items"] == [job]
+    assert world.entry_of(service, job)["cost"] == 40
+    assert undone not in [c["ts"] for c in world.task(other)["completions"]]
 
 
 # ── 9. The unit of a car ─────────────────────────────────────────────────────

@@ -5,11 +5,13 @@ this module, saves the document and fires the events. Each function here changes
 document in place and returns the events of the change, in order.
 
 - A change of the unit of a car converts each value of that car, 1 time.
+- A change of a car applies its fields, then its odometer source, then its unit.
 - A delete of a car deletes its jobs, service records and readings. A delete of a job
   takes it off its service records, which stay.
 - Each change of a service record or a reading computes ``last_done`` again.
 - A change of a service that Home Keeper must follow goes in the ``sync`` queues, or
   gets ``edit: true`` on its completions. A change from Home Keeper queues no undo.
+- An import that changes a service changes its Home Keeper completions too.
 - Each due point of a job fires 1 event. A change of the unit is no new due point.
 
 The caller gives the ids and the time. This module is pure. It imports no Home Assistant
@@ -19,12 +21,26 @@ code.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from . import events, history, models, projections, readings, task_plan, units
+from . import (
+    events,
+    history,
+    import_export,
+    models,
+    projections,
+    readings,
+    task_plan,
+    templates,
+    units,
+)
 from .const import (
+    EVENT_CAR_ADDED,
     EVENT_CAR_REMOVED,
+    EVENT_CAR_UPDATED,
+    EVENT_DATA_IMPORTED,
+    EVENT_ITEM_ADDED,
     EVENT_ITEM_DUE_SOON,
     EVENT_ITEM_OVERDUE,
     EVENT_ITEM_REMOVED,
@@ -34,7 +50,9 @@ from .const import (
     EVENT_SERVICE_REMOVED,
     EVENT_SERVICE_UPDATED,
     HOME_KEEPER_ORIGIN,
+    UNITS,
 )
+from .models import CarKeeperError
 from .schedule import OK, OVERDUE
 
 Event = tuple[str, dict[str, Any]]
@@ -61,6 +79,88 @@ def refresh_last_done(state: dict[str, Any], car_id: str) -> None:
 
 
 # ── Cars ─────────────────────────────────────────────────────────────────────
+
+
+def add_car(
+    state: dict[str, Any],
+    data: dict[str, Any],
+    *,
+    car_id: str,
+    new_id: Callable[[], str],
+    today: str,
+    now: str,
+    starter: Iterable[str] = (),
+    names: Mapping[str, str] | None = None,
+    due_dates: Mapping[str, str] | None = None,
+    by: str | None = None,
+    origin: str | None = None,
+) -> list[Event]:
+    """Add a car, its first reading and the selected starter jobs."""
+    car = models.build_car(
+        data,
+        car_id=car_id,
+        today=today,
+        default_unit=state["settings"]["unit"],
+    )
+    source = data.get("odometer_source") or readings.MANUAL
+    car["odometer"] = readings.bound(
+        car["odometer"], source, data.get("odometer_entity_id")
+    )
+    items = _starter_jobs(
+        state,
+        car,
+        starter,
+        new_id=new_id,
+        today=today,
+        names=names,
+        due_dates=due_dates,
+    )
+    state["cars"][car_id] = car
+    fired = [(EVENT_CAR_ADDED, events.car_event_data(car, origin))]
+    fired += _add_items(state, items, origin)
+    value = car["odometer"]["value"]
+    if value is not None:
+        first = readings.reading(value, now, readings.MANUAL, by)
+        state["readings"][car_id] = [first]
+        car["odometer"]["updated"] = now
+        fired.append(
+            (EVENT_ODOMETER_UPDATED, events.odometer_event_data(car, first, origin))
+        )
+    return fired
+
+
+def update_car(
+    state: dict[str, Any],
+    car_id: str,
+    data: dict[str, Any],
+    *,
+    origin: str | None = None,
+) -> list[Event] | None:
+    """Change the fields of a car, its unit or the source of its odometer.
+
+    The fields of *data* are in the old unit. Return None when nothing changes.
+    """
+    car = state["cars"][car_id]
+    unit = car["unit"] if data.get("unit") is None else data["unit"]
+    if unit not in UNITS:
+        raise CarKeeperError("invalid_field", field="unit")
+    new, changed = models.update_car(car, data)
+    if "odometer_source" in data or "odometer_entity_id" in data:
+        new["odometer"] = readings.bound(
+            car["odometer"],
+            data.get("odometer_source") or car["odometer"]["source"],
+            data.get("odometer_entity_id", car["odometer"]["entity_id"]),
+        )
+        if new["odometer"] != car["odometer"]:
+            changed.append("odometer")
+    if unit != car["unit"]:
+        change_unit(state, new, unit)
+        changed.append("unit")
+    if not changed:
+        return None
+    state["cars"][car_id] = new
+    event = events.changed_data(events.car_event_data(new, origin), sorted(changed))
+    return [(EVENT_CAR_UPDATED, event)]
 
 
 def change_unit(state: dict[str, Any], car: dict[str, Any], unit: str) -> None:
@@ -156,6 +256,102 @@ def write_reading(
 
 
 # ── Jobs ─────────────────────────────────────────────────────────────────────
+
+
+def _starter_jobs(
+    state: Mapping[str, Any],
+    car: dict[str, Any],
+    template_ids: Iterable[str],
+    *,
+    new_id: Callable[[], str],
+    today: str,
+    names: Mapping[str, str] | None,
+    due_dates: Mapping[str, str] | None,
+) -> list[dict[str, Any]]:
+    """The selected starter jobs for *car*, which can be a car that is not added yet."""
+    plans = templates.items_for(
+        template_ids,
+        unit=car["unit"],
+        overrides=state["settings"]["templates"],
+        names=names or {},
+        due_dates=due_dates,
+        today=today,
+    )
+    return [
+        models.build_item(
+            plan["data"],
+            item_id=new_id(),
+            car=car,
+            today=today,
+            template_id=plan["template_id"],
+        )
+        for plan in plans
+    ]
+
+
+def _add_items(
+    state: dict[str, Any], items: list[dict[str, Any]], origin: str | None
+) -> list[Event]:
+    state["items"].update({item["id"]: item for item in items})
+    return [(EVENT_ITEM_ADDED, events.item_event_data(i, origin)) for i in items]
+
+
+def add_item(
+    state: dict[str, Any],
+    car_id: str,
+    data: dict[str, Any],
+    *,
+    item_id: str,
+    today: str,
+    origin: str | None = None,
+) -> list[Event]:
+    """Add a maintenance item to a car."""
+    car = state["cars"][car_id]
+    item = models.build_item(data, item_id=item_id, car=car, today=today)
+    return _add_items(state, [item], origin)
+
+
+def apply_templates(
+    state: dict[str, Any],
+    car_id: str,
+    template_ids: Iterable[str],
+    *,
+    new_id: Callable[[], str],
+    today: str,
+    names: Mapping[str, str] | None = None,
+    due_dates: Mapping[str, str] | None = None,
+    origin: str | None = None,
+) -> list[Event]:
+    """Add the selected starter jobs to a car."""
+    items = _starter_jobs(
+        state,
+        state["cars"][car_id],
+        template_ids,
+        new_id=new_id,
+        today=today,
+        names=names,
+        due_dates=due_dates,
+    )
+    return _add_items(state, items, origin)
+
+
+def update_item(
+    state: dict[str, Any],
+    item_id: str,
+    data: dict[str, Any],
+    *,
+    origin: str | None = None,
+) -> list[Event] | None:
+    """Change the fields of an item. Return None when nothing changes.
+
+    No field of an item changes its ``last_done``.
+    """
+    new, changed = models.update_item(state["items"][item_id], data)
+    if not changed:
+        return None
+    state["items"][item_id] = new
+    event = events.changed_data(events.item_event_data(new, origin), changed)
+    return [(EVENT_ITEM_UPDATED, event)]
 
 
 def delete_item(
@@ -424,6 +620,33 @@ def remove_completion(
     return update_service(
         state, service["id"], {"items": items}, today=today, origin=HOME_KEEPER_ORIGIN
     )
+
+
+# ── Import ───────────────────────────────────────────────────────────────────
+
+
+def import_plan(
+    state: dict[str, Any], plan: dict[str, Any], *, origin: str | None = None
+) -> list[Event]:
+    """Write a checked import plan (``import_export.plan_import``).
+
+    The sync sends a changed service to its Home Keeper completions, as after a change
+    of the user. The parts of an import are history, so they move no stock.
+    """
+    before = state["services"]
+    state.update(import_export.apply_plan(state, plan))
+    for service_id, service in state["services"].items():
+        old = before.get(service_id)
+        if old is None or old == service:
+            continue
+        gone = [i for i in old["items"] if i not in service["items"]]
+        _queue_undo(state, old, gone)
+        for item_id in gone:
+            (service.get("hk_completions") or {}).pop(item_id, None)
+        if history.completion_view(old) != history.completion_view(service):
+            mark_edited(service)
+    counts = plan["report"]["counts"]
+    return [(EVENT_DATA_IMPORTED, events.data_imported_event_data(counts, origin))]
 
 
 # ── The due check ────────────────────────────────────────────────────────────
