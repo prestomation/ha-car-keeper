@@ -9,7 +9,7 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Names in services](https://prestomation.github.io/ha-car-keeper/docs/guide/automation/services).**
+- **[Names in services](https://prestomation.github.io/ha-car-keeper/docs/guide/services).**
   Each service now takes the name of a car in place of its ID. The services for a past service
   also take the names of its jobs.
 
