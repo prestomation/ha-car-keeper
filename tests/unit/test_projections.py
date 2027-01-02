@@ -152,6 +152,40 @@ def test_lead_falls_back_to_the_car() -> None:
     assert pr.lead({}, {}) == (0.0, 0)
 
 
+def test_the_window_of_the_car_is_at_most_a_quarter_of_the_interval() -> None:
+    car = {"lead_distance": 800, "lead_days": 30}
+    month = {"interval_distance": 1000, "interval_months": 1}
+    assert pr.lead(month, car) == (250.0, 7)
+    assert pr.lead({"interval_distance": 3200, "interval_months": 4}, car) == (800, 30)
+    assert pr.lead({"interval_distance": 3000, "interval_months": 3}, car) == (750, 22)
+    # The window that the user set on the job stays.
+    own = {**month, "lead_distance": 900, "lead_days": 40}
+    assert pr.lead(own, car) == (900.0, 40)
+
+
+def test_a_service_counts_for_a_due_date_in_the_full_window() -> None:
+    """A service 25 days before a date of each 3 months still closes that date."""
+    state = m.empty_state()
+    state["cars"]["c"] = {"lead_days": 30, "odometer": None}
+    job = {
+        "car_id": "c",
+        "kind": "date",
+        "due_date": "2026-06-26",
+        "interval_months": 3,
+        "last_done": {"date": "2026-06-01", "reading": None},
+    }
+
+    def limit(**kw):
+        return pr.evaluate_item(state, {**job, **kw}, "2026-08-30", None)
+
+    assert limit()["date_limit"] == "2026-09-26"
+    # 27 days are left. The warning starts at a quarter of 3 months.
+    assert limit()["status"] == "ok"
+    assert limit(lead_days=10)["date_limit"] == "2026-06-26"
+    del state["cars"]["c"]["lead_days"]
+    assert limit()["date_limit"] == "2026-06-26"
+
+
 def test_a_car_with_no_items() -> None:
     state = m.empty_state()
     state["cars"]["c"] = m.build_car(

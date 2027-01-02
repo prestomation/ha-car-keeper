@@ -51,6 +51,7 @@ _PURE_MODULES = (
     "projections",
     "import_export",
     "task_plan",
+    "sync_steps",
     "presets",
     "card_resource",
     "backend_i18n",

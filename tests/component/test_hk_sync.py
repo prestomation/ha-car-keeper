@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 
 FAKE = "home_keeper_fake"
@@ -143,7 +144,10 @@ async def test_a_task_deleted_in_home_keeper_stops_the_task(
     _car, job = await _car_with_job(hass, call)
     task_id = _store(setup_entry).state["items"][job["id"]]["hk_task_id"]
     await hass.services.async_call(
-        "home_keeper", "delete_task", {"task_id": task_id}, blocking=True
+        "home_keeper",
+        "delete_task",
+        {"task_id": task_id, "force": True},
+        blocking=True,
     )
     await _settle(hass)
     item = _store(setup_entry).state["items"][job["id"]]
@@ -166,10 +170,11 @@ async def test_changes_follow_and_a_deleted_car_releases_its_appliance(
     await call("correct_odometer", {"car_id": car["id"], "value": 19000})
     await call("update_item", {"item_id": job["id"], "add_task": False})
     await _settle(hass)
-    assert _fake(hass)["tasks"] == {}
-    assert _calls(hass, "delete_task")[-1]["force"] is True
+    assert task["enabled"] is False
     await call("delete_car", {"car_id": car["id"]})
     await _settle(hass)
+    assert _fake(hass)["tasks"] == {}
+    assert _calls(hass, "delete_task")[-1]["force"] is True
     assert asset["managed_by"] is None
 
 
@@ -322,11 +327,12 @@ async def test_the_correction_never_closes_a_task_that_is_due(
     shown = float(hass.states.get(task["sensor"]["entity_id"]).state)
     # The lowest start that makes the old version open the task from the state.
     _old_task(task, baseline=min(30000, shown - 10000), due=DUE)
+    before = [dict(c) for c in task["completions"]], _calls(hass, "complete_task")
     await setup_entry.runtime_data.sync.async_pass()
     assert task["next_due"] == (DUE if stays else None), case
     assert task["sensor"]["attribute"] == "reading"
     assert task["sensor"]["baseline"] == 30000
-    assert task["completions"] == [] and _calls(hass, "complete_task") == []
+    assert (task["completions"], _calls(hass, "complete_task")) == before
 
 
 @pytest.mark.parametrize("unit", ["km", "mi"])
@@ -403,14 +409,14 @@ async def test_a_correction_that_stopped_half_way_is_finished(
         # The first update is done. Home Keeper goes away before the second one.
         nonlocal updates
         updates += 1
-        _fake(hass)["down"] = True
+        _fake(hass)["fail"]["update_task"] = HomeAssistantError("not loaded")
 
     unsub = hass.bus.async_listen("home_keeper_task_updated", _count)
     sync = setup_entry.runtime_data.sync
     await sync.async_pass()
     unsub()
     assert updates == 1 and task["recurrence_type"] == "use"
-    _fake(hass)["down"] = False
+    _fake(hass)["fail"].clear()
     if due_now:
         # The car reaches the limit before the next pass.
         await call("set_odometer", {"car_id": car["id"], "value": 40000})

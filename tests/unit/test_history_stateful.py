@@ -60,8 +60,9 @@ class HistoryMachine(RuleBasedStateMachine):
         for key, value in h.stock_moves(before, after).items():
             self.moves[key] = self.moves.get(key, 0.0) + value
 
-    def _refresh(self, ids) -> None:
-        self.items.update(h.refresh(self.items, self.store, list(ids)))
+    def _refresh(self) -> None:
+        """As ``CarStore``: a service can give another job its reading."""
+        self.items.update(h.refresh(self.items, self.store, list(self.items)))
 
     @rule(target=services, date=DATES, reading=READINGS, jobs=JOBS, parts=PARTS)
     def log(self, date, reading, jobs, parts):
@@ -78,11 +79,11 @@ class HistoryMachine(RuleBasedStateMachine):
         before = {i: self.items[i]["last_done"] for i in jobs}
         self.store[service["id"]] = service
         self._move([], parts)
-        self._refresh(jobs)
+        self._refresh()
         for item_id, old in before.items():
             new = self.items[item_id]["last_done"]
             if old is not None and date < old["date"]:
-                assert new == old
+                assert new["service_id"] == old["service_id"]
         return service["id"]
 
     @rule(service_id=services, date=DATES, jobs=JOBS, parts=PARTS)
@@ -94,10 +95,12 @@ class HistoryMachine(RuleBasedStateMachine):
             old, {"date": date, "items": jobs}, CAR, self.items, "2026-06-01"
         )
         new["parts_used"] = parts
-        assert set(changed) <= {"date", "items"}
+        # A reading that Car Keeper filled in goes with the old date.
+        is_filled = "reading_filled" in old and date != old["date"]
+        assert set(changed) - {"date", "items"} == ({"reading"} if is_filled else set())
         self.store[service_id] = new
         self._move(old["parts_used"], parts)
-        self._refresh({*old["items"], *jobs})
+        self._refresh()
 
     @rule(service_id=services)
     def delete(self, service_id):
@@ -105,7 +108,7 @@ class HistoryMachine(RuleBasedStateMachine):
         if old is None:
             return
         self._move(old["parts_used"], [])
-        self._refresh(old["items"])
+        self._refresh()
 
     @invariant()
     def last_done_is_the_latest_service(self) -> None:
@@ -122,9 +125,18 @@ class HistoryMachine(RuleBasedStateMachine):
                 )
             )
             latest = rows[-1]
+            reading = latest["reading"]
+            if reading is None:
+                # The reading that the car has on that date, from the other services.
+                known = [
+                    (s["date"], s["reading"])
+                    for s in self.store.values()
+                    if s["reading"] is not None and s["date"] <= latest["date"]
+                ]
+                reading = max(known, default=(None, None))[1]
             assert item["last_done"] == {
                 "date": latest["date"],
-                "reading": latest["reading"],
+                "reading": reading,
                 "service_id": latest["id"],
             }
 

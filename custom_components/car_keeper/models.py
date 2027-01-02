@@ -12,9 +12,11 @@ time takes it from its caller.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from datetime import date as _date
 from typing import Any
 
+from . import history
 from .const import UNIT_KM, UNITS
 from .units import (
     DEFAULT_LEAD_DAYS,
@@ -69,6 +71,8 @@ ITEM_FIELDS = (
     "parts",
 )
 SERVICE_FIELDS = ("date", "reading", "items", "shop", "notes", "who", "cost")
+#: The mark of a service with a reading that Car Keeper filled in.
+FILLED = "reading_filled"
 
 
 class CarKeeperError(Exception):
@@ -403,23 +407,38 @@ def build_item(
     car: dict[str, Any],
     today: str,
     template_id: str | None = None,
+    readings: Iterable[Mapping[str, Any]] = (),
+    services: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """A new item of *car*. It counts from today and the odometer of today."""
+    """A new item of *car*. It counts from today and the odometer of today.
+
+    With a ``last_date``, it counts from that real last service, and ``start.done`` is
+    True. With no ``last_reading``, an earlier date takes the best known reading from
+    *readings* and *services* of the car (``history.reading_at``).
+    """
     values = _item_values(data)
     if values["kind"] == "date":
         values["interval_distance"] = None
-    start_date = date_field(data, "last_date") or today
+    last_date = date_field(data, "last_date")
+    start_date = last_date or today
     start_reading = number(data, "last_reading", high=10_000_000)
-    if start_reading is None:
+    if start_reading is None and start_date < today:
+        start_reading = history.reading_at(start_date, readings, services)
+    elif start_reading is None:
         start_reading = (car.get("odometer") or {}).get("value")
     return {
         "id": item_id,
         "car_id": car["id"],
         **values,
         "template_id": template_id,
-        "start": {"date": start_date, "reading": start_reading},
+        "start": {
+            "date": start_date,
+            "reading": start_reading,
+            "done": last_date is not None,
+        },
         "last_done": None,
         "hk_task_id": None,
+        "hk_due": None,
         "notified": None,
     }
 
@@ -477,15 +496,26 @@ def build_service(
     now: str,
     origin: str | None = None,
 ) -> dict[str, Any]:
-    """A new service record of *car*."""
+    """A new service record of *car*.
+
+    A service of today with no reading takes the odometer of the car. An older service
+    with no reading stays without one: ``history.reading_at`` finds the reading that its
+    jobs count from. ``reading_filled`` marks a reading that the user did not type.
+    """
+    values = _service_values(data, car, items, today)
+    filled: dict[str, Any] = {}
+    if values["reading"] is None and values["date"] == today:
+        values["reading"] = (car.get("odometer") or {}).get("value")
+        filled = {FILLED: True} if values["reading"] is not None else {}
     return {
         "id": service_id,
         "car_id": car["id"],
-        **_service_values(data, car, items, today),
+        **values,
         "parts_used": clean_parts(data.get("parts_used") or []),
         "logged": now,
         "origin": origin,
         "hk_completions": {},
+        **filled,
     }
 
 
@@ -496,11 +526,21 @@ def update_service(
     items: dict[str, Any],
     today: str,
 ) -> tuple[dict[str, Any], list[str]]:
-    """The service record with the fields of *data*, and the fields that changed."""
+    """The service record with the fields of *data*, and the fields that changed.
+
+    A reading that Car Keeper filled in belongs to its date. A change of the date with
+    no new reading removes it.
+    """
     merged = {
         **{k: service.get(k) for k in SERVICE_FIELDS},
         **{k: v for k, v in data.items() if k in SERVICE_FIELDS},
     }
     values = _service_values(merged, car, items, today)
+    out = {**service, **values}
+    if values["reading"] != service.get("reading"):
+        out.pop(FILLED, None)
+    elif service.get(FILLED) and values["date"] != service["date"]:
+        del out[FILLED]
+        values["reading"] = out["reading"] = None
     changed = sorted(k for k, v in values.items() if service.get(k) != v)
-    return {**service, **values}, changed
+    return out, changed

@@ -97,6 +97,10 @@
     "odometer_decreased": {
       "title": "The odometer of {car} went down",
       "description": "The odometer sensor of {car} reported {value} {unit} 2 times, below the last reading of {current} {unit}. Car Keeper keeps the last reading. If the sensor is wrong, fix the sensor. If the car has a new instrument cluster, correct the odometer of the car and set an offset."
+    },
+    "odometer_gone": {
+      "title": "The odometer sensor of {car} is gone",
+      "description": "The sensor {entity} has had no reading for some days. The odometer of {car} does not change, so its jobs do not become due by distance. Make sure that the integration of the sensor works, or select another sensor for the car."
     }
   },
   "services": {

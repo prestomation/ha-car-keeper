@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/store.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: aee769eb67cf
+source_hash: 080ec6e65967
 ---
 
 # Data model
@@ -59,13 +59,20 @@ value of the wrong type with the empty value. Storage minor version 2 runs
   fields that changed.
 - A new car gets the warning window of its unit: 1,000 km or 600 miles, and 30 days.
 - A new item counts from `start`: today and the odometer of today, or the last date and
-  reading that the admin gives.
-- `last_done` is not input. It follows from the history (`history.refresh`).
+  reading that the admin gives. With a last date, `done` is true: the start is a real service.
+  `ts` is the time that a Home Keeper user gave its completion.
+- `last_done` is not input. It follows from the history (`history.refresh`), and a load
+  computes it again.
 - `parts` of an item and `parts_used` of a service are Home Keeper parts
   `{asset_id, part_id, quantity}` (`models.clean_parts`).
-- `hk_asset_id`, `hk_task_id`, `notified` and `hk_completions` are bookkeeping of the syncs
-  and of the due check. `hk_completions` maps a job to its Home Keeper completion
-  `{task_id, ts}`.
+- `hk_asset_id`, `hk_task_id`, `hk_due`, `notified` and `hk_completions` are bookkeeping of the
+  syncs and of the due check. `hk_due` is the `{task_id, date}` of the due date that the sync gave
+  to a task with no history. `hk_completions` maps a job to its Home Keeper completion
+  `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `old_cost`
+  is the cost before that change. `guess` is a reading that Car Keeper chose. `open` and `was` are
+  there while a call to Home Keeper runs, or after its reply was lost. A mark `open` makes no save
+  of its own. `stale` is an old reading on a task that is no usage task now. `reading_filled` in a
+  service marks a reading that Car Keeper chose.
 
 ### The store
 
@@ -75,7 +82,8 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 - `CarStore.log_service` with a reading above the odometer moves the odometer to it.
 - `CarStore.update_car` with a new `unit` converts the odometer, the readings, the
   intervals, the warning distances and the service readings 1 time.
-- `CarStore.delete_car` deletes the items, the service records and the readings of the car.
+- `CarStore.delete_car` deletes the items, the service records and the readings of the car,
+  with 1 event for each item and each service record. The parts do not go back to the stock.
 - `CarStore.delete_service`, and an `update_service` that takes a job off, queue the Home
   Keeper completion in `sync.undo`. A change of `parts_used` queues the moves of
   `history.stock_moves` in `sync.stock`. A change with origin `home_keeper` queues no undo.
@@ -110,6 +118,7 @@ of an export is the first export.
 
 - The storage key `car_keeper`, the version `1.1`, the section names and the record fields.
 - The `sync` entries `{task_id, ts}` and `{asset_id, part_id, delta}`, and the value
-  `{task_id, ts}` of `hk_completions`.
+  `{task_id, ts, edit, guess, open, was, stale}` of `hk_completions`. The key `gone_since` of an
+  odometer. The keys `done` and `ts` of `start`.
 - The values of `fuel`, `kind` and the reading `source`.
 - The export `format` 1 and the keys of `data`.

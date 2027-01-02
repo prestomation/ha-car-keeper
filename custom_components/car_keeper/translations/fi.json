@@ -97,6 +97,10 @@
     "odometer_decreased": {
       "title": "Auton {car} matkamittari laski",
       "description": "Auton {car} matkamittarin anturi ilmoitti 2 kertaa {value} {unit}, vähemmän kuin viimeinen lukema {current} {unit}. Car Keeper säilyttää viimeisen lukeman. Jos anturi on väärässä, korjaa anturi. Jos autossa on uusi mittaristo, korjaa auton matkamittari ja aseta siirtymä."
+    },
+    "odometer_gone": {
+      "title": "Auton {car} matkamittarin anturi puuttuu",
+      "description": "Anturilla {entity} ei ole ollut lukemaa muutamaan päivään. Auton {car} matkamittari ei muutu, joten sen työt eivät eräänny ajomatkan perusteella. Varmista, että anturin integraatio toimii, tai valitse autolle toinen anturi."
     }
   },
   "services": {

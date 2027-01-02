@@ -97,6 +97,10 @@
     "odometer_decreased": {
       "title": "El comptaquilòmetres de {car} ha baixat",
       "description": "El sensor del comptaquilòmetres de {car} ha informat {value} {unit} 2 vegades, per sota de l'última lectura de {current} {unit}. Car Keeper manté l'última lectura. Si el sensor és erroni, corregeix el sensor. Si el cotxe té un quadre d'instruments nou, corregeix el comptaquilòmetres del cotxe i defineix un desplaçament."
+    },
+    "odometer_gone": {
+      "title": "El sensor del comptaquilòmetres de {car} no respon",
+      "description": "El sensor {entity} no té cap lectura des de fa uns dies. El comptaquilòmetres de {car} no canvia i, per tant, les seves feines no vencen per distància. Comprova que la integració del sensor funciona o selecciona un altre sensor per al cotxe."
     }
   },
   "services": {

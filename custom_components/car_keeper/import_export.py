@@ -33,11 +33,13 @@ NOT_EXPORTED: dict[str, dict[str, str]] = {
     },
     "items": {
         "hk_task_id": "The Home Keeper task id of 1 install. The sync makes it again.",
+        "hk_due": "The date of a task of 1 install. The sync makes it again.",
         "notified": "The last due event that fired. The due check makes it again.",
         "last_done": "Computed again from the service records.",
     },
     "services": {
         "hk_completions": "The Home Keeper completions of 1 install.",
+        "reading_filled": "A mark of a reading that the user did not type.",
     },
 }
 
@@ -99,7 +101,12 @@ FIELDS: dict[str, tuple[str, ...]] = {
 #: The bookkeeping fields that a new record gets, with their start value.
 BOOKKEEPING: dict[str, dict[str, Any]] = {
     "cars": {"hk_asset_id": None, "photo": None},
-    "items": {"hk_task_id": None, "notified": None, "last_done": None},
+    "items": {
+        "hk_task_id": None,
+        "hk_due": None,
+        "notified": None,
+        "last_done": None,
+    },
     "services": {"hk_completions": {}},
 }
 

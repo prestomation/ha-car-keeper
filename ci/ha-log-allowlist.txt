@@ -4,3 +4,7 @@
 # must be a comment that gives the reason. An entry matches a whole log
 # record (the first line plus its traceback lines). Keep this file short.
 # An entry hides a real problem, so fix the cause when you can.
+
+# tests/integration/test_hk_sync.py links a part that does not exist. The warning is the
+# correct result, and no other test makes a job with this name.
+The task of the job Edit oil does not have the part gone: it is gone in Home Keeper\.

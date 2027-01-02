@@ -42,7 +42,7 @@ PLATFORMS: list[str] = ["sensor", "binary_sensor", "todo"]
 
 # PANEL_VERSION is the same string as the manifest version. release.yml checks it,
 # and rollup.config.mjs reads it.
-PANEL_VERSION = "0.1.0b2"
+PANEL_VERSION = "0.1.0b3"
 
 # The built bundles are in frontend/dist/ and Home Assistant serves them here.
 STATIC_URL = "/car_keeper_static"
@@ -94,6 +94,7 @@ EVENT_DATA_IMPORTED = f"{DOMAIN}_data_imported"
 # The repair issue of an odometer sensor that reports lower values. The issue id
 # is ``odometer_decreased_<car id>``.
 ISSUE_ODOMETER_DECREASED = "odometer_decreased"
+ISSUE_ODOMETER_GONE = "odometer_gone"
 # The due check runs each hour, so a date limit changes status on the day.
 DUE_CHECK_INTERVAL_S = 60 * 60
 
