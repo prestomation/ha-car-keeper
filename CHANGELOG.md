@@ -5,6 +5,14 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b9]
+
+### Added
+
+- **[Car card history](https://prestomation.github.io/ha-car-keeper/docs/guide/cards).** The past
+  services of a car were only in the Cars tab, which is for admins. Now every user can open
+  **Service history** in the car card.
+
 ## [0.1.0b5]
 
 ### Added

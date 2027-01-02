@@ -16,7 +16,13 @@ title: Our cars
 ## Car card
 
 The car card shows 1 car with its jobs. A user can type a reading and mark a job done
-there. The card has no other control.
+there.
+
+**Service history** is at the end of the card. Select it to see the past services, the newest
+first, with the total cost. Select it again to close it. Every user can read it. An admin
+can delete a service in the Cars tab.
+
+![The car card with the open service history](../../images/card-history-desktop.png)
 
 ```yaml
 type: custom:car-keeper-car-card

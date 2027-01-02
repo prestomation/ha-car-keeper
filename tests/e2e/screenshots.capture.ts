@@ -69,6 +69,9 @@ async function surfaces(page: Page, suffix: string): Promise<void> {
   await shot(page, `presets-${suffix}`);
   await openCarCard(page);
   await shot(page, `cards-${suffix}`);
+  await page.locator('car-keeper-car-card [data-act="history"]').click();
+  await page.locator('car-keeper-car-card [data-section="history"]').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await shot(page, `card-history-${suffix}`);
 }
 
 test('capture the screenshots', async ({ browser }) => {

@@ -56,8 +56,9 @@ How the tab and the cards work is in [frontend](../../docs/design/frontend.md).
   `frontend.add_extra_js_url` when the resources are in YAML or the resource write fails
   (`card.py`). Both paths together are a race in the scoped element registry of Home
   Assistant 2026.9.
-- The cards work for every user. A card types a reading and marks a job done, and shows no
-  other control.
+- The cards work for every user. A card changes data only when a user types a reading or marks a
+  job done. It can show each record to read, such as the service history. It never shows the VIN
+  or the plate, because a guest can see a dashboard.
 - On a cold frontend a card element can upgrade after the dashboard renders. The e2e
   helper `openCard` retries with a reload. Do not remove the retry.
 - **Never tear down the tab registration or the card resource on unload.** Only the Home

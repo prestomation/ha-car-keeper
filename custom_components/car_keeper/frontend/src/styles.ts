@@ -42,6 +42,10 @@ const SHARED = `
   input[type='checkbox'] { padding: 0; width: 18px; height: 18px; flex: 0 0 auto; margin: 0;
     accent-color: var(--ck-primary); }
   .ck-list { margin-top: 8px; }
+  .ck-item { border-top: 1px solid var(--ck-divider); padding: 10px 0; display: flex;
+    flex-direction: column; gap: 4px; }
+  .ck-item-main { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ck-item-name { font-weight: 500; overflow-wrap: anywhere; }
   .ck-error { color: var(--ck-overdue); margin: 8px 0 0; }
 `;
 
@@ -70,11 +74,7 @@ export const TAB_STYLES = `${TOKENS}${SHARED}
   .ck-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .ck-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
   .ck-row .ck-field { flex: 1 1 180px; }
-  .ck-item { border-top: 1px solid var(--ck-divider); padding: 10px 0; display: flex;
-    flex-direction: column; gap: 4px; }
   .ck-item.off { opacity: 0.6; }
-  .ck-item-main { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .ck-item-name { font-weight: 500; overflow-wrap: anywhere; }
   .ck-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center;
     flex-wrap: wrap; margin-top: 8px; }
   .ck-form { display: flex; flex-direction: column; gap: 10px; }
@@ -123,4 +123,13 @@ export const CARD_STYLES = `${TOKENS}${SHARED}
   .ck-row-card { border-top: 1px solid var(--ck-divider); padding: 8px 0; display: flex;
     flex-direction: column; gap: 4px; }
   .ck-scroll { overflow-y: auto; }
+  .ck-history { display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    width: 100%; min-height: 48px; padding: 8px 0; margin-top: 8px; font: inherit; text-align: start;
+    color: var(--ck-text); background: none; border: 0; border-top: 1px solid var(--ck-divider);
+    cursor: pointer; }
+  .ck-history::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 6px;
+    border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+  .ck-history[aria-expanded='true']::after { transform: translateY(2px) rotate(225deg); }
+  .ck-history:focus-visible { outline: 2px solid var(--ck-primary); outline-offset: -2px; }
+  .ck-item { overflow-wrap: anywhere; }
 `;
