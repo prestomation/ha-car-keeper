@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 0550f126f8ff
+source_hash: f46b8190f929
 ---
 
 # Cars tab and cards
@@ -97,8 +97,8 @@ rules after each step.
 
 ### Open forms
 
-`drafts.draftsStep` is the pure state of the forms of a car, a job, the odometer and the
-settings. A draft holds only the touched controls. `drafts.shown` puts them on top of the
+`drafts.draftsStep` is the pure state of the forms of a car, a job, a service record, the odometer
+and the settings. A draft holds only the touched controls. `drafts.shown` puts them on top of the
 stored record, so a sensor reading or a sync write never takes typed text away.
 
 - A save sends only the touched controls, and the backend keeps each field that is absent.
@@ -109,6 +109,11 @@ stored record, so a sensor reading or a sync write never takes typed text away.
   distances are in the old unit. The Log service form gets the new odometer value.
 - A reply to a closed form changes no form, and its error shows as a toast. Another page ends
   each draft. The Log service dialog is on the same page.
+- The form of a service record opens in the place of the record. `model.serviceData` gives its
+  changed fields. It never sends `parts_used`.
+- The **Parts** list of a job comes from the public service `list_assets` of Home Keeper, each
+  time a job form opens. `parts.ts` is its pure code. With no reply there is no list, and a save
+  sends no parts. A part that the user did not touch stays as it is, also a deleted one.
 - The warning window is behind **Advanced** in the forms of a car and of a job.
 
 A fast-check model test runs typing, store updates, unit changes, navigation, saves, refused

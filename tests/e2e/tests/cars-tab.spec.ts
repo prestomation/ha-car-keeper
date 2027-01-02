@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { carKeeper } from '../ha-ws';
-import { adminState, carsTab, expect, odometer, openTab, test, trackErrors, userState } from './helpers';
+import { adminState, carsTab, civicParts, expect, odometer, openTab, test, trackErrors, userState } from './helpers';
 
 test.describe('Cars tab', () => {
   test('shows the garage with each car and its status @responsive', async ({ page }) => {
@@ -50,6 +50,45 @@ test.describe('Cars tab', () => {
     await expect(tab.locator('[data-k="correct-value"]')).toHaveCount(0);
     expect(await odometer('civic')).toBe(before - 50);
     await carKeeper('correct_odometer', { car_id: 'civic', value: before });
+  });
+
+  test('corrects a past service, and keeps its other fields @responsive', async ({ page }) => {
+    const { service } = await carKeeper<{ service: Record<string, any> }>('log_service', {
+      car_id: 'civic',
+      items: ['civic-engine_oil'],
+      date: '2026-05-01',
+      shop: 'Shop before',
+      cost: 418,
+    });
+    const tab = await openTab(page, '/car/civic');
+    await tab.locator(`[data-k="edit-service-${service.id}"]`).click();
+    const form = tab.locator(`[data-form="service-${service.id}"]`);
+    await expect(form.locator(`[data-k="service-${service.id}-shop"]`)).toHaveValue('Shop before');
+    await form.locator(`[data-k="service-${service.id}-cost"]`).fill('41.80');
+    await form.locator('[data-act="service-save"]').click();
+    const row = tab.locator(`[data-service="${service.id}"]`);
+    await expect(row).toContainText('Shop before · 41.80');
+    await expect(form).toHaveCount(0);
+    const after = (await adminState()).services[service.id];
+    expect(after).toMatchObject({ cost: 41.8, date: '2026-05-01', shop: 'Shop before', items: ['civic-engine_oil'] });
+    await carKeeper('delete_service', { service_id: service.id });
+  });
+
+  test('selects a part of Home Keeper for a job @responsive', async ({ page }) => {
+    await civicParts();
+    await carKeeper('update_item', { item_id: 'civic-engine_oil', parts: [] });
+    const tab = await openTab(page, '/car/civic');
+    await tab.locator('[data-k="edit-civic-engine_oil"]').click();
+    const parts = tab.locator('[data-section="parts"]');
+    await expect(parts).toContainText('10 l in stock');
+    await parts.getByLabel('Engine oil 0W-20').check();
+    await expect(parts.getByLabel('Amount (l)')).toHaveValue('4');
+    await parts.getByLabel('Amount (l)').fill('4.5');
+    await tab.locator('[data-k="item-civic-engine_oil-save"]').click();
+    await expect(parts).toHaveCount(0);
+    const [link] = (await adminState()).items['civic-engine_oil'].parts;
+    expect(link.quantity).toBe(4.5);
+    await carKeeper('update_item', { item_id: 'civic-engine_oil', parts: [] });
   });
 
   test('an open form keeps its text when a reading arrives @responsive', async ({ page }) => {

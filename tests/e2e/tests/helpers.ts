@@ -90,6 +90,29 @@ export function userState(): Promise<Record<string, any>> {
   return withWs('user', (ws) => ws.call({ type: 'car_keeper/get_state' }));
 }
 
+/** Give the Civic 2 consumables in Home Keeper, if it has none. */
+export async function civicParts(): Promise<void> {
+  const service = (name: string, data: Record<string, unknown> = {}, reply = false): Record<string, unknown> => ({
+    type: 'call_service',
+    domain: 'home_keeper',
+    service: name,
+    service_data: data,
+    ...(reply ? { return_response: true } : {}),
+  });
+  const civic = async (): Promise<Record<string, any> | undefined> => {
+    const reply = await withWs('admin', (ws) => ws.call<any>(service('list_assets', {}, true)));
+    return reply.response.assets.find((a: Record<string, any>) => a.managed_by?.car_id === 'civic');
+  };
+  await expect.poll(async () => Boolean(await civic()), { timeout: 30_000 }).toBe(true);
+  const asset = await civic();
+  if (asset?.parts?.length) return;
+  const parts = [
+    { name: 'Oil filter', type: 'consumable', stock: 3 },
+    { name: 'Engine oil 0W-20', type: 'consumable', stock: 10, stock_unit: 'l', consume_quantity: 4 },
+  ];
+  await withWs('admin', (ws) => ws.call(service('update_asset', { asset_id: asset!.id, parts })));
+}
+
 /** Collect the uncaught page errors and the console errors of the Car Keeper code. */
 export function trackErrors(page: Page): string[] {
   const errors: string[] = [];

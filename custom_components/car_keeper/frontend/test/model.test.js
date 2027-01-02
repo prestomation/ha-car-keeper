@@ -9,8 +9,8 @@ import {
   addError,
   addReduce,
   addStart,
-  carRecordCounts,
   carData,
+  carRecordCounts,
   carRows,
   correctData,
   distance,
@@ -24,6 +24,8 @@ import {
   newItemData,
   nextItem,
   readingData,
+  serviceData,
+  serviceHas,
   serviceRows,
   settingsData,
   starterJobs,
@@ -411,5 +413,50 @@ describe('the data of the car page forms', () => {
       expect(correctData(sensor, { 'correct-value': bad })).toBe('bad_reading');
     }
     expect(correctData(civic, { 'correct-value': '-1' })).toBe('bad_reading');
+  });
+});
+
+describe('serviceData', () => {
+  const service = { id: 's1', items: ['a', 'b'], date: '2026-04-02', reading: 100, cost: 5 };
+  const save = (values, jobs = ['a', 'b', 'c'], was = service) =>
+    serviceData(was, jobs, Object.fromEntries(Object.entries(values).map(([k, v]) => [`service-s1-${k}`, v])));
+
+  it('sends only the touched fields and the ID', () => {
+    expect(save({})).toBeNull();
+    expect(save({ cost: '84.5' })).toEqual({ service_id: 's1', cost: 84.5 });
+    expect(save({ date: '2026-04-01', shop: ' Garage ', notes: '' })).toEqual({
+      service_id: 's1',
+      date: '2026-04-01',
+      shop: 'Garage',
+      notes: '',
+    });
+    expect(save({ reading: '', cost: '' })).toEqual({ service_id: 's1', reading: null, cost: null });
+  });
+
+  it('sends the jobs only when they change', () => {
+    expect(save({ 'job-c': true })).toEqual({ service_id: 's1', items: ['a', 'b', 'c'] });
+    expect(save({ 'job-a': false })).toEqual({ service_id: 's1', items: ['b'] });
+    expect(save({ 'job-a': false, 'job-c': true })).toEqual({ service_id: 's1', items: ['b', 'c'] });
+    expect(save({ 'job-a': true, 'job-c': false })).toBeNull();
+    // The job was deleted while the form was open.
+    expect(save({ 'job-c': true }, ['a', 'b'])).toBeNull();
+    expect(serviceHas(service, 'a', {})).toBe(true);
+    expect(serviceHas(service, 'c', {})).toBe(false);
+  });
+
+  it('needs a job, but not for a record with only deleted jobs', () => {
+    expect(save({ 'job-a': false, 'job-b': false })).toBe('need_job');
+    const old = { ...service, items: [] };
+    expect(save({ cost: '1' }, ['a'], old)).toEqual({ service_id: 's1', cost: 1 });
+  });
+
+  it('names the field with an error', () => {
+    expect(save({ date: '' })).toBe('bad_date');
+    expect(save({ date: 'x2026-04-01' })).toBe('bad_date');
+    expect(save({ date: '2026-04-011' })).toBe('bad_date');
+    expect(save({ reading: '-1' })).toBe('bad_reading');
+    expect(save({ reading: 'x' })).toBe('bad_reading');
+    expect(save({ cost: '-1' })).toBe('bad_cost');
+    expect(save({ cost: '0', reading: '0' })).toEqual({ service_id: 's1', cost: 0, reading: 0 });
   });
 });

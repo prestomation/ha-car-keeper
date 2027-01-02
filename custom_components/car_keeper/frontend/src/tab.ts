@@ -1,7 +1,7 @@
 // The Cars tab of the Home Keeper panel. The panel sets `hass`, `narrow`, `route`
 // and `host`. The tab moves only with `host.navigate`. The `route` setter is the
 // only place that changes the view.
-import { call, type Hass, type State } from './api';
+import { call, getAssets, type Hass, type State } from './api';
 import { LiveState } from './live';
 import { inputComplete, Press, renderKeepFocus } from './dom';
 import { closeQuestion, confirmDestructive, dialogControls, dialogKey, questionOpen } from './dialog';
@@ -21,13 +21,16 @@ import {
   logReduce,
   logStart,
   newItemData,
+  itemRows,
   readingData,
+  serviceData,
   settingsData,
   starterJobs,
   type AddForm,
   type LogForm,
   type Rec,
 } from './model';
+import { partRows, partsData } from './parts';
 import { TAB_STYLES } from './styles';
 import { addView, detailView, garageView, logDialog, settingsView } from './views';
 import { buildPath, escapeHTML, parseRoute, routeTo, type Route } from './utils';
@@ -65,6 +68,8 @@ export class HomeKeeperCarsTab extends HTMLElement {
   });
   /** The open forms, with the typed text that is not saved yet. */
   private _drafts = draftsStart();
+  /** The appliances of Home Keeper, from the last time that a job form opened. */
+  private _assets?: Rec[];
   private _log?: LogForm;
   private _logError = '';
   private _add?: AddForm;
@@ -159,6 +164,14 @@ export class HomeKeeperCarsTab extends HTMLElement {
     return this._live.reload();
   }
 
+  /** Read the parts for a job form. A failed read keeps the last parts. */
+  private async _readAssets(): Promise<void> {
+    const assets = this._hass && (await getAssets(this._hass));
+    if (!assets) return;
+    this._assets = assets;
+    this._render();
+  }
+
   private _go(route: Route, replace = false): void {
     this.host?.navigate(buildPath(route), { replace });
   }
@@ -230,8 +243,8 @@ export class HomeKeeperCarsTab extends HTMLElement {
     const form = el.closest<HTMLElement>('[data-form]')?.dataset.form;
     if (form && key) {
       this._draft({ type: 'set', form, key, value: el.type === 'checkbox' ? el.checked : el.value });
-      // The kind of a new job decides which fields the form has.
-      if (isChange && key === 'item-new-kind') this._render();
+      // The kind of a new job, or the check mark of a part, decides which fields show.
+      if (isChange && (key === 'item-new-kind' || key.startsWith(`${form}-part-`))) this._render();
       return;
     }
     if (key.startsWith('log-') && this._log && el.type !== 'checkbox') {
@@ -271,6 +284,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
         return;
       case 'open':
         this._draft({ type: 'open', form: id });
+        if (id.startsWith('item-')) void this._readAssets();
         break;
       case 'cancel':
         this._draft({ type: 'cancel', form });
@@ -290,10 +304,24 @@ export class HomeKeeperCarsTab extends HTMLElement {
       case 'car-save':
         this._saveTouched(form, 'update_car', carData(car, values));
         return;
-      case 'item-save':
-        if (id) this._saveTouched(form, 'update_item', itemData(id, values));
-        else void this._save(form, 'add_item', newItemData(car.id, values), t('toast.saved'));
+      case 'item-save': {
+        const links: Rec[] = this._state.items[id]?.parts ?? [];
+        const parts = partsData(form, partRows(this._assets, car.hk_asset_id, links), links, values);
+        if (parts === 'bad_amount') this._refuse(form, t('item.bad_amount'));
+        else if (id) this._saveTouched(form, 'update_item', itemData(id, values, parts));
+        else void this._save(form, 'add_item', newItemData(car.id, values, parts), t('toast.saved'));
         return;
+      }
+      case 'service-save': {
+        const service = this._state.services[id];
+        // Another admin can delete the record. The next state takes the form away.
+        if (!service) return;
+        const jobs = itemRows(this._state, car.id).map((item) => String(item.id));
+        const data = serviceData(service, jobs, values);
+        if (typeof data === 'string') this._refuse(form, t(`log.${data}`));
+        else this._saveTouched(form, 'update_service', data);
+        return;
+      }
       case 'log':
         this._log = logStart(id ? [id] : [], this._state.today ?? '', car?.odometer?.value ?? null);
         this._logError = '';
@@ -469,7 +497,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
       const car = state.cars[route.id];
       const asset = car?.hk_asset_id ? String(car.hk_asset_id) : '';
       const link = asset && this.host?.applianceLink ? this.host.applianceLink(asset) : '';
-      let html = detailView(state, route.id, this._drafts, link);
+      let html = detailView(state, route.id, this._drafts, link, this._assets);
       if (car && route.log) {
         if (!this._log) this._log = logStart([], state.today ?? '', car.odometer?.value ?? null);
         html += logDialog(state, car, this._log, this._logError);

@@ -37,6 +37,7 @@
     "custom_components/car_keeper/frontend/src/model.ts",
     "custom_components/car_keeper/frontend/src/refresh.ts",
     "custom_components/car_keeper/frontend/src/live.ts",
+    "custom_components/car_keeper/frontend/src/parts.ts",
     "custom_components/car_keeper/frontend/src/drafts.ts"
   ],
   "thresholds": {

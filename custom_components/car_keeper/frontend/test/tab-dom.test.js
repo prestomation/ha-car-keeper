@@ -1118,3 +1118,143 @@ describe('Cars tab', () => {
     expect(nav).toHaveLength(moves);
   });
 });
+
+describe('the editor of a service record', () => {
+  const open = async (opts) => {
+    document.body.replaceChildren();
+    const page = mount({ state: garage(), ...opts }, '/car/civic');
+    await flush();
+    await page.click('[data-k="edit-service-s1"]');
+    return page;
+  };
+
+  it('opens in the place of the record, and sends only the changed field', async () => {
+    const { $, $$, fake, click, type } = await open();
+    expect($$('[data-service="s1"]')).toHaveLength(1);
+    expect($('[data-service="s1"] [data-act="delete-service"]')).toBeNull();
+    expect($('[data-k="service-s1-date"]').value).toBe('2026-04-02');
+    expect($('[data-k="service-s1-reading"]').value).toBe('35000');
+    expect($('[data-k="service-s1-shop"]').value).toBe('Main Street Garage');
+    expect($('[data-k="service-s1-job-civic-engine_oil"]').checked).toBe(true);
+    expect($('[data-k="service-s1-job-civic-registration"]').checked).toBe(false);
+    type('service-s1-cost', '90');
+    fake.push();
+    await flush();
+    expect($('[data-k="service-s1-cost"]').value).toBe('90');
+    await click('[data-k="service-s1-save"]');
+    const calls = fake.calls('update_service');
+    expect(calls).toEqual([{ type: 'car_keeper/update_service', service_id: 's1', cost: 90 }]);
+    expect($('[data-form="service-s1"]')).toBeNull();
+  });
+
+  it('closes with no call for no change, and on Cancel', async () => {
+    const { $, fake, click, type } = await open();
+    await click('[data-k="service-s1-save"]');
+    expect($('[data-form="service-s1"]')).toBeNull();
+    await click('[data-k="edit-service-s1"]');
+    type('service-s1-shop', 'X');
+    await click('[data-k="service-s1-cancel"]');
+    await click('[data-k="edit-service-s1"]');
+    expect($('[data-k="service-s1-shop"]').value).toBe('Main Street Garage');
+    expect(fake.calls('update_service')).toEqual([]);
+  });
+
+  it('refuses a record with no job', async () => {
+    const { $, fake, click } = await open();
+    await click('[data-k="service-s1-job-civic-engine_oil"]');
+    await click('[data-k="service-s1-save"]');
+    expect($('[data-form="service-s1"] [role="alert"]').textContent).toBe('Select 1 job or more.');
+    expect(fake.calls('update_service')).toEqual([]);
+  });
+
+  it('keeps the typed text after an error', async () => {
+    const { $, click, type } = await open({
+      replies: { update_service: () => Promise.reject({ message: 'No.' }) },
+    });
+    type('service-s1-notes', 'New');
+    await click('[data-k="service-s1-save"]');
+    expect($('[data-form="service-s1"] [role="alert"]').textContent).toBe('No.');
+    expect($('[data-k="service-s1-notes"]').value).toBe('New');
+  });
+});
+
+describe('the parts of a job', () => {
+  const assets = [
+    {
+      id: 'hk1',
+      name: 'Civic',
+      parts: [
+        { id: 'p1', name: 'Filter <b>', type: 'consumable', stock: 6, stock_unit: '' },
+        { id: 'p2', name: 'Oil', type: 'consumable', stock: 10, stock_unit: 'l', consume_quantity: 4 },
+      ],
+    },
+  ];
+  const open = async (call_service, parts = []) => {
+    document.body.replaceChildren();
+    const state = garage();
+    state.cars.civic.hk_asset_id = 'hk1';
+    state.items['civic-engine_oil'].parts = parts;
+    const page = mount({ state, replies: { call_service } }, '/car/civic');
+    await flush();
+    await page.click('[data-k="edit-civic-engine_oil"]');
+    return page;
+  };
+  const LIST = '[data-section="parts"]';
+  const FORM = 'item-civic-engine_oil';
+
+  it('selects a part with its amount', async () => {
+    const { $, $$, fake, click, type } = await open({ response: { assets } });
+    expect(fake.send.mock.calls.map((c) => c[0]).filter((m) => m.type === 'call_service')).toEqual([
+      { type: 'call_service', domain: 'home_keeper', service: 'list_assets', return_response: true },
+    ]);
+    expect($$(`${LIST} [data-part]`).map((row) => row.textContent.replace(/\s+/g, ' ').trim())).toEqual([
+      'Filter <b> 6 in stock',
+      'Oil 10 l in stock',
+    ]);
+    expect($$(`${LIST} [type="number"]`)).toHaveLength(0);
+    await click(`[data-k="${FORM}-part-hk1/p2"]`);
+    expect($(`[data-k="${FORM}-amount-hk1/p2"]`).value).toBe('4');
+    type(`${FORM}-amount-hk1/p2`, '0');
+    await click(`[data-k="${FORM}-save"]`);
+    expect($(`[data-form="${FORM}"] [role="alert"]`).textContent).toBe('Type an amount above 0.');
+    type(`${FORM}-amount-hk1/p2`, '4.5');
+    await click(`[data-k="${FORM}-save"]`);
+    expect(fake.calls('update_item')).toEqual([
+      {
+        type: 'car_keeper/update_item',
+        item_id: 'civic-engine_oil',
+        parts: [{ asset_id: 'hk1', part_id: 'p2', quantity: 4.5 }],
+      },
+    ]);
+  });
+
+  it('shows a deleted part, and sends no parts for another change', async () => {
+    const gone = { asset_id: 'hk1', part_id: 'gone', quantity: 1 };
+    const { $, fake, click, type } = await open({ response: { assets } }, [gone]);
+    expect($(`${LIST} [data-part="hk1/gone"]`).textContent).toContain('Deleted part');
+    expect($(`[data-k="${FORM}-part-hk1/gone"]`).checked).toBe(true);
+    type(`${FORM}-name`, 'Oil');
+    await click(`[data-k="${FORM}-save"]`);
+    expect(fake.calls('update_item')).toEqual([
+      { type: 'car_keeper/update_item', item_id: 'civic-engine_oil', name: 'Oil' },
+    ]);
+  });
+
+  it('shows no list when Home Keeper is away', async () => {
+    const { $ } = await open(() => Promise.reject(new Error('gone')), [{ asset_id: 'a', part_id: 'b', quantity: 1 }]);
+    expect($(LIST)).toBeNull();
+    expect($(`[data-form="${FORM}"]`)).not.toBeNull();
+  });
+
+  it('sends the parts of a new job', async () => {
+    const { fake, click, type } = await open({ response: { assets } });
+    await click('[data-k="add-item"]');
+    type('item-new-name', 'Oil');
+    await click('[data-k="item-new-part-hk1/p1"]');
+    await click('[data-k="item-new-save"]');
+    expect(fake.calls('add_item')[0]).toMatchObject({
+      name: 'Oil',
+      parts: [{ asset_id: 'hk1', part_id: 'p1', quantity: 1 }],
+    });
+  });
+});

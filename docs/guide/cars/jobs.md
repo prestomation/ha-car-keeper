@@ -33,6 +33,18 @@ Clear **On** to keep a job with no reminders.
 
 ![The form of a date job with the advanced fields](../../images/edit-job-desktop.png)
 
+### The parts of a job
+
+**Parts** shows the consumables of the car in Home Keeper, with their stock. Select a part, such
+as an oil filter, and give the amount for 1 service. Home Keeper then takes it from the stock
+each time the job is done.
+
+The list shows only when the appliance of the car has consumables. To add one, open the
+appliance with **Open in Home Keeper**. Read
+[Parts and stock](home-keeper.md#parts-and-stock) for the details.
+
+![The parts in the form of a job](../../images/job-parts-desktop.png)
+
 ## Log a service
 
 Select **Done** on a job. The dialog selects that job. Select the other jobs of the same
@@ -50,5 +62,12 @@ service when a user checks a job.
 ## Service history
 
 The service history shows each service of the car, the newest first, with the total cost.
-Only an admin can delete a service. Car Keeper asks first. The delete also removes the
+
+To correct a service, select **Edit** on it. Change the jobs, the date, the reading, the cost,
+the shop or the notes, then select **Save**. Car Keeper changes only what you typed. The
+completion in Home Keeper gets the same change.
+
+![The form of a past service](../../images/edit-service-desktop.png)
+
+Only an admin can change or delete a service. Car Keeper asks first. The delete also removes the
 Home Keeper completion, and the parts go back to the stock.

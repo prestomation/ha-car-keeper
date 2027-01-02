@@ -81,6 +81,8 @@ export const TAB_STYLES = `${TOKENS}${SHARED}
   .ck-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
   .ck-check { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
   .ck-jobs { border: 1px solid var(--ck-divider); border-radius: 8px; padding: 8px 12px; margin: 0; }
+  .ck-part { padding: 4px 0; }
+  .ck-part > .ck-muted, .ck-part > .ck-field { margin-left: 26px; }
   .ck-kv { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0;
     border-top: 1px solid var(--ck-divider); overflow-wrap: anywhere; }
   .ck-note { font-size: 13px; color: var(--ck-muted); margin: 8px 0 0; }

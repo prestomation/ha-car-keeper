@@ -6,7 +6,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ALWAYS_OPEN, draftsStart, draftsStep, shown, textLost } from '../src/drafts.ts';
 
-const FORMS = ['car', 'item-a', 'item-new', 'odometer', 'settings'];
+const FORMS = ['car', 'service-a', 'item-a', 'item-new', 'odometer', 'settings'];
 const KEYS = ['name', 'notes', 'on'];
 const PAGES = ['car:a', 'car:b', 'settings:'];
 const values = fc.oneof(fc.constantFrom('', '0', 'x', 'yy'), fc.boolean());
