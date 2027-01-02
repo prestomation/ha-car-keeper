@@ -539,7 +539,7 @@ def set_completion(
     *,
     seen: Mapping[str, Any] | None = None,
 ) -> bool:
-    """Write the Home Keeper completion of 1 job of a service. Return if it needs a save.
+    """Write the Home Keeper completion of 1 job. Return True if it needs a save.
 
     *seen* is the service that the completion has (``history.completion_view``). A
     change of the service after that is sent in the next pass. If the service or its job
