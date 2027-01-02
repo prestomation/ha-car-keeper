@@ -9,9 +9,9 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Service record editor](https://prestomation.github.io/ha-car-keeper/docs/guide/cars/jobs).**
+- **[Service record editor](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
   An admin can now correct each past service in the Cars tab.
-- **[Job parts list](https://prestomation.github.io/ha-car-keeper/docs/guide/cars/jobs).**
+- **[Job parts list](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
   Select the parts that a job uses, such as an oil filter. Each **Done** then takes them from
   the stock in Home Keeper.
 

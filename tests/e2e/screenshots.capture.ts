@@ -89,6 +89,13 @@ test('capture the screenshots', async ({ browser }) => {
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP_SHOT);
   await civicParts();
+  // A fresh Home Assistant shows "Home Assistant is starting" over the page.
+  await page.goto('/');
+  await page.waitForFunction(
+    () => (document.querySelector('home-assistant') as any)?.hass?.config?.state === 'RUNNING',
+    null,
+    { timeout: 180_000 },
+  );
   await surfaces(page, 'desktop');
 
   await page.setViewportSize(PHONE);
