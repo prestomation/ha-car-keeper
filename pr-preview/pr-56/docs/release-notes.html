@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Release Notes | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/docs/release-notes"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Release Notes | Car Keeper"><meta data-rh="true" name="description" content="All changes to this project that a user can see are in this file. The format is based on"><meta data-rh="true" property="og:description" content="All changes to this project that a user can see are in this file. The format is based on"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-56/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/docs/release-notes"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/docs/release-notes" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/docs/release-notes" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Release Notes","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-56/docs/release-notes"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-56/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-56/assets/js/runtime~main.ae90d8fb.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-56/assets/js/runtime~main.65b740a2.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-56/assets/js/main.d79e3236.js" defer="defer"></script>
 </head>
 <body>
@@ -29,14 +29,15 @@ Home Keeper after each service. A reminder that stopped comes back after the upd
 <li class=""><strong>Jobs turned off.</strong> A job that you set off and on again keeps its Home Keeper task with
 its history. If such a job has no task now, select <strong>Make a Home Keeper task</strong> again.</li>
 <li class=""><strong>Services without a reading.</strong> A job keeps its distance limit when you log a service with
-no reading, as the car card does. Jobs that lost the limit get it back after the update.</li>
+no reading and the car has an older reading. Jobs that lost the limit get it back after the
+update.</li>
 <li class=""><strong>Sync after an error.</strong> 1 task that Home Keeper refuses no longer stops the sync for all
 cars. Car Keeper tries it again by itself.</li>
 <li class=""><strong>Parts stock.</strong> A new Home Keeper task no longer takes parts off the stock for services
 that you logged before. Check the stock of your parts, because Car Keeper cannot correct
 an old count.</li>
 <li class=""><strong>Time limit of distance jobs.</strong> A Home Keeper task with a distance and a time now counts
-the time from the last service or the start of the job, not from the day the task was made.</li>
+the time from the last service, also when you logged it before the task was made.</li>
 <li class=""><strong>Corrected services.</strong> A new date, cost, reading or note of a service now goes to Home
 Keeper. A change in Home Keeper keeps the shop and the parts of the service.</li>
 <li class=""><strong>Distance unit changes.</strong> A job with no start reading keeps the right distance limit in
