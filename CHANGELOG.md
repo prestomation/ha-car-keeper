@@ -15,7 +15,7 @@ is the single source of truth (see `RELEASE.md`).
 ### Changed
 
 - **Service record deletion.** Every user can now delete a service record with
-  `car_keeper.delete_service`, as with a completion in Home Keeper. Before, only an admin could.
+  `car_keeper.delete_service`. Home Keeper has the same rule for a completion.
 
 ## [0.1.0b5]
 

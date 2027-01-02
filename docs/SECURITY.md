@@ -40,7 +40,7 @@ trusts a call with no user, as Home Assistant does. An automation makes that kin
 | `export_data`, `import_data` | Admin | Whole-store operation |
 | `set_odometer` | Every user | The use of a car. The value cannot go down. |
 | `log_service` | Every user | The use of a car |
-| `delete_service` | Every user | The undo of a use. Home Keeper lets every user delete a completion too. |
+| `delete_service` | Every user | The undo of a use. It deletes each service record, also an old one. Home Keeper lets every user delete a completion too. |
 | `list_cars`, `get_car`, `list_items`, `list_services` | Every user | Every read is open |
 
 The to-do list of a car follows `log_service`: every user who can use the list can check a

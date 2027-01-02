@@ -26,7 +26,7 @@ the later work keeps them.
 | Presets | The Home Keeper `register_presets` service. Car Keeper rules for what no preset shape can do. |
 | Units | 1 unit for each car. Values are stored in that unit, and converted 1 time on a change. |
 | Warning window | 1,000 km (600 miles) or 30 days, for each car. |
-| Privacy | Every read is open to every user. Record management is admin-only. `set_odometer` and `log_service` are open. |
+| Privacy | Every read is open to every user. Record management is admin-only. `set_odometer`, `log_service` and `delete_service` are open. |
 | Cost | On the Car Keeper service and on 1 Home Keeper completion. |
 | Starter intervals | Common intervals by fuel type, with a note to check the manual. |
 | Photo | Only from an upload of the user. |

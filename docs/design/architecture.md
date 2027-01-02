@@ -53,7 +53,7 @@ borrows the parts and stock framework.
 |---|---|---|
 | Who | Admin users | Every user |
 | Where | The Cars tab in the Home Keeper panel | Dashboard cards, entities, open services |
-| What | Add, edit and delete cars, jobs and settings. | Read all data. Type an odometer reading. Log a service. |
+| What | Add, edit and delete cars, jobs and settings. | Read all data. Type an odometer reading. Log or delete a service. |
 
 Do not mix the 2. A card never edits a car. Each data action of the tab is also a service.
 

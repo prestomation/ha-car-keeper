@@ -101,7 +101,8 @@ field is missing.
 - **`log_service` open** over **admin-only**: the person who drives the car to the shop
   records the visit. An admin can change a wrong record.
 - **`delete_service` open** over **only the undo of an own record**: Home Keeper lets each user
-  delete a completion, which deletes the service here too. So a limit protects nothing.
+  delete a completion, which deletes the service here too. Only a record with no Home Keeper
+  task had no open way before. A limit would need the name of the user in each record.
 
 ## One-way doors
 
