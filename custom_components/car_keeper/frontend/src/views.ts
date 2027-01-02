@@ -3,7 +3,7 @@
 // Each control has a `data-k`, so a render keeps the focus and the typed text.
 import type { Presets, State } from './api';
 import { shown, type Draft, type Drafts } from './drafts';
-import { formatDate, t, tn } from './i18n';
+import { formatDate, formatNumber, t, tn } from './i18n';
 import {
   ADD_STEPS,
   carRows,
@@ -11,12 +11,15 @@ import {
   itemRows,
   money,
   nextItem,
+  serviceHas,
+  serviceValue,
   serviceRows,
   starterJobs,
   type AddForm,
   type LogForm,
   type Rec,
 } from './model';
+import { partOn, partRows } from './parts';
 import { escapeHTML as e } from './utils';
 
 const FUELS = ['gasoline', 'diesel', 'hybrid', 'plug_in_hybrid', 'electric', 'other'];
@@ -183,8 +186,30 @@ function odometerCard(car: Rec, drafts: Drafts): string {
   </section>`;
 }
 
+/** The parts of Home Keeper that the job uses. With no part there is no list. */
+function partsList(form: string, draft: Draft, car: Rec, links: Rec[], assets?: Rec[]): string {
+  const rows = partRows(assets, car.hk_asset_id, links).map((row) => {
+    const isOn = partOn(form, draft, row);
+    const amountKey = `${form}-amount-${row.key}`;
+    const facts = [
+      row.appliance,
+      row.stock === null ? '' : t('item.part_stock', { stock: [formatNumber(row.stock), row.unit].filter(Boolean).join(' ') }),
+    ].filter(Boolean);
+    const label = t('item.part_amount') + (row.unit ? ` (${row.unit})` : '');
+    return `<div class="ck-part" data-part="${e(row.key)}">
+      ${checkbox(`${form}-part-${row.key}`, row.name || t('item.part_gone'), isOn)}
+      ${facts.length ? `<span class="ck-muted">${e(facts.join(' · '))}</span>` : ''}
+      ${isOn ? field(amountKey, label, shown(draft, amountKey, row.amount), 'number', 'min="0" step="any" inputmode="decimal"') : ''}
+    </div>`;
+  });
+  return rows.length
+    ? `<fieldset class="ck-jobs" data-section="parts"><legend>${e(t('item.parts'))}</legend>
+      ${help(t('item.parts_help'))}${rows.join('')}</fieldset>`
+    : '';
+}
+
 /** The form of a job, or of a new job with no *item*. */
-function itemForm(item: Rec | null, car: Rec, draft: Draft): string {
+function itemForm(item: Rec | null, car: Rec, draft: Draft, assets?: Rec[]): string {
   const stored = item ?? { kind: 'job', add_task: true, enabled: true };
   const key = item ? `item-${item.id}` : 'item-new';
   const value = (name: string, was: unknown): unknown => shown(draft, `${key}-${name}`, was);
@@ -200,6 +225,7 @@ function itemForm(item: Rec | null, car: Rec, draft: Draft): string {
     ${limit}
     ${field(`${key}-months`, t('item.interval_months'), value('months', stored.interval_months), 'number', 'min="1"')}
     ${field(`${key}-notes`, t('item.notes'), value('notes', stored.notes))}
+    ${partsList(key, draft, car, item?.parts ?? [], assets)}
     ${checkbox(`${key}-task`, t('item.add_task'), value('task', stored.add_task))}
     ${checkbox(`${key}-enabled`, t('item.enabled'), value('enabled', stored.enabled !== false))}
     ${advanced(key, draft, leadFields(key, draft, stored, car.unit, car))}
@@ -211,12 +237,12 @@ function itemForm(item: Rec | null, car: Rec, draft: Draft): string {
       )}</button></div></div>`;
 }
 
-function itemsCard(state: State, car: Rec, drafts: Drafts): string {
+function itemsCard(state: State, car: Rec, drafts: Drafts, assets?: Rec[]): string {
   const added = drafts.forms['item-new'];
   const rows = itemRows(state, car.id)
     .map((item) => {
       const draft = drafts.forms[`item-${item.id}`];
-      if (draft) return `<li class="ck-item">${itemForm(item, car, draft)}</li>`;
+      if (draft) return `<li class="ck-item">${itemForm(item, car, draft, assets)}</li>`;
       const status = item.enabled === false ? 'ok' : (item.due?.status ?? 'ok');
       return `<li class="ck-item ${item.enabled === false ? 'off' : ''}" data-item="${e(item.id)}">
         <div class="ck-item-main"><span class="ck-item-name">${e(item.name)}</span>${
@@ -237,14 +263,33 @@ function itemsCard(state: State, car: Rec, drafts: Drafts): string {
     .join('');
   return `<section class="ck-card" data-section="jobs"><div class="ck-card-head"><h2>${e(t('car.jobs'))}</h2>
       <button class="ck-btn text" data-act="open" data-id="item-new" data-k="add-item">${e(t('item.add'))}</button></div>
-    ${added ? itemForm(null, car, added) : ''}
+    ${added ? itemForm(null, car, added, assets) : ''}
     ${rows ? `<ul class="ck-list">${rows}</ul>` : `<p class="ck-muted">${e(t('car.no_jobs'))}</p>`}
     <p class="ck-note">${e(t('car.manual_note'))}</p></section>`;
 }
 
-function historyCard(state: State, car: Rec): string {
+/** The form of a service record, in the place of the record. */
+function serviceForm(state: State, car: Rec, service: Rec, draft: Draft): string {
+  const key = `service-${service.id}`;
+  const jobs = itemRows(state, car.id)
+    .map((item) => checkbox(`${key}-job-${item.id}`, item.name, serviceHas(service, item.id, draft.values)))
+    .join('');
+  return `<div class="ck-form" data-form="${e(key)}">
+    <fieldset class="ck-jobs"><legend>${e(t('log.jobs'))}</legend>${jobs || e(t('car.no_jobs'))}</fieldset>
+    ${serviceFields(key, car, (name) => serviceValue(service, name, draft.values))}
+    ${errorLine(draft)}
+    <div class="ck-actions">
+      <button class="ck-btn" data-act="cancel" data-k="${e(key)}-cancel">${e(t('action.cancel'))}</button>
+      <button class="ck-btn primary" data-act="service-save" data-id="${e(service.id)}" data-k="${e(key)}-save">${e(
+        t('action.save'),
+      )}</button></div></div>`;
+}
+
+function historyCard(state: State, car: Rec, drafts: Drafts): string {
   const rows = serviceRows(state, car.id)
     .map((s) => {
+      const draft = drafts.forms[`service-${s.id}`];
+      if (draft) return `<li class="ck-item" data-service="${e(s.id)}">${serviceForm(state, car, s, draft)}</li>`;
       const names = (s.items as string[])
         .map((id) => state.items[id]?.name)
         .filter(Boolean)
@@ -254,7 +299,10 @@ function historyCard(state: State, car: Rec): string {
         <span class="ck-item-name">${e(formatDate(s.date) || s.date)}</span><span class="ck-muted">${e(facts)}</span></div>
         <div>${e(names || t('history.no_jobs'))}</div>
         ${s.notes ? `<div class="ck-muted">${e(s.notes)}</div>` : ''}
-        <div class="ck-actions"><button class="ck-btn text danger" data-act="delete-service" data-id="${e(
+        <div class="ck-actions"><button class="ck-btn text" data-act="open" data-id="service-${e(
+          s.id,
+        )}" data-k="edit-service-${e(s.id)}">${e(t('action.edit'))}</button>
+        <button class="ck-btn text danger" data-act="delete-service" data-id="${e(
           s.id,
         )}" data-k="delete-service-${e(s.id)}">${e(t('action.delete'))}</button></div></li>`;
     })
@@ -314,7 +362,13 @@ function carCard(car: Rec, drafts: Drafts, applianceLink: string): string {
     </div></section>`;
 }
 
-export function detailView(state: State, carId: string, drafts: Drafts, applianceLink: string): string {
+export function detailView(
+  state: State,
+  carId: string,
+  drafts: Drafts,
+  applianceLink: string,
+  assets?: Rec[],
+): string {
   const car = state.cars[carId];
   if (!car) {
     return `<div class="ck-empty" data-view="gone"><h2>${e(t('car.gone_title'))}</h2>
@@ -328,12 +382,21 @@ export function detailView(state: State, carId: string, drafts: Drafts, applianc
   )}</button><h1>${e(car.name)}</h1>${chip(car.summary?.status ?? 'ok')}</div>
     <p class="ck-muted ck-sub">${e(sub)}</p>
     <div class="ck-columns" data-view="car">
-      <div>${odometerCard(car, drafts)}${itemsCard(state, car, drafts)}</div>
-      <div>${historyCard(state, car)}${carCard(car, drafts, applianceLink)}</div>
+      <div>${odometerCard(car, drafts)}${itemsCard(state, car, drafts, assets)}</div>
+      <div>${historyCard(state, car, drafts)}${carCard(car, drafts, applianceLink)}</div>
     </div>`;
 }
 
 // ── Log service ─────────────────────────────────────────────────────────────
+
+/** The fields of a service record, for a new one and for an old one. */
+function serviceFields(key: string, car: Rec, value: (name: string) => unknown): string {
+  return `${field(`${key}-date`, t('log.date'), value('date'), 'date')}
+    ${field(`${key}-reading`, t('log.reading', { unit: car.unit }), value('reading'), 'number', 'min="0" step="0.1" inputmode="decimal"')}
+    ${field(`${key}-cost`, t('log.cost'), value('cost'), 'number', 'min="0" step="0.01" inputmode="decimal"')}
+    ${field(`${key}-shop`, t('log.shop'), value('shop'))}
+    ${field(`${key}-notes`, t('log.notes'), value('notes'))}`;
+}
 
 export function logDialog(state: State, car: Rec, form: LogForm, error: string): string {
   const jobs = itemRows(state, car.id)
@@ -346,11 +409,7 @@ export function logDialog(state: State, car: Rec, form: LogForm, error: string):
   return `<div class="ck-modal" data-log><div class="ck-dialog" role="dialog" aria-modal="true" aria-labelledby="ck-log-title">
     <h3 id="ck-log-title">${e(t('log.title', { car: car.name }))}</h3>
     <fieldset class="ck-jobs"><legend>${e(t('log.jobs'))}</legend>${jobs || e(t('car.no_jobs'))}</fieldset>
-    ${field('log-date', t('log.date'), form.date, 'date')}
-    ${field('log-reading', t('log.reading', { unit: car.unit }), form.reading, 'number', 'min="0" step="0.1" inputmode="decimal"')}
-    ${field('log-cost', t('log.cost'), form.cost, 'number', 'min="0" step="0.01" inputmode="decimal"')}
-    ${field('log-shop', t('log.shop'), form.shop)}
-    ${field('log-notes', t('log.notes'), form.notes)}
+    ${serviceFields('log', car, (name) => form[name as keyof LogForm])}
     ${error ? `<p class="ck-error" role="alert">${e(t(`log.${error}`))}</p>` : ''}
     <div class="ck-actions">
       <button class="ck-btn" data-act="log-cancel" data-k="log-cancel">${e(t('action.cancel'))}</button>

@@ -10,7 +10,7 @@
  */
 import { test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { carsTab, noServiceWorker, openCarCard, openTab } from './tests/helpers';
+import { carsTab, civicParts, noServiceWorker, openCarCard, openTab } from './tests/helpers';
 import { PHONE } from './viewports';
 
 const SHOT_DIR = resolve(__dirname, process.env.SHOT_DIR || '../../docs/images');
@@ -47,6 +47,18 @@ async function surfaces(page: Page, suffix: string): Promise<void> {
   await carsTab(page).locator('[data-k="edit-civic-registration"]').click();
   await openAdvanced(page, 'item-civic-registration');
   await shot(page, `edit-job-${suffix}`);
+  // The parts of a job.
+  await openTab(page, '/car/civic');
+  await carsTab(page).locator('[data-k="edit-civic-engine_oil"]').click();
+  const parts = carsTab(page).locator('[data-section="parts"]');
+  await parts.getByLabel('Engine oil 0W-20').check();
+  await parts.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, `job-parts-${suffix}`);
+  // The form of a past service.
+  await openTab(page, '/car/civic');
+  await carsTab(page).locator('[data-act="open"][data-id^="service-"]').first().click();
+  await carsTab(page).locator('[data-section="history"]').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, `edit-service-${suffix}`);
   await openTab(page, '/car/civic');
   await carsTab(page).locator('[data-k="delete-car"]').click();
   await shot(page, `confirm-delete-${suffix}`);
@@ -76,6 +88,14 @@ test('capture the screenshots', async ({ browser }) => {
   await noServiceWorker(context);
   const page = await context.newPage();
   await page.setViewportSize(DESKTOP_SHOT);
+  await civicParts();
+  // A fresh Home Assistant shows "Home Assistant is starting" over the page.
+  await page.goto('/');
+  await page.waitForFunction(
+    () => (document.querySelector('home-assistant') as any)?.hass?.config?.state === 'RUNNING',
+    null,
+    { timeout: 180_000 },
+  );
   await surfaces(page, 'desktop');
 
   await page.setViewportSize(PHONE);

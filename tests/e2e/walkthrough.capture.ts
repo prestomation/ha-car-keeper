@@ -5,14 +5,14 @@
  *   bash ci/capture-video.sh        # writes docs/videos/walkthrough.{webm,mp4,gif}
  *
  * The tour: open the Cars tab in Home Keeper, see the garage, open a car, type a
- * reading, see the correction form and the due date of a job, log a service, see the Home Keeper presets in the settings, look at Add car,
+ * reading, see the correction form and the due date of a job, log a service and correct it, select the parts of a job, see the Home Keeper presets in the settings, look at Add car,
  * and open the cards on a dashboard. `BEAT` pauses let each step read in the video.
  *
  * The recording needs its own context: `recordVideo` is set when a context is made.
  */
 import { test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { carsTab, noServiceWorker, odometer, openCarCard, openTab } from './tests/helpers';
+import { carsTab, civicParts, noServiceWorker, odometer, openCarCard, openTab } from './tests/helpers';
 import { DESKTOP } from './viewports';
 
 const OUT = process.env.VIDEO_DIR || '/tmp/car-keeper-video';
@@ -32,6 +32,7 @@ test('record the Car Keeper walkthrough', async ({ browser }) => {
   const page = await context.newPage();
 
   try {
+    await civicParts();
     // 1. The garage in the Cars tab of Home Keeper.
     await openTab(page);
     await beat(page, 2);
@@ -62,6 +63,20 @@ test('record the Car Keeper walkthrough', async ({ browser }) => {
     await beat(page, 2);
     await tab.locator('[data-k="log-save"]').click();
     await beat(page, 2);
+    // Correct a past service, and select the parts of a job.
+    await tab.locator('[data-act="open"][data-id^="service-"]').first().click();
+    const record = tab.locator('[data-form^="service-"]');
+    await record.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    await record.locator('[data-k$="-cost"]').fill('89.50');
+    await beat(page, 2);
+    await record.locator('[data-act="service-save"]').click();
+    await beat(page);
+    await tab.locator('[data-k="edit-civic-engine_oil"]').click();
+    const parts = tab.locator('[data-section="parts"]');
+    await parts.getByLabel('Engine oil 0W-20').check();
+    await parts.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    await beat(page, 2);
+    await tab.locator('[data-k="item-civic-engine_oil-cancel"]').click();
     // 5. Add car offers the starter jobs of the fuel type.
     await openTab(page, '/settings');
     await tab.locator('[data-section="presets"]').evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));

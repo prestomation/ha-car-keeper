@@ -265,6 +265,10 @@ async def test_items_and_service_records(setup_entry, call) -> None:
     assert changed["service"]["parts_used"] == [
         {"asset_id": "a", "part_id": "p", "quantity": 1}
     ]
+    # The editor of the tab sends only the changed field, so the parts stay.
+    fields = {"service_id": service["id"], "cost": 12.5}
+    corrected = (await call("update_service", fields))["service"]
+    assert corrected == {**changed["service"], "cost": 12.5}
     assert (await call("delete_service", {"service_id": service["id"]})) == {
         "service_id": service["id"]
     }
@@ -297,7 +301,7 @@ async def test_export_and_import(setup_entry, call) -> None:
     car = await _car(call)
     await call("add_item", {"car_id": car["id"], "name": "Oil", "interval_months": 6})
     exported = await call("export_data")
-    assert exported["format"] == 1 and exported["version"] == "0.1.0b5"
+    assert exported["format"] == 1 and exported["version"] == "0.1.0b8"
     assert exported["data"]["cars"][0]["vin"] == "1HGCM82633A004352"
     preview = await call("import_data", {"document": exported, "dry_run": True})
     assert preview["ok"] and preview["dry_run"] and preview["records"] == 0

@@ -302,15 +302,61 @@ export function carData(car: Rec, values: Values): Rec | null {
   return Object.keys(data).length ? { car_id: car.id, ...data } : null;
 }
 
+const SERVICE_FIELDS: Fields = {
+  date: ['date', 'text'],
+  reading: ['reading', 'number'],
+  cost: ['cost', 'number'],
+  shop: ['shop', 'text'],
+  notes: ['notes', 'text'],
+};
+
+/**
+ * What the form of a service record shows in a field. A reading that Car Keeper filled in
+ * belongs to its date (`models.update_service` removes it with the date), so a new date
+ * shows an empty reading.
+ */
+export function serviceValue(service: Rec, name: string, values: Values): unknown {
+  const typed = values[`service-${service.id}-${name}`];
+  if (typed !== undefined) return typed;
+  const date = values[`service-${service.id}-date`] ?? service.date;
+  return name === 'reading' && service.reading_filled && date !== service.date ? '' : service[name];
+}
+
+/** Whether the form of a service record has the check mark at a job. */
+export function serviceHas(service: Rec, itemId: string, values: Values): boolean {
+  return Boolean(values[`service-${service.id}-job-${itemId}`] ?? service.items.includes(itemId));
+}
+
+/**
+ * The `update_service` data of the touched controls, null when there is no change, or the
+ * key of its error (under `log.`). Each job in *itemIds* is still a job of the car.
+ */
+export function serviceData(service: Rec, itemIds: string[], values: Values): Rec | null | string {
+  const form = `service-${service.id}`;
+  const data = touched(form, SERVICE_FIELDS, values);
+  const items = itemIds.filter((id) => serviceHas(service, id, values));
+  const isSame = items.length === service.items.length && items.every((id) => service.items.includes(id));
+  if (!isSame) data.items = items;
+  // A record of jobs that are all deleted has no job, and its other fields can change.
+  if (!isSame && !items.length) return 'need_job';
+  if ('date' in data && !/^\d{4}-\d{2}-\d{2}$/.test(data.date)) return 'bad_date';
+  for (const key of ['reading', 'cost'] as const) {
+    if (data[key] != null && !(data[key] >= 0 && Number.isFinite(data[key]))) return `bad_${key}`;
+  }
+  return Object.keys(data).length ? { service_id: service.id, ...data } : null;
+}
+
 /** The `update_item` data of the touched controls, or null when there is no change. */
-export function itemData(itemId: string, values: Values): Rec | null {
+export function itemData(itemId: string, values: Values, parts?: Rec[]): Rec | null {
   const data = touched(`item-${itemId}`, ITEM_FIELDS, values);
+  if (parts) data.parts = parts;
   return Object.keys(data).length ? { item_id: itemId, ...data } : null;
 }
 
 /** The `add_item` data of the new job form. */
-export function newItemData(carId: string, values: Values): Rec {
-  return { car_id: carId, name: '', ...touched('item-new', ITEM_FIELDS, values) };
+export function newItemData(carId: string, values: Values, parts?: Rec[]): Rec {
+  const data = { car_id: carId, name: '', ...touched('item-new', ITEM_FIELDS, values) };
+  return parts ? { ...data, parts } : data;
 }
 
 /** The `set_settings` data of the touched controls, or null when there is no change. */

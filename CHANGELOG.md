@@ -5,6 +5,17 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b8]
+
+### Added
+
+- **[Service record editor](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** To
+  correct a past service, such as a wrong cost or date, you had to call
+  `car_keeper.update_service`. Now an admin can edit each past service in the Cars tab.
+- **[Job parts list](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** To take
+  parts from the Home Keeper stock when a job is done, you had to add them with a service call.
+  Now you select them in the form of the job, and each **Done** takes them from the stock.
+
 ## [0.1.0b5]
 
 ### Added

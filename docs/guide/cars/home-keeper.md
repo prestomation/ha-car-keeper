@@ -40,14 +40,14 @@ If you delete the task in Home Keeper, the job stays in Car Keeper with no task.
 
 Car Keeper owns the name, the interval and the parts of each of its tasks. If you change 1
 of them on the task in Home Keeper, the next sync writes the value of Car Keeper back. Edit
-the job on the page of the car instead. Set the parts with the `parts` field of
+the job on the page of the car instead. Set the parts there too, or with the `parts` field of
 `car_keeper.update_item`.
 
 ## Parts and stock
 
-Add the parts of a car to its appliance in Home Keeper, such as an oil filter. Then link
-a part to a job with the `parts` field of `car_keeper.update_item`. Home Keeper takes the
-part off the stock when the job is done. A service that you logged before the job had a task
+Add the parts of a car to its appliance in Home Keeper, such as an oil filter. Then select
+the part in the [form of the job](jobs.md#the-parts-of-a-job), or use the `parts` field of
+`car_keeper.update_item`. Home Keeper takes the part off the stock when the job is done. A service that you logged before the job had a task
 takes no parts.
 
 A Home Keeper task takes at most 20 different parts. Car Keeper sends the first 20. If Home

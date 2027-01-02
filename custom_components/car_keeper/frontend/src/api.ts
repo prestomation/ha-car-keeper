@@ -44,6 +44,24 @@ export function getState(hass: Hass): Promise<State> {
   return hass.connection.sendMessagePromise<State>({ type: `${DOMAIN}/get_state` });
 }
 
+/**
+ * The appliances of Home Keeper with their parts, from its public service. Undefined when
+ * Home Keeper is not there.
+ */
+export async function getAssets(hass: Hass): Promise<Rec[] | undefined> {
+  try {
+    const reply = await hass.connection.sendMessagePromise<{ response?: { assets?: Rec[] } }>({
+      type: 'call_service',
+      domain: 'home_keeper',
+      service: 'list_assets',
+      return_response: true,
+    });
+    return reply?.response?.assets;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Call `onChange` after each store change. The promise gives the unsubscribe. */
 export function subscribe(hass: Hass, onChange: () => void): Promise<() => void> {
   return hass.connection.subscribeMessage(() => onChange(), { type: `${DOMAIN}/subscribe` });
