@@ -7,7 +7,7 @@ Home Assistant.
 ## Export the cars
 
 1. Open the Home Keeper panel, then **Settings → Import and export**.
-2. In **Save to a file**, make sure that **Car Keeper** is checked.
+2. In the part for the export, make sure that **Car Keeper** is checked.
 3. Select **Export data (.yaml)** or **Export bundle (.zip)**.
 
 The file has a `car_keeper` section with the cars, the jobs, the service records, the
@@ -25,7 +25,7 @@ The export does not include these fields:
 ## Import the cars
 
 1. Open the Home Keeper panel, then **Settings → Import and export**.
-2. In **Read from a file**, select the file.
+2. In the part for the import, select the file.
 3. Read the preview. It shows how many records are new and how many change.
 4. Select **Import**.
 
