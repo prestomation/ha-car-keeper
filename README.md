@@ -14,30 +14,31 @@
 | custom\_components/car\_keeper/const.py            |       52 |        0 |        0 |        0 |    100% |           |
 | custom\_components/car\_keeper/coordinator.py      |       62 |        2 |       10 |        3 |     93% |95, 145-\>143, 147 |
 | custom\_components/car\_keeper/diagnostics.py      |       10 |        0 |        0 |        0 |    100% |           |
+| custom\_components/car\_keeper/document.py         |      274 |        1 |       92 |        3 |     99% |454-\>457, 683, 689-\>680 |
 | custom\_components/car\_keeper/entity.py           |       76 |        7 |       20 |        1 |     88% |90, 148-153 |
 | custom\_components/car\_keeper/events.py           |       18 |        0 |        0 |        0 |    100% |           |
 | custom\_components/car\_keeper/frontend\_assets.py |       17 |        0 |        2 |        0 |    100% |           |
-| custom\_components/car\_keeper/history.py          |       53 |        0 |       20 |        0 |    100% |           |
+| custom\_components/car\_keeper/history.py          |       61 |        0 |       20 |        0 |    100% |           |
 | custom\_components/car\_keeper/hk\_presets.py      |       82 |        5 |       16 |        2 |     93% |125, 130-131, 156-157 |
-| custom\_components/car\_keeper/hk\_sync.py         |      344 |       16 |       92 |       13 |     93% |269, 346, 420, 436-437, 522, 554-555, 560-\>exit, 579, 597, 603, 632, 665-667, 678-\>exit, 683-\>exit, 694, 700-\>698 |
+| custom\_components/car\_keeper/hk\_sync.py         |      328 |       13 |       86 |       10 |     94% |269, 346, 420, 436-437, 522, 554-555, 560-\>exit, 586, 619-621, 632-\>exit, 637-\>exit, 648, 654-\>652 |
 | custom\_components/car\_keeper/home\_keeper.py     |      169 |        5 |       44 |        2 |     97% |161, 318, 336-338 |
-| custom\_components/car\_keeper/import\_export.py   |      139 |        0 |       52 |        1 |     99% | 344-\>346 |
-| custom\_components/car\_keeper/models.py           |      219 |        0 |       92 |        0 |    100% |           |
-| custom\_components/car\_keeper/odometer.py         |      111 |        4 |       54 |        7 |     92% |82-84, 94-\>97, 108-\>107, 130-\>129, 139-\>exit, 159-\>158, 173 |
+| custom\_components/car\_keeper/import\_export.py   |      140 |        0 |       52 |        1 |     99% | 345-\>347 |
+| custom\_components/car\_keeper/models.py           |      218 |        0 |       90 |        0 |    100% |           |
+| custom\_components/car\_keeper/odometer.py         |      121 |        4 |       56 |        6 |     93% |84-86, 97-\>100, 124-\>123, 155-\>exit, 175-\>174, 189 |
 | custom\_components/car\_keeper/presets.py          |       78 |        0 |       28 |        0 |    100% |           |
-| custom\_components/car\_keeper/projections.py      |       58 |        0 |       16 |        0 |    100% |           |
-| custom\_components/car\_keeper/readings.py         |      101 |        0 |       28 |        0 |    100% |           |
+| custom\_components/car\_keeper/projections.py      |       61 |        0 |       16 |        0 |    100% |           |
+| custom\_components/car\_keeper/readings.py         |      104 |        0 |       30 |        0 |    100% |           |
 | custom\_components/car\_keeper/schedule.py         |      101 |        0 |       36 |        0 |    100% |           |
 | custom\_components/car\_keeper/sensor.py           |       94 |        0 |       10 |        0 |    100% |           |
-| custom\_components/car\_keeper/services.py         |      176 |        2 |       22 |        3 |     97% |355-\>357, 368, 410 |
-| custom\_components/car\_keeper/store.py            |      382 |       12 |      132 |       16 |     94% |81-\>83, 130-\>exit, 139-140, 250-\>253, 256, 287, 300, 508-509, 614-\>617, 635, 711-\>exit, 733, 738, 752, 757-\>764, 792-\>exit, 814 |
+| custom\_components/car\_keeper/services.py         |      175 |        2 |       22 |        3 |     97% |354-\>356, 367, 409 |
+| custom\_components/car\_keeper/store.py            |      191 |        3 |       28 |        5 |     96% |60-\>62, 109-\>exit, 118-119, 397-\>exit, 421-\>exit, 476 |
 | custom\_components/car\_keeper/sync\_steps.py      |      180 |        0 |       76 |        2 |     99% |152-\>exit, 202-\>exit |
-| custom\_components/car\_keeper/task\_plan.py       |      568 |        0 |      266 |        1 |     99% | 485-\>484 |
+| custom\_components/car\_keeper/task\_plan.py       |      570 |        0 |      268 |        1 |     99% | 485-\>484 |
 | custom\_components/car\_keeper/templates.py        |       57 |        0 |       22 |        0 |    100% |           |
 | custom\_components/car\_keeper/todo.py             |       36 |        3 |        6 |        1 |     90% | 63, 68-69 |
 | custom\_components/car\_keeper/units.py            |       30 |        0 |        6 |        0 |    100% |           |
 | custom\_components/car\_keeper/websocket\_api.py   |       62 |       13 |        8 |        1 |     77% |87-94, 110-111, 132-149 |
-| **TOTAL**                                          | **3660** |   **92** | **1110** |   **60** | **97%** |           |
+| **TOTAL**                                          | **3752** |   **81** | **1096** |   **48** | **97%** |           |
 
 
 ## Setup coverage badge
