@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Release Notes | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Release Notes | Car Keeper"><meta data-rh="true" name="description" content="All changes to this project that a user can see are in this file. The format is based on"><meta data-rh="true" property="og:description" content="All changes to this project that a user can see are in this file. The format is based on"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-55/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Release Notes","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-55/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.488f7d4b.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.27cbb63b.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-55/assets/js/main.3f320903.js" defer="defer"></script>
 </head>
 <body>
@@ -59,8 +59,15 @@ change only the offset. The save no longer takes a newer reading back.</li>
 takes back a change that another admin made before it.</li>
 <li class=""><strong>Starter job with no interval.</strong> Settings now refuses a starter job with no distance and
 no time. Before, <strong>Add car</strong> failed with such a job.</li>
-<li class=""><strong>Dates near year 9999.</strong> A service or a due date with such a date no longer stops Car
-Keeper or its Home Keeper tasks.</li>
+<li class=""><strong>Dates of other centuries.</strong> Car Keeper now takes only dates from the year 1900 to 2999.
+Other dates stopped Car Keeper or its Home Keeper tasks. A stored one is corrected at the
+next start.</li>
+<li class=""><strong>Too large readings.</strong> A typing error or a broken sensor can no longer give an odometer
+value above 10,000,000. After a restart, such a value was gone.</li>
+<li class=""><strong>Import of settings.</strong> An import now keeps the starter job settings that the file does not
+have. It also takes a job with no limit, with a warning.</li>
+<li class=""><strong>Refresh during your work.</strong> A refresh of the page no longer clears a half-typed date, and
+no longer stops a click. A new distance unit now clears the typed reading on the car card.</li>
 <li class=""><strong>Card with no data.</strong> A card now shows that it loads, or the error, in place of &quot;No cars
 yet&quot;.</li>
 <li class=""><strong>Keyboard in Log service.</strong> Escape closes the dialog, and the Tab key stays in it. The
