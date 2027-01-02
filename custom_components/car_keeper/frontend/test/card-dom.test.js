@@ -235,3 +235,95 @@ describe.each([
     expect(el.shadowRoot.textContent).toContain('Civic');
   });
 });
+
+describe('the service history of the car card', () => {
+  const config = { type: 'custom:car-keeper-car-card', car_id: 'civic' };
+  const LINE = '[data-act="history"]';
+  const OPEN = '[data-section="history"]';
+  const show = async (change = () => undefined, more = {}) => {
+    document.body.replaceChildren();
+    const state = structuredClone(GARAGE);
+    change(state);
+    const card = mount('car-keeper-car-card', { ...config, ...more }, { state });
+    await flush();
+    const tap = async () => {
+      card.$(LINE).click();
+      await flush();
+    };
+    return { ...card, state, tap };
+  };
+
+  it('is closed at the start, and a closed history has no rows', async () => {
+    const { el, $, fake } = await show((state) => {
+      for (let i = 0; i < 200; i++) state.services[`x${i}`] = { ...state.services.s1, id: `x${i}` };
+    });
+    expect($(LINE).textContent).toBe('Service history');
+    expect($(LINE).getAttribute('aria-expanded')).toBe('false');
+    expect(el.shadowRoot.querySelectorAll('[data-service]')).toHaveLength(0);
+    const calls = fake.send.mock.calls.length;
+    $(LINE).click();
+    await flush();
+    expect(el.shadowRoot.querySelectorAll('[data-service]')).toHaveLength(201);
+    expect(fake.send.mock.calls).toHaveLength(calls);
+  });
+
+  it('shows each service with the total cost, and no control', async () => {
+    const { $, tap } = await show((state) => {
+      state.services.s2 = { ...state.services.s1, id: 's2', date: '2026-05-02', items: ['gone'], notes: 'By hand' };
+    });
+    await tap();
+    const text = $(OPEN).textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('Total cost: 84.50');
+    expect(text).toContain('35,000 km · Main Street Garage · 84.50 Engine oil');
+    // The job of this service was deleted.
+    expect(text).toContain('No jobs By hand');
+    expect([...$(OPEN).querySelectorAll('[data-service]')].map((r) => r.dataset.service)).toEqual(['s2', 's1']);
+    expect($(OPEN).querySelectorAll('button, a, input, [data-act]')).toHaveLength(0);
+    expect(text).not.toContain('1HGFC2F59JA000000');
+  });
+
+  it('stays open when the state changes, until the next tap', async () => {
+    const { $, tap, fake, state } = await show();
+    await tap();
+    for (let i = 1; i <= 3; i++) {
+      state.cars.civic.odometer.value += i;
+      fake.push();
+      await flush();
+      expect($(OPEN)).not.toBeNull();
+      expect($(LINE).getAttribute('aria-expanded')).toBe('true');
+    }
+    await tap();
+    expect($(OPEN)).toBeNull();
+  });
+
+  it('escapes the text of a user', async () => {
+    const bad = '<img src=x onerror=alert(1)>';
+    const { $, tap } = await show((state) => {
+      Object.assign(state.services.s1, { shop: bad, notes: bad });
+      state.items['civic-engine_oil'].name = bad;
+    });
+    await tap();
+    expect($(OPEN).querySelector('img')).toBeNull();
+    expect($(OPEN).textContent.split(bad)).toHaveLength(4);
+  });
+
+  it('is in the part that scrolls, and a render keeps the scroll position', async () => {
+    const { $, tap, fake } = await show(undefined, { max_height: 100 });
+    await tap();
+    expect($('.ck-scroll').contains($(OPEN))).toBe(true);
+    $('.ck-scroll').scrollTop = 40;
+    fake.push();
+    await flush();
+    expect($('.ck-scroll').scrollTop).toBe(40);
+  });
+
+  it('shows for a car with no service and no job', async () => {
+    const { $, tap } = await show((state) => {
+      state.services = {};
+      state.cars.civic.summary = { item_ids: [] };
+    });
+    await tap();
+    expect($(OPEN).textContent).toContain('No services yet.');
+    expect($(OPEN).textContent).toContain('Total cost: 0.00');
+  });
+});

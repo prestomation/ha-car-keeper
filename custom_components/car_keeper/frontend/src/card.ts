@@ -1,6 +1,6 @@
 // The dashboard cards. Every user can add them. The garage card shows each car with
 // its odometer and its next job. The car card shows 1 car: it types a reading and
-// marks a job done, and has no other control. With `max_height` (pixels) the list
+// marks a job done, and shows the service history. With `max_height` (pixels) the list
 // scrolls inside the card; with no `max_height` the card grows with its content.
 // `min_height` (pixels) keeps the card at least that tall.
 import { call, type Hass, type State } from './api';
@@ -10,7 +10,7 @@ import { setLanguage, t } from './i18n';
 import { carRows, distance, itemRows, nextItem, type Rec } from './model';
 import { CARD_STYLES } from './styles';
 import { escapeHTML as e } from './utils';
-import { limitText } from './views';
+import { cardHistory, limitText } from './views';
 
 export const GARAGE_CARD_TAG = 'car-keeper-garage-card';
 export const CAR_CARD_TAG = 'car-keeper-car-card';
@@ -132,12 +132,16 @@ abstract class BaseCard extends HTMLElement {
     const root = this.shadowRoot;
     if (!root || this._press?.hold()) return;
     const typed = root.querySelector<HTMLInputElement>('[data-k="odometer"]')?.value ?? '';
+    const top = root.querySelector('.ck-scroll')?.scrollTop ?? 0;
     renderKeepFocus(root, `<style>${CARD_STYLES}</style><ha-card>${this._content()}</ha-card>`, {
       prepare: (fresh) => {
         const input = fresh.querySelector<HTMLInputElement>('[data-k="odometer"]');
         if (input) input.value = typed;
       },
     });
+    // A reading of the car makes a render too. The list stays where the user reads.
+    const list = root.querySelector('.ck-scroll');
+    if (list && list.scrollTop !== top) list.scrollTop = top;
   }
 }
 
@@ -171,6 +175,9 @@ export class CarKeeperGarageCard extends BaseCard {
 }
 
 export class CarKeeperCarCard extends BaseCard {
+  /** The service history is open. Only a tap changes this, never a render. */
+  private _historyOpen = false;
+
   setConfig(config: CardConfig): void {
     this._config = cleanConfig(config, true);
     this._render();
@@ -198,6 +205,11 @@ export class CarKeeperCarCard extends BaseCard {
     const target = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
     const car = this._car();
     if (!target || !car || !this._hass) return;
+    if (target.dataset.act === 'history') {
+      this._historyOpen = !this._historyOpen;
+      this._render();
+      return;
+    }
     try {
       if (target.dataset.act === 'odometer') {
         const raw = this.shadowRoot?.querySelector<HTMLInputElement>('[data-k="odometer"]')?.value ?? '';
@@ -245,6 +257,9 @@ export class CarKeeperCarCard extends BaseCard {
         <button class="ck-btn primary" data-act="odometer" data-k="save-odometer">${e(t('action.save'))}</button>
       </div>
       ${this._message ? `<p class="ck-muted" role="status">${e(this._message)}</p>` : ''}
-      ${jobs ? this._scroll(`<ul class="ck-list">${jobs}</ul>`) : `<div class="ck-empty">${e(t('car.no_jobs'))}</div>`}`;
+      ${this._scroll(
+        (jobs ? `<ul class="ck-list">${jobs}</ul>` : `<div class="ck-empty">${e(t('car.no_jobs'))}</div>`) +
+          cardHistory(state, car, this._historyOpen),
+      )}`;
   }
 }

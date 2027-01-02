@@ -28,6 +28,33 @@ test.describe('cards', () => {
     await context.close();
   });
 
+  test('a user who is not an admin reads the service history @responsive', async ({ browser, viewport }) => {
+    const context = await browser.newContext({ storageState: './.auth/sam.json', viewport });
+    const page = await context.newPage();
+    const card = await openCarCard(page);
+    const line = card.locator('[data-act="history"]');
+    const history = card.locator('[data-section="history"]');
+    await expect(line).toHaveAttribute('aria-expanded', 'false');
+    await expect(history).toHaveCount(0);
+    const closed = (await card.boundingBox())!.height;
+    // A finger needs a line of this height.
+    expect((await line.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await line.click();
+    await expect(history).toContainText('Main Street Garage');
+    await expect(history).toContainText('Total cost');
+    await expect(history.locator('button, a, input')).toHaveCount(0);
+    expect((await card.boundingBox())!.height).toBeGreaterThan(closed);
+    // A new reading makes a render. The history stays open.
+    const before = await odometer('civic');
+    await carKeeper('set_odometer', { car_id: 'civic', value: before + 3 });
+    await expect(card.locator('.ck-big')).toContainText((before + 3).toLocaleString('en-US'));
+    await expect(history).toBeVisible();
+    await line.click();
+    await expect(history).toHaveCount(0);
+    expect((await card.boundingBox())!.height).toBe(closed);
+    await context.close();
+  });
+
   test('a refresh keeps a typed reading, and a new unit takes it away', async ({ page }) => {
     const before = await odometer('civic');
     const card = await openCarCard(page);

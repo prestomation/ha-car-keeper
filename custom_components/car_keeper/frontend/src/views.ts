@@ -242,28 +242,43 @@ function itemsCard(state: State, car: Rec, drafts: Drafts): string {
     <p class="ck-note">${e(t('car.manual_note'))}</p></section>`;
 }
 
+/** What each view shows of a service record. The tab puts its buttons after it. */
+function serviceText(state: State, car: Rec, service: Rec): string {
+  const names = (service.items as string[])
+    .map((id) => state.items[id]?.name)
+    .filter(Boolean)
+    .join(', ');
+  const facts = [distance(service.reading, car.unit), service.shop, money(service.cost)].filter(Boolean).join(' · ');
+  return `<div class="ck-item-main">
+    <span class="ck-item-name">${e(formatDate(service.date) || service.date)}</span><span class="ck-muted">${e(facts)}</span></div>
+    <div>${e(names || t('history.no_jobs'))}</div>
+    ${service.notes ? `<div class="ck-muted">${e(service.notes)}</div>` : ''}`;
+}
+
+/** The service records of a car, the newest first. *actions* gives the buttons of a record. */
+function serviceList(state: State, car: Rec, actions: (service: Rec) => string = () => ''): string {
+  const rows = serviceRows(state, car.id).map(
+    (s) => `<li class="ck-item" data-service="${e(s.id)}">${serviceText(state, car, s)}${actions(s)}</li>`,
+  );
+  return rows.length ? `<ul class="ck-list">${rows.join('')}</ul>` : `<p class="ck-muted">${e(t('history.empty'))}</p>`;
+}
+
+const totalCost = (car: Rec): string => t('history.total', { cost: money(car.summary?.cost_total ?? 0) });
+
+/** The service history of the car card. It is read only. A closed history has no rows. */
+export function cardHistory(state: State, car: Rec, isOpen: boolean): string {
+  return `<button class="ck-history" type="button" data-act="history" data-k="history" aria-expanded="${isOpen}">${e(
+    t('car.history'),
+  )}</button>${isOpen ? `<div data-section="history"><div class="ck-muted">${e(totalCost(car))}</div>${serviceList(state, car)}</div>` : ''}`;
+}
+
 function historyCard(state: State, car: Rec): string {
-  const rows = serviceRows(state, car.id)
-    .map((s) => {
-      const names = (s.items as string[])
-        .map((id) => state.items[id]?.name)
-        .filter(Boolean)
-        .join(', ');
-      const facts = [distance(s.reading, car.unit), s.shop, money(s.cost)].filter(Boolean).join(' · ');
-      return `<li class="ck-item" data-service="${e(s.id)}"><div class="ck-item-main">
-        <span class="ck-item-name">${e(formatDate(s.date) || s.date)}</span><span class="ck-muted">${e(facts)}</span></div>
-        <div>${e(names || t('history.no_jobs'))}</div>
-        ${s.notes ? `<div class="ck-muted">${e(s.notes)}</div>` : ''}
-        <div class="ck-actions"><button class="ck-btn text danger" data-act="delete-service" data-id="${e(
-          s.id,
-        )}" data-k="delete-service-${e(s.id)}">${e(t('action.delete'))}</button></div></li>`;
-    })
-    .join('');
-  const total = car.summary?.cost_total;
+  const actions = (s: Rec): string => `<div class="ck-actions"><button class="ck-btn text danger" data-act="delete-service"
+    data-id="${e(s.id)}" data-k="delete-service-${e(s.id)}">${e(t('action.delete'))}</button></div>`;
   return `<section class="ck-card" data-section="history"><div class="ck-card-head"><h2>${e(
     t('car.history'),
-  )}</h2><span class="ck-muted">${e(t('history.total', { cost: money(total ?? 0) }))}</span></div>
-    ${rows ? `<ul class="ck-list">${rows}</ul>` : `<p class="ck-muted">${e(t('history.empty'))}</p>`}</section>`;
+  )}</h2><span class="ck-muted">${e(totalCost(car))}</span></div>
+    ${serviceList(state, car, actions)}</section>`;
 }
 
 function carCard(car: Rec, drafts: Drafts, applianceLink: string): string {
