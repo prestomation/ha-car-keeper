@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Release Notes | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Release Notes | Car Keeper"><meta data-rh="true" name="description" content="All changes to this project that a user can see are in this file. The format is based on"><meta data-rh="true" property="og:description" content="All changes to this project that a user can see are in this file. The format is based on"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-55/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Release Notes","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-55/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.26285204.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.27a6c86a.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-55/assets/js/main.3f320903.js" defer="defer"></script>
 </head>
 <body>
@@ -36,6 +36,9 @@ Such a job was due today before, so each new car was overdue. The services <code
 <li class=""><strong>Breaking: no unit option.</strong> The setup question and the <strong>Configure</strong> form for
 the distance unit of a new car are gone. Use the Settings page of the Cars tab for it. A unit
 that you selected before stays.</li>
+<li class=""><strong>Breaking: starter job settings.</strong> The service <code>set_settings</code> now keeps each starter job
+and each field that <code>templates</code> leaves out. Before, it replaced all of them. Use <code>null</code> for a
+starter job to get its built-in values again.</li>
 </ul>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="fixed">Fixed<a href="#fixed" class="hash-link" aria-label="Direct link to Fixed" title="Direct link to Fixed" translate="no">​</a></h3>
 <ul>
@@ -50,6 +53,10 @@ text in an open form. The text also stays when a save fails. If you leave the pa
 the reply, the error shows as a message.</li>
 <li class=""><strong>Unit change in open forms.</strong> If another admin changes the distance unit of a car, its
 open forms drop the typed text and say so, so no distance is saved in the wrong unit.</li>
+<li class=""><strong>Offset with no reading.</strong> <strong>Correct odometer</strong> and the service <code>correct_odometer</code> can now
+change only the offset. The save no longer takes a newer reading back.</li>
+<li class=""><strong>Settings of 2 admins.</strong> A save in Settings now sends only your changes, so it no longer
+takes back a change that another admin made before it.</li>
 <li class=""><strong>Dates near year 9999.</strong> A service with such a date no longer stops Car Keeper.</li>
 <li class=""><strong>Card with no data.</strong> A card now shows that it loads, or the error, in place of &quot;No cars
 yet&quot;.</li>
