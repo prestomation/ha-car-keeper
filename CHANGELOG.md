@@ -58,6 +58,7 @@ is the single source of truth (see `RELEASE.md`).
   have. It also takes a job with no limit, with a warning.
 - **Refresh during your work.** A refresh no longer clears a half-typed date or stops a click.
 - **Half-typed dates.** A save no longer clears a saved date when the date field is not complete.
+- **Tasks with no interval.** A job with no interval no longer gets a monthly task in Home Keeper.
 - **Unit change on the card.** A new distance unit now clears the typed reading on the car card.
 - **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
   yet".

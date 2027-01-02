@@ -71,6 +71,7 @@ ITEM_KINDS = st.sampled_from(
         {"kind": "date", "due_date": "2026-09-01"},
     ]
 )
+LIMITS = {"interval_distance", "interval_months"}
 #: The actions of the sync that can fail: the Home Keeper calls and a store write.
 PLACES = (
     UNDO,
@@ -262,6 +263,8 @@ class ReconcileMachine(RuleBasedStateMachine):
             return
         if "interval_distance" in change and not item["interval_distance"]:
             self.is_strict = False
+        if models.limit_error(item) and not change.keys() & LIMITS:
+            return
         self.state["items"][item_id], _ = models.update_item(item, change)
         if "add_task" in change:
             self.wanted[item_id] = change["add_task"]
@@ -278,6 +281,22 @@ class ReconcileMachine(RuleBasedStateMachine):
             if key == "add_task":
                 self.wanted[item_id] = value
             self.sync()
+
+    @precondition(lambda self: self.state["items"])
+    @rule(data=st.data())
+    def an_item_has_no_limit(self, data) -> None:
+        """An import can bring such a job. Its task goes off until it has a limit."""
+        item = self.state["items"][self._draw(data, self.state["items"])]
+        if item["kind"] == "date":
+            return
+        item["interval_distance"] = item["interval_months"] = None
+        self.is_strict = False
+        self.sync()
+        assert self.is_half_done or not any(
+            task.get("enabled", True)
+            for task in self.hk.listing()
+            if task["id"] == item["hk_task_id"]
+        )
 
     @precondition(lambda self: self.state["items"])
     @rule(data=st.data())

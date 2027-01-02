@@ -108,6 +108,8 @@ export function inputComplete(button: Element): boolean {
 
 /** The time for the click after a release. A touch screen sends it a moment later. */
 const CLICK_MS = 100;
+/** The longest press. A browser can keep the release event, for example for a menu. */
+const PRESS_MS = 3000;
 
 /**
  * Holds the renders while the user presses something in *root*. `hold()` says whether a
@@ -123,11 +125,13 @@ export class Press {
     private _render: () => void,
   ) {
     root.addEventListener('pointerdown', (ev) => {
-      // A press on a scroll bar has no release event.
+      // A press on a scroll bar has no release event, and a right click opens a menu.
+      if ((ev as PointerEvent).button !== 0) return;
       if ((ev.target as Element).closest('button, a, label, [data-act]')) this._start();
     });
     root.addEventListener('keydown', (ev) => {
-      if ((ev as KeyboardEvent).key === ' ' && (ev.target as Element).closest('button')) this._start();
+      const { key, repeat } = ev as KeyboardEvent;
+      if (key === ' ' && !repeat && (ev.target as Element).closest('button')) this._start();
     });
     // The click handler of the page comes after this one, so its own render can run.
     root.addEventListener('click', () => this._end(0), { capture: true });
@@ -150,6 +154,7 @@ export class Press {
     clearTimeout(this._timer);
     this._down = true;
     this._listen(true);
+    this._timer = setTimeout(() => this._end(), PRESS_MS);
   }
 
   /** The release can be outside the element, so the window hears it. */

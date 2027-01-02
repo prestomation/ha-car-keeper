@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { carKeeper } from '../ha-ws';
 import { adminState, carsTab, expect, odometer, openTab, test, trackErrors, userState } from './helpers';
 
@@ -110,6 +111,56 @@ test.describe('Cars tab', () => {
       expect(await stored()).toBe('2021-04-14');
     } finally {
       await carKeeper('update_car', { car_id: 'civic', first_registered: before });
+    }
+  });
+
+  test('a date that the user deletes part by part is empty at the save', async ({ page }) => {
+    const wipe = async (date: Locator) => {
+      await date.focus();
+      for (const key of ['Backspace', 'Tab', 'Backspace', 'Tab', 'Backspace']) await page.keyboard.press(key);
+      await expect(date).toHaveValue('');
+    };
+    const state = async () => carKeeper('get_state');
+    const before = await state();
+    await carKeeper('update_car', { car_id: 'civic', first_registered: '2021-03-14' });
+    try {
+      const tab = await openTab(page, '/car/civic');
+      await tab.locator('[data-k="edit-car"]').click();
+      await wipe(tab.locator('[data-k="car-registered"]'));
+      await tab.locator('[data-k="car-save"]').click();
+      await expect(tab.locator('[data-k="car-save"]')).toBeHidden();
+      expect.soft((await state()).cars.civic.first_registered).toBeNull();
+
+      await tab.locator('[data-k="done-civic-engine_oil"]').click();
+      await wipe(tab.locator('[data-k="log-date"]'));
+      await tab.locator('[data-k="log-save"]').click();
+      await expect.soft(tab.locator('[data-log] [role="alert"]')).toBeVisible();
+      expect.soft(Object.keys((await state()).services)).toEqual(Object.keys(before.services));
+      await page.keyboard.press('Escape');
+
+      await openTab(page, '/add');
+      await tab.locator('[data-k="add-name"]').fill('Wiped');
+      await tab.locator('[data-k="add-next"]').click();
+      await tab.locator('[data-k="add-next"]').click();
+      const due = tab.locator('[data-k^="add-date-"]').first();
+      await due.fill('2030-05-05');
+      await wipe(due);
+      await tab.locator('[data-k="add-next"]').click();
+      await expect(tab.locator('[data-k="edit-car"]')).toBeVisible();
+      const after = await state();
+      const car = Object.values<any>(after.cars).find((c) => c.name === 'Wiped');
+      const jobs = Object.values<any>(after.items).filter((i) => i.car_id === car.id);
+      expect.soft(jobs.filter((i) => i.kind === 'date')).toEqual([]);
+    } finally {
+      const first_registered = before.cars.civic.first_registered;
+      await carKeeper('update_car', { car_id: 'civic', first_registered });
+      const { cars, services } = await state();
+      for (const id of Object.keys(services)) {
+        if (!(id in before.services)) await carKeeper('delete_service', { service_id: id });
+      }
+      for (const [id, car] of Object.entries<any>(cars)) {
+        if (car.name === 'Wiped') await carKeeper('delete_car', { car_id: id });
+      }
     }
   });
 

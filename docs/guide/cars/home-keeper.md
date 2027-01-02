@@ -31,7 +31,8 @@ move it to the date of your last service, and the job follows.
 You can also select another due date for a task in Home Keeper. Car Keeper keeps that date until
 you change the interval of the job.
 
-A job that is off also turns its task in Home Keeper off. The task keeps its history.
+A job that is off, or that has no interval, also turns its task in Home Keeper off. The task
+keeps its history.
 
 If you delete the task in Home Keeper, the job stays in Car Keeper with no task.
 

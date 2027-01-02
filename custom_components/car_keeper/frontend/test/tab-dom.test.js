@@ -356,6 +356,47 @@ describe('Cars tab', () => {
     for (const id of dialog.getAttribute('aria-describedby').split(' ')) expect($(`#${id}`)).not.toBeNull();
   });
 
+  it('saves a date that the user deleted with no event', async () => {
+    const state = structuredClone(GARAGE);
+    state.cars.civic.first_registered = '2020-02-02';
+    const { fake, $, click } = mount({ state }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    $('[data-k="car-registered"]').value = '';
+    // A refresh does not bring the date back.
+    fake.push();
+    await flush();
+    expect($('[data-k="car-registered"]').value).toBe('');
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car')[0]).toMatchObject({ first_registered: null });
+    // An empty field that the user did not touch sends nothing.
+    state.cars.civic.first_registered = null;
+    fake.push();
+    await flush();
+    await click('[data-k="edit-car"]');
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car').slice(1).every((c) => !('first_registered' in c))).toBe(true);
+  });
+
+  it('logs and adds no date that the user typed and then deleted', async () => {
+    const { el, fake, $, click, type } = mount({ state: structuredClone(GARAGE) }, '/car/civic');
+    await flush();
+    await click('[data-k="done-civic-engine_oil"]');
+    $('[data-k="log-date"]').value = '';
+    await click('[data-k="log-save"]');
+    expect(fake.calls('log_service')).toEqual([]);
+    el.route = { path: '/add' };
+    await flush();
+    type('add-name', 'Wiped');
+    await click('[data-k="add-next"]');
+    await click('[data-k="add-next"]');
+    type('add-date-registration', '2030-05-05');
+    $('[data-k="add-date-registration"]').value = '';
+    await click('[data-k="add-next"]');
+    expect(fake.calls('add_car')).toHaveLength(1);
+    expect(fake.calls('add_car')[0]).not.toHaveProperty('due_dates');
+  });
+
   it('never saves a half-edited date', async () => {
     const { fake, $, click, type } = mount({ state: structuredClone(GARAGE) }, '/car/civic');
     await flush();

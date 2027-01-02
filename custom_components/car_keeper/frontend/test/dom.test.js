@@ -110,7 +110,7 @@ describe('Press', () => {
     const render = vi.fn();
     const press = new Press(root, render);
     const fire = (type, target = $('button'), init = {}) =>
-      target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, composed: true }), init));
+      target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, composed: true }), { button: 0 }, init));
     return { root, $, render, press, fire };
   }
 
@@ -128,6 +128,26 @@ describe('Press', () => {
     expect(render).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a press with no release after 3 seconds', () => {
+    const { render, press, fire, $ } = pressed();
+    fire('pointerdown');
+    expect(press.hold()).toBe(true);
+    vi.advanceTimersByTime(2000);
+    // A key that the user holds sends more events. They do not make the press longer.
+    fire('keydown', $('button'), { key: ' ', repeat: true });
+    vi.advanceTimersByTime(999);
+    expect(render).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(press.hold()).toBe(false);
+  });
+
+  it('does not hold for the menu of a right click', () => {
+    const { press, fire, $ } = pressed();
+    fire('pointerdown', $('button'), { button: 2 });
+    expect(press.hold()).toBe(false);
   });
 
   it('goes on after a press with no click', () => {

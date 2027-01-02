@@ -227,8 +227,17 @@ def base(item: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def wants_task(item: Mapping[str, Any]) -> bool:
-    """Whether *item* is on and its user wants a Home Keeper task."""
-    return bool(item.get("add_task")) and bool(item.get("enabled", True))
+    """Whether *item* is on, has a limit, and its user wants a Home Keeper task.
+
+    An import and an old document can have an interval job with no interval. It is
+    never due, so it has no task until it gets one.
+    """
+    has_limit = (
+        item.get("kind") == "date"
+        or item.get("interval_distance")
+        or item.get("interval_months")
+    )
+    return bool(item.get("add_task") and item.get("enabled", True) and has_limit)
 
 
 def desired_task(
@@ -248,7 +257,7 @@ def desired_task(
       job has no fields, and the task that it has stays as it is.
 
     A job with a distance interval and no odometer sensor gets no task until the
-    sensor is there.
+    sensor is there. A job with no limit gets none (:func:`wants_task`).
     """
     if not wants_task(item):
         return None
@@ -281,7 +290,7 @@ def desired_task(
     return {
         **fields,
         "recurrence_type": FLOATING,
-        "interval": int(months or 1),
+        "interval": int(months or 0),
         "unit": "months",
     }
 
@@ -1001,8 +1010,9 @@ def plan_tasks(
     - ``adds``: a job with ``add_task`` and no task.
     - ``binds``: a task of a job that the job does not know yet.
     - ``updates``: a task with a field that is not the field of its job, or a task of a
-      job that is off. A task that is due by mistake gets 2: Home Keeper clears the due
-      date of a task that changes its type, with no completion. *shown* is the state of
+      job that is off or has no limit. A task that is due by mistake gets 2: Home
+      Keeper clears the due date of a task that changes its type, with no completion.
+      *shown* is the state of
       the odometer sensor of each car, and *overdue* the ids of the jobs that are due.
     - ``marks``: a job whose ``hk_due`` is old, because its task has a history
       or is due now.

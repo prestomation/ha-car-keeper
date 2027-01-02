@@ -203,16 +203,35 @@ export class HomeKeeperCarsTab extends HTMLElement {
     this._render();
   }
 
+  /**
+   * Chrome sends no event when the user deletes the last part of a date. So each date
+   * field that is empty now, and was not, goes to its form before a save and a render.
+   */
+  private _takeEmptied(root: ShadowRoot): void {
+    for (const el of root.querySelectorAll<HTMLInputElement>('input[type="date"]')) {
+      if (el.value || el.validity.badInput) continue;
+      const form = el.closest<HTMLElement>('[data-form]')?.dataset.form;
+      // A draft has only the controls that the user touched. The other 2 forms have all.
+      const held = form && (this._drafts.forms[form]?.values[el.dataset.k ?? ''] ?? el.getAttribute('value'));
+      if (!form || held) this._take(el);
+    }
+  }
+
   private _onInput(ev: Event): void {
     const el = ev.target as HTMLInputElement;
     // A half-edited date reads as "", which would clear the stored date.
     if (el.validity?.badInput) return;
+    this._take(el, ev.type === 'change');
+  }
+
+  /** Put the value of the control *el* in its form. */
+  private _take(el: HTMLInputElement, isChange = false): void {
     const key = el.dataset?.k ?? '';
     const form = el.closest<HTMLElement>('[data-form]')?.dataset.form;
     if (form && key) {
       this._draft({ type: 'set', form, key, value: el.type === 'checkbox' ? el.checked : el.value });
       // The kind of a new job decides which fields the form has.
-      if (ev.type === 'change' && key === 'item-new-kind') this._render();
+      if (isChange && key === 'item-new-kind') this._render();
       return;
     }
     if (key.startsWith('log-') && this._log && el.type !== 'checkbox') {
@@ -230,7 +249,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
           ids: starterJobs(this._state, el.value, 'job').map((j) => j.id),
         });
       }
-      if (ev.type === 'change' && (fieldName === 'fuel' || fieldName === 'unit')) this._render();
+      if (isChange && (fieldName === 'fuel' || fieldName === 'unit')) this._render();
     }
   }
 
@@ -238,7 +257,10 @@ export class HomeKeeperCarsTab extends HTMLElement {
     const target = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!target || !this._state) return;
     const act = target.dataset.act ?? '';
-    if (SAVES.test(act) && !inputComplete(target)) return;
+    if (SAVES.test(act)) {
+      if (!inputComplete(target)) return;
+      if (this.shadowRoot) this._takeEmptied(this.shadowRoot);
+    }
     const id = target.dataset.id ?? '';
     const car = this._state.cars[this._route.id];
     const form = target.closest<HTMLElement>('[data-form]')?.dataset.form ?? '';
@@ -399,6 +421,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
   private _render(): void {
     const root = this.shadowRoot;
     if (!root || this._press?.hold()) return;
+    this._takeEmptied(root);
     // An open question stays open when a store change renders the view again.
     renderKeepFocus(
       root,

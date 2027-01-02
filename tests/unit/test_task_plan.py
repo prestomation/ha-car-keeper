@@ -201,6 +201,19 @@ def test_desired_task_kinds() -> None:
     }
     assert _want(_item(add_task=False)) is None
     assert _want(_item(enabled=False)) is None
+    assert _want(_item(interval_distance=None, interval_months=None)) is None
+
+
+def test_a_job_with_no_limit_has_no_task() -> None:
+    none = {"interval_distance": None, "interval_months": None}
+    assert not any(_plan([_item(**none)], []).values())
+    # A task that it has goes off, and keeps its history. A new limit turns it on.
+    plan = _plan([_item(hk_task_id="t1", **none)], [_linked()])
+    assert plan["updates"] == [{"task_id": "t1", "fields": {"enabled": False}}]
+    off = {**_linked(), "enabled": False}
+    assert not any(_plan([_item(hk_task_id="t1", **none)], [off]).values())
+    plan = _plan([_item(hk_task_id="t1")], [off])
+    assert plan["updates"][0]["fields"]["enabled"] is True
 
 
 def test_completed_at() -> None:
