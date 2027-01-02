@@ -211,3 +211,25 @@ def test_a_sensor_value_with_an_offset_and_a_unit() -> None:
     assert out.reading is not None and out.reading["value"] == 51.0
     same = r.from_entity(out.odometer, 1609.344, "m", "mi", "2026-01-03T00:00:00+00:00")
     assert same.reading is None and same.odometer["value"] == 51.0
+
+
+def test_the_time_of_a_reading_has_a_time_zone() -> None:
+    assert r.moment("2026-01-01") == dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+    # 08:00 in the zone +02:00 is before 07:00 in UTC.
+    assert r.moment("2026-01-01T08:00:00+02:00") < r.moment("2026-01-01T07:00:00+00:00")
+
+
+def test_merge_keeps_the_known_readings() -> None:
+    def row(hour: int, value: float, source: str = "entity", day: int = 1) -> dict:
+        ts = f"2026-01-{day:02d}T{hour:02d}:00:00+00:00"
+        return {"ts": ts, "value": value, "source": source, "by": None}
+
+    rows = [row(8, 100.0), row(9, 120.0, "manual")]
+    # The same reading, also with the rounding of a conversion.
+    assert r.merge(rows, row(9, 120.2, "manual")) is rows
+    assert r.merge(rows, row(9, 121.0, "manual")) == [*rows, row(9, 121.0, "manual")]
+    # Of 2 sensor readings of a day, the later one stays.
+    assert r.merge(rows, row(7, 90.0)) is rows
+    assert r.merge(rows, row(10, 130.0)) == [rows[1], row(10, 130.0)]
+    assert r.merge(rows, row(7, 90.0, day=2))[-1] == row(7, 90.0, day=2)
+    assert r.merge(rows, row(7, 90.0, "manual"))[0] == row(7, 90.0, "manual")

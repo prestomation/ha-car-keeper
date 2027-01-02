@@ -44,6 +44,9 @@ An import changes only the fields that the file has. Each other field of the rec
 such as the VIN and the plate. A car that you have keeps its distance unit, and the import
 converts each distance of the file to it.
 
+An old file does not take the odometer back. If the odometer of the car has a newer reading
+than the file, it stays. The older readings of the file go in the history of the car.
+
 If the odometer of a car reads a sensor that this Home Assistant does not have, the car
 gets a typed odometer. The import report has a warning for that car.
 

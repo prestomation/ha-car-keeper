@@ -1,7 +1,7 @@
 // The live state of the tab and the cards: it runs the refresh machine of refresh.ts
 // against the websocket API. The element gives the hass object and gets each state and
 // each error back. The rules of when to read and when to subscribe are in refresh.ts.
-import { getState, subscribe, type Hass, type State } from './api';
+import { getState, subscribe, type Hass, type HassConnection, type State } from './api';
 import { refreshIdle, refreshStart, refreshStep, type RefreshEvent, type RefreshState } from './refresh';
 
 export interface LiveHooks {
@@ -19,20 +19,34 @@ export class LiveState {
   private _unsub?: () => void;
   /** The callers that wait for a load that started after their change. */
   private _waiters: (() => void)[] = [];
+  /** The connection with the listener for a reconnect. */
+  private _heard?: HassConnection;
+  private _onReady = (): void => this._dispatch({ type: 'reconnected' });
 
   constructor(private readonly _hooks: LiveHooks) {}
 
   /** The first hass object of the element. */
   hass(): void {
     this._dispatch({ type: 'hass' });
+    this._listen();
   }
 
   connected(): void {
     this._dispatch({ type: 'connected' });
+    this._listen();
   }
 
   disconnected(): void {
     this._dispatch({ type: 'disconnected' });
+    this._heard?.removeEventListener('ready', this._onReady);
+    this._heard = undefined;
+  }
+
+  /** Hear the connection when it comes back, while the element is in the document. */
+  private _listen(): void {
+    if (this._heard || !this._machine.connected || !this._machine.hass) return;
+    this._heard = (this._hooks.hass() as Hass).connection;
+    this._heard.addEventListener('ready', this._onReady);
   }
 
   /** Read the state again, and wait for a load that started after this call. */

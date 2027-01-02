@@ -1,5 +1,6 @@
 {
   "config": {
+    "step": {},
     "abort": {
       "already_configured": "Car Keeper är redan konfigurerat.",
       "single_instance_allowed": "Car Keeper är redan konfigurerat.",

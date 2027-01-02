@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 746e5a0649aa
+source_hash: 08bb09742fbf
 ---
 
 # Cars tab and cards
@@ -71,8 +71,11 @@ most 1 `get_state` call in flight. A change during a load starts exactly 1 more 
 after it, so an older reply never overwrites a newer one. The element subscribes while it
 has `hass` and is in the document, and reads again when it comes back, as a card does
 after a view switch. When the subscription opens, the element reads once more, because a
-change before that sent no message. A fast-check model test runs random commands against
-the machine and a fake store, and checks these rules after each step.
+change before that sent no message. The websocket library opens the subscription again after a
+lost connection, but the server sends no message for the changes in between. So the element
+hears the `ready` event of the connection and reads again. fast-check model tests run random
+commands against the machine and against `LiveState` with a fake connection, and check these
+rules after each step.
 
 - `views.ts` makes the HTML of each view from the state. It is pure.
 - `model.ts` holds the rows of each view, the service data of each form and the 2 form state

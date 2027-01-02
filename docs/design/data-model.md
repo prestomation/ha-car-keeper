@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/store.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: b6638073d971
+source_hash: b19d94e5d427
 ---
 
 # Data model
@@ -111,15 +111,19 @@ that the install does not have makes a typed odometer, with a warning.
 
 - **Merge.** A key that the document does not give stays, also in `odometer` and `start`. A
   null clears only a field that can be empty (`import_export.NULLABLE`).
+- **Odometer.** The newest reading wins, by its time (`readings.is_newer`). With no time, the
+  higher value wins. So an old export never takes the odometer back. `readings.merge` adds
+  each reading that the car does not have, and the odometer follows a newer one.
 - **Unit.** A stored car keeps its unit. Each distance of the document is converted to it.
 - **Check.** Each record passes the checks of `records`. 1 error blocks the whole import, and
   the report has the path and the message of each error.
 - **Old ids.** The ids of 0.1.0b1 change as in the storage migration.
 
-Hypothesis tests prove that no import writes a record that a load must repair. They also
-prove 3 fixed points: an import of an export into an empty document gives the document, an
-import into the same document changes nothing, and an export of an import of an export is the
-first export.
+A Hypothesis model test (`tests/unit/test_import_stateful.py`) imports old exports over a
+document that changes. Property tests prove that no import writes a record that a load must
+repair, and 3 fixed points: an import of an export into an empty document gives the document,
+an import into the same document changes nothing, and an export of an import of an export is
+the first export.
 
 ## Trade-offs
 

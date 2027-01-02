@@ -75,7 +75,7 @@ def _collect(
     """
     data = dict(data)
     errors: Errors = []
-    while True:
+    for _ in range(2 * len(fixes)):
         try:
             return build(data), errors
         except CarKeeperError as err:
@@ -84,6 +84,7 @@ def _collect(
                 value = str(data[key]).strip()[: int(err.placeholders["limit"])]
             data[key] = value
             errors.append((key, err))
+    raise AssertionError("a safe value is not valid")
 
 
 def _stamp(data: Mapping[str, Any], key: str) -> str | None:

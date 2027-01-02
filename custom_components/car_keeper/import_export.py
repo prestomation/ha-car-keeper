@@ -21,7 +21,7 @@ import copy
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from . import history, models, records, templates, units
+from . import history, models, readings, records, templates, units
 from .const import UNITS
 from .models import CarKeeperError
 
@@ -301,9 +301,14 @@ class _Plan:
         )
         if self.errors(path, found):
             return False
+        if old is not None:
+            values["odometer"] = self.newest_odometer(
+                given.get("odometer") or {}, values["odometer"], old["odometer"]
+            )
         odometer = values["odometer"]
         entity_id = odometer["entity_id"]
-        if "odometer" in given and entity_id and entity_id not in self.entity_ids:
+        known = self.entity_ids | ({old["odometer"]["entity_id"]} if old else set())
+        if entity_id and entity_id not in known:
             self.problems.append(
                 _problem(
                     "warning",
@@ -315,6 +320,25 @@ class _Plan:
             values["odometer"] = {**odometer, "source": "manual", "entity_id": None}
         self.put("cars", car_id, values)
         return True
+
+    @staticmethod
+    def newest_odometer(
+        given: dict[str, Any], merged: dict[str, Any], old: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The odometer of a stored car after the import, from the newest reading.
+
+        *given* is the odometer of the document, and *merged* is *given* on top of the
+        stored odometer *old*. A document with an older reading never takes the odometer
+        back. A document with no value, or with the same reading, keeps the stored one.
+        """
+        same = {**merged, "value": old["value"], "updated": old["updated"]}
+        if "value" not in given:
+            return same
+        # The time of the stored reading is not the time of the value of the document.
+        new = {**merged, "updated": given.get("updated")}
+        if readings.is_newer(old, new):
+            return copy.deepcopy(old)
+        return merged if readings.is_newer(new, old) else same
 
     def car_of(
         self, path: str, given: dict[str, Any], old: dict[str, Any] | None
@@ -390,7 +414,7 @@ class _Plan:
             if not self.errors(path, found):
                 self.put("services", given["id"], {**values, "car_id": car["id"]})
 
-    # ── Readings: by the time, the value and the source ──────────────────────
+    # ── Readings: by the time and the source ─────────────────────────────────
 
     def add_readings(self, data: Mapping[str, Any]) -> None:
         sections = data.get("readings")
@@ -412,7 +436,7 @@ class _Plan:
             unit = self.units.get(doc_car, car["unit"])
             stored = self.state["readings"].get(car["id"]) or []
             merged = list(self.readings.get(car["id"], stored))
-            have = {(r["ts"], r["value"], r["source"]) for r in merged}
+            before = merged
             for index, raw in enumerate(rows):
                 row = raw
                 if isinstance(raw, Mapping):
@@ -424,14 +448,29 @@ class _Plan:
                     at = f"{path}[{index}]" + (f".{field}" if field else "")
                     self.add_error(at, err.key, **err.placeholders)
                     continue
-                mark = (reading["ts"], reading["value"], reading["source"])
-                new = mark not in have
+                known, merged = merged, readings.merge(merged, reading)
+                new = merged is not known
                 self.counts["readings"]["created" if new else "unchanged"] += 1
-                if new:
-                    have.add(mark)
-                    merged.append(reading)
             if merged != stored or car["id"] not in self.state["readings"]:
-                self.readings[car["id"]] = sorted(merged, key=lambda r: str(r["ts"]))
+                self.readings[car["id"]] = merged
+            if merged is not before:
+                self.follow(car, merged[-1])
+
+    def follow(self, car: dict[str, Any], last: dict[str, Any]) -> None:
+        """Move the odometer of *car* to *last*, the last reading, if that is newer."""
+        new = {
+            **car["odometer"],
+            "value": last["value"],
+            "updated": last["ts"],
+            "lower": None,
+        }
+        if not readings.is_newer(new, car["odometer"]):
+            return
+        if car["id"] not in self.writes["cars"]:
+            self.counts["cars"]["updated"] += 1
+            if car["id"] in self.ids["cars"].values():
+                self.counts["cars"]["unchanged"] -= 1
+        self.writes["cars"][car["id"]] = {**car, "odometer": new}
 
     # ── Settings ─────────────────────────────────────────────────────────────
 

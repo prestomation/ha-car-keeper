@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from . import units
@@ -182,6 +183,48 @@ def add(readings: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, A
     out.append(dict(new))
     out.sort(key=lambda r: str(r["ts"]))
     return out
+
+
+def moment(ts: Any) -> datetime:
+    """The time *ts* of a reading. A time with no time zone is in UTC."""
+    at = datetime.fromisoformat(str(ts))
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+def is_newer(new: dict[str, Any], old: dict[str, Any]) -> bool:
+    """Whether the reading of the odometer *new* is newer than the one of *old*.
+
+    If 1 of them has no time, the higher value is the newer one, because an odometer
+    only goes up.
+    """
+    if new["value"] is None or old["value"] is None:
+        return new["value"] is not None
+    if new["updated"] and old["updated"]:
+        return moment(new["updated"]) > moment(old["updated"])
+    return bool(new["value"] > old["value"])
+
+
+#: A value that was converted to the other unit and back can differ by this much.
+_ROUNDING = 0.25
+
+
+def merge(rows: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, Any]]:
+    """The list of readings with the imported reading *new*, in time order.
+
+    A reading that the list has stays as it is. Of 2 sensor readings of a day, the later
+    one stays.
+    """
+    for row in rows:
+        if (
+            (row["ts"], row["source"]) == (new["ts"], new["source"])
+            and abs(row["value"] - new["value"]) <= _ROUNDING
+        ) or (
+            row["source"] == new["source"] == ENTITY
+            and str(row["ts"])[:10] == str(new["ts"])[:10]
+            and moment(row["ts"]) >= moment(new["ts"])
+        ):
+            return rows
+    return sorted(add(rows, new), key=lambda r: moment(r["ts"]))
 
 
 def convert_odometer(odometer: dict[str, Any], old: str, new: str) -> dict[str, Any]:

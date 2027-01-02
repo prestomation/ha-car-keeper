@@ -3,6 +3,8 @@
 export interface HassConnection {
   sendMessagePromise<T>(msg: Record<string, unknown>): Promise<T>;
   subscribeMessage(cb: (msg: unknown) => void, msg: Record<string, unknown>): Promise<() => void>;
+  addEventListener(event: 'ready', cb: () => void): void;
+  removeEventListener(event: 'ready', cb: () => void): void;
 }
 
 export interface Hass {

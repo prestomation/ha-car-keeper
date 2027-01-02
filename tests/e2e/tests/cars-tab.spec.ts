@@ -66,6 +66,27 @@ test.describe('Cars tab', () => {
     await expect(tab.locator('[data-k="car-name"]')).toHaveValue('Civic');
   });
 
+  test('shows a reading that came while the connection was away', async ({ page }) => {
+    const before = await odometer('civic');
+    const tab = await openTab(page, '/car/civic');
+    const big = tab.locator('[data-section="odometer"] .ck-big');
+    await expect(big).toContainText(before.toLocaleString('en-US'));
+    // Close the websocket of Home Assistant, and hold the reconnect until the change is in.
+    await page.evaluate(() => {
+      const ha = document.querySelector('home-assistant') as any;
+      const connection = ha.hass.connection;
+      connection.suspendReconnectUntil(
+        new Promise<void>((resume) => {
+          (window as any).ckResume = resume;
+        }),
+      );
+      connection.suspend();
+    });
+    await carKeeper('set_odometer', { car_id: 'civic', value: before + 3 });
+    await page.evaluate(() => (window as any).ckResume());
+    await expect(big).toContainText((before + 3).toLocaleString('en-US'));
+  });
+
   test('sets the warning window and the due date of a date job @responsive', async ({ page }) => {
     const id = 'civic-registration';
     const old = (await adminState()).items[id];

@@ -711,6 +711,17 @@ describe('Cars tab', () => {
     expect($('[data-form="car"]')).toBeNull();
   });
 
+  it('shows a change that came while the connection was away', async () => {
+    const { el, $, fake } = mount({ state: garage() });
+    await flush();
+    fake.state.cars.civic.name = 'Changed away';
+    fake.reconnect();
+    await flush();
+    expect($('[data-car="civic"]').textContent).toContain('Changed away');
+    el.remove();
+    expect(fake.listeners()).toBe(0);
+  });
+
   it('keeps the page with an open form when a later read fails', async () => {
     let fail = false;
     const { $, click, type, fake } = mount(

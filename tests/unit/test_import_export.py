@@ -15,6 +15,7 @@ import ex.import_export as ie
 import ex.models as m
 import ex.projections as pr
 import ex.records as rec
+import ex.units as u
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -48,15 +49,21 @@ def documents(draw) -> dict:
                 "entity_id": "sensor.odo",
             }
         state["cars"][car["id"]] = car
-        state["readings"][car["id"]] = [
+        # The value of the odometer is the last reading, as the store keeps it.
+        value = car["odometer"]["value"]
+        count = 0 if value is None else draw(st.integers(1, 3))
+        rows = [
             {
                 "ts": f"2026-0{i + 1}-01T00:00:00+00:00",
-                "value": float(i * 100),
+                "value": u.round_reading(value * (i + 1) / count),
                 "source": "manual",
                 "by": None,
             }
-            for i in range(draw(st.integers(0, 3)))
+            for i in range(count)
         ]
+        state["readings"][car["id"]] = rows
+        if rows:
+            car["odometer"]["updated"] = rows[-1]["ts"]
         for i in range(draw(st.integers(0, 3))):
             item = m.build_item(
                 {
@@ -699,3 +706,124 @@ def test_the_repair_keeps_the_good_fields() -> None:
         "readings.zz",
         "settings.templates",
     ]
+
+
+# ── An old export ────────────────────────────────────────────────────────────
+
+
+def _reading(ts: str, value: float, source: str = "manual") -> dict:
+    return {"ts": ts, "value": value, "source": source, "by": None}
+
+
+def _timed(value: float, ts: str | None, rows: list[dict]) -> dict:
+    state = _garage()
+    state["cars"]["c"]["odometer"].update(value=value, updated=ts)
+    state["readings"]["c"] = rows
+    return state
+
+
+OLD = _reading("2026-01-01T08:00:00+00:00", 10000.0)
+NEW = _reading("2026-03-01T08:00:00+00:00", 12000.0)
+
+
+def test_an_old_export_does_not_take_the_odometer_back() -> None:
+    export = ie.export_document(_timed(10000.0, OLD["ts"], [OLD]), VERSION)
+    state = _timed(12000.0, NEW["ts"], [OLD, NEW])
+    state["cars"]["c"]["odometer"].update(source="entity", entity_id="sensor.odo")
+    plan = ie.plan_import(state, export, entity_ids=set(), today=TODAY)
+    assert plan["report"]["ok"] and plan["report"]["problems"] == []
+    assert ie.apply_plan(state, plan) == state
+
+
+def test_a_newer_export_moves_the_odometer_also_down() -> None:
+    down = _reading("2026-04-01T08:00:00+00:00", 9000.0, "correction")
+    newer = _timed(9000.0, down["ts"], [OLD, NEW, down])
+    plan = ie.plan_import(
+        _timed(12000.0, NEW["ts"], [OLD, NEW]),
+        ie.export_document(newer, VERSION),
+        entity_ids=set(),
+        today=TODAY,
+    )
+    out = ie.apply_plan(newer, plan)
+    assert out["cars"]["c"]["odometer"]["value"] == 9000.0
+    assert out["readings"]["c"] == [OLD, NEW, down]
+
+
+def test_a_newer_reading_with_no_odometer_moves_the_odometer() -> None:
+    state = _timed(10000.0, OLD["ts"], [OLD])
+    state["cars"]["c"]["odometer"]["lower"] = 9000.0
+    out, report = _import(state, readings={"c": [NEW]})
+    odometer = out["cars"]["c"]["odometer"]
+    assert (odometer["value"], odometer["updated"]) == (12000.0, NEW["ts"])
+    assert odometer["lower"] is None
+    assert report["counts"]["cars"] == {"created": 0, "updated": 1, "unchanged": 0}
+    # The same car in the document is counted 1 time.
+    _, report = _import(state, cars=[{"id": "c"}], readings={"c": [NEW]})
+    assert report["counts"]["cars"] == {"created": 0, "updated": 1, "unchanged": 0}
+    # An older reading goes in the list, and the odometer stays.
+    out, _ = _import(_timed(12000.0, NEW["ts"], [NEW]), readings={"c": [OLD]})
+    assert out["cars"]["c"]["odometer"]["value"] == 12000.0
+    assert out["readings"]["c"] == [OLD, NEW]
+
+
+def test_a_value_with_no_time_only_moves_the_odometer_up() -> None:
+    state = _timed(12000.0, NEW["ts"], [NEW])
+    for value, want in ((11000, 12000.0), (None, 12000.0), (13000, 13000.0)):
+        out, _ = _import(state, cars=[{"id": "c", "odometer": {"value": value}}])
+        assert out["cars"]["c"]["odometer"]["value"] == want
+    # A document with only the offset keeps the value and its time.
+    out, _ = _import(
+        state, cars=[{"id": "c", "odometer": {"offset": 5, "updated": OLD["ts"]}}]
+    )
+    old = state["cars"]["c"]["odometer"]
+    assert out["cars"]["c"]["odometer"] == {**old, "offset": 5.0}
+
+
+def test_an_export_in_km_into_the_same_car_in_miles_adds_nothing() -> None:
+    state = _timed(10000.0, OLD["ts"], [OLD])
+    state["items"]["i"]["interval_distance"] = 8047
+    export = ie.export_document(state, VERSION)
+    now = copy.deepcopy(state)
+    now["cars"]["c"].update(unit="mi", lead_distance=497)
+    now["cars"]["c"]["odometer"]["value"] = 6213.7
+    now["readings"]["c"][0]["value"] = 6213.7
+    now["items"]["i"]["interval_distance"] = 5000
+    plan = ie.plan_import(now, export, entity_ids=set(), today=TODAY)
+    out = ie.apply_plan(now, plan)
+    assert [r["value"] for r in out["readings"]["c"]] == [6213.7]
+    assert out["items"]["i"]["interval_distance"] == 5000
+    assert out["cars"]["c"]["odometer"] == now["cars"]["c"]["odometer"]
+
+
+def test_a_damaged_value_writes_nothing() -> None:
+    for data, path in (
+        ({"readings": {"c": [{"value": 5}]}}, "readings.c[0].ts"),
+        ({"readings": {"c": [{**NEW, "value": "abc"}]}}, "readings.c[0].value"),
+        (
+            {"items": [{"id": "i", "interval_distance": "abc"}]},
+            "items[0].interval_distance",
+        ),
+    ):
+        state = _garage()
+        out, report = _import(state, **data)
+        assert [p for p, _ in _paths(report)] == [path]
+        assert out == state
+
+
+@settings(max_examples=150, deadline=None)
+@given(documents(), damaged(), st.booleans())
+def test_an_import_over_a_document_is_an_error_or_readable(
+    state: dict, other: dict, old_ids: bool
+) -> None:
+    """A damaged or an old document gives an error and no write, or a good document."""
+    document = ie.export_document(other, VERSION)
+    if old_ids:
+        for car in document["data"]["cars"]:
+            car["fuel"] = "petrol"
+        for item in document["data"]["items"]:
+            item["template_id"] = "tyre_rotation"
+    plan = ie.plan_import(state, document, entity_ids={"sensor.odo"}, today=TODAY)
+    out = ie.apply_plan(state, plan)
+    assert plan["report"]["ok"] or out == state
+    assert rec.repair(out, TODAY) == (out, [])
+    pr.project_state(out, today=TODAY, tab=True, revision=1)

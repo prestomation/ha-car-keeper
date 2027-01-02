@@ -34,7 +34,8 @@ is the single source of truth (see `RELEASE.md`).
   with no change to your data. If an import broke Car Keeper before, this version starts
   again and corrects the stored record.
 - **Import over a car.** An import keeps each field that the file does not have, such as
-  the VIN. It also converts the distances to the unit of your car.
+  the VIN. It also converts the distances to the unit of your car. An old export no longer
+  takes the odometer back.
 - **Typed text in forms.** A new odometer value or a Home Keeper change no longer clears the
   text in an open form. The text also stays when a save fails.
 - **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
@@ -42,6 +43,8 @@ is the single source of truth (see `RELEASE.md`).
 - **Keyboard in Log service.** Escape closes the dialog, and the Tab key stays in it. The
   question **Delete car** now closes when you open another page.
 - **Next job of a car.** The card and the page of a car now show the same job first.
+- **Data after a reconnect.** The Cars tab and the cards now read the data again when the
+  connection to Home Assistant comes back.
 - **Event example.** The example in the guide no longer prints "None km left".
 
 ## [0.1.0b2]
