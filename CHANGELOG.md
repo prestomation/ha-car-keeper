@@ -9,14 +9,12 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Fixed
 
-- **Odometer after correction.** If you correct or delete a service with a wrong reading, the
-  odometer of the car now goes back too. An odometer that an earlier version left wrong still
-  needs **Correct odometer**.
-- **Double tap on Done.** 2 fast taps on **Done** or **Save** now log 1 service. Before, they
-  logged 2.
-- **Name in Home Keeper.** A new task or appliance from Car Keeper now shows "Managed by Car
-  Keeper" in Home Keeper. Before, it showed "Managed by {name}", and a record from an earlier
-  version still does.
+- **Odometer after correction.** Correcting or deleting a service left its wrong reading on the
+  car. Now the odometer goes back too.
+- **Double tap on Done.** 2 quick taps on **Done** or **Save** logged the service twice. Now
+  it's logged once.
+- **Name in Home Keeper.** New tasks and appliances showed "Managed by {name}". Now they show
+  "Managed by Car Keeper".
 
 ## [0.1.0b5]
 
