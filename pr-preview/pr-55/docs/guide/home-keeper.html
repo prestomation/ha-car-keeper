@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Home Keeper tasks and parts | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/guide/home-keeper"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Home Keeper tasks and parts | Car Keeper"><meta data-rh="true" name="description" content="Car Keeper does not send its own reminders. Home Keeper does: the to-do list, the"><meta data-rh="true" property="og:description" content="Car Keeper does not send its own reminders. Home Keeper does: the to-do list, the"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-55/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/guide/home-keeper"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/guide/home-keeper" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/guide/home-keeper" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home Keeper tasks and parts","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/guide/home-keeper"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-55/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.27a6c86a.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.33d9a028.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-55/assets/js/main.3f320903.js" defer="defer"></script>
 </head>
 <body>
@@ -43,7 +43,14 @@ the VIN or the plate.</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="both-ways">Both ways<a href="#both-ways" class="hash-link" aria-label="Direct link to Both ways" title="Direct link to Both ways" translate="no">​</a></h2>
 <p>A service in Car Keeper marks the task done in Home Keeper. A task done in Home Keeper
 logs a service in Car Keeper, with its date and reading. An undo in Home Keeper takes the
-job off its service.</p>
+job off its service. A change of the date, the reading, the cost or the note goes to the
+other side too.</p>
+<p>For a job that nobody did yet, Home Keeper counts the time from the day that it got the task.
+A task with only a time interval shows a first completion on the start date of the job. You can
+move it to the date of your last service, and the job follows.</p>
+<p>You can also select another due date for a task in Home Keeper. Car Keeper keeps that date until
+you change the interval of the job.</p>
+<p>A job that is off also turns its task in Home Keeper off. The task keeps its history.</p>
 <p>If you delete the task in Home Keeper, the job stays in Car Keeper with no task.</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="edit-the-job-of-a-task">Edit the job of a task<a href="#edit-the-job-of-a-task" class="hash-link" aria-label="Direct link to Edit the job of a task" title="Direct link to Edit the job of a task" translate="no">​</a></h2>
 <p>Car Keeper owns the name, the interval and the parts of each of its tasks. If you change 1
@@ -53,7 +60,12 @@ the job on the page of the car instead. Set the parts with the <code>parts</code
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="parts-and-stock">Parts and stock<a href="#parts-and-stock" class="hash-link" aria-label="Direct link to Parts and stock" title="Direct link to Parts and stock" translate="no">​</a></h2>
 <p>Add the parts of a car to its appliance in Home Keeper, such as an oil filter. Then link
 a part to a job with the <code>parts</code> field of <code>car_keeper.update_item</code>. Home Keeper takes the
-part off the stock when the job is done.</p>
+part off the stock when the job is done. A service that you logged before the job had a task
+takes no parts.</p>
+<p>A Home Keeper task takes at most 20 different parts. Car Keeper sends the first 20. If Home
+Keeper refuses the parts of a job, the services of that job wait for 1 to 2 hours. Then they go
+to Home Keeper without the new parts, and the Home Assistant log has a warning. Correct the
+stock of these parts in Home Keeper.</p>
 <p>A service can also use more parts. The <code>parts_used</code> field of <code>car_keeper.log_service</code>
 takes them off the stock.</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="remove-car-keeper">Remove Car Keeper<a href="#remove-car-keeper" class="hash-link" aria-label="Direct link to Remove Car Keeper" title="Direct link to Remove Car Keeper" translate="no">​</a></h2>
