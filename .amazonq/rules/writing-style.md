@@ -1,12 +1,12 @@
 ---
-title: Writing style (ASD-STE100)
+title: Writing style
 summary: The shared style guides, the project text rules and the glossary for Car Keeper.
 ---
 
-# Writing style (ASD-STE100)
+# Writing style
 
-All English text in this project follows ASD-STE100 Simplified Technical English (STE).
-The shared style guides hold the generic rules. This file is the project layer.
+All English text in this project follows the shared style guides. They hold the generic
+rules. This file is the project layer.
 
 ```text
 Style: prestomation/style-guides
@@ -27,6 +27,7 @@ Do not copy or pin them.
 | L1 | [oss/pull-requests.md](https://github.com/prestomation/style-guides/blob/main/oss/pull-requests.md) | R- rules for PR text and review comments |
 | L1 | [oss/issues.md](https://github.com/prestomation/style-guides/blob/main/oss/issues.md) | I- rules for issue text |
 | L1 | [oss/replies.md](https://github.com/prestomation/style-guides/blob/main/oss/replies.md) | Y- rules for replies to outside people |
+| L1 | [oss/owner-voice.md](https://github.com/prestomation/style-guides/blob/main/oss/owner-voice.md) | O- rules for text the maintainer posts |
 
 A rule ID is stable. If the shared repo removes a rule, its `removed.md` gives the ID.
 The changelog rules of this project are in [changelog-and-release.md](changelog-and-release.md).
@@ -38,9 +39,10 @@ The PR body layout and the issue rules are in [pr-workflow.md](pr-workflow.md).
 
 ## Scope
 
-STE applies to user docs (`README.md`, `CHANGELOG.md`, `docs/`, `website/docs/intro.md`),
-user-facing strings (`strings.json`, `services.yaml`, `locales/en.json`, logs and
-exceptions), code comments, PR text, review replies and chat replies.
+These rules apply to user docs (`README.md`, `CHANGELOG.md`, `docs/`,
+`website/docs/intro.md`), user-facing strings (`strings.json`, `services.yaml`,
+`locales/en.json`, logs and exceptions), code comments, PR text, review replies and chat
+replies.
 
 - Other locales are translations (D-10). The key checks are in
   [testing.md](testing.md#translations).
@@ -57,7 +59,8 @@ exceptions), code comments, PR text, review replies and chat replies.
   life.
 - **V-03 verbs.** The software does not carry, learn or refuse. It supports, stores, reads,
   writes, adds, removes and marks.
-- **T-04 to T-10 are strict** for `CHANGELOG.md` and all user documentation.
+- **T-04.** The ban on "not X but Y" and other contrast formulas stays in all text, no exception.
+- **T-05 to T-10 are strict** for `CHANGELOG.md` and all user documentation.
 
 ## Vale
 
@@ -66,11 +69,10 @@ exceptions), code comments, PR text, review replies and chat replies.
   shared repo.
 - `styles/Project/` holds only the words of this project for V-03. Put a generic token in
   the shared `STE` style. Put a project noun here.
-- If STE and `ai-tells` disagree, STE wins. Disable the Vale rule for that line with an
-  inline comment.
-- Vale reads a whole list as one block, and its regexes cross sentence ends. Keep
-  commas out of list items. Do not start 2 sentences in a row with the same word, or
-  `StackedAnaphora` fires.
+- If the `STE` Vale style and `ai-tells` disagree, `STE` wins. Disable the Vale rule for
+  that line with an inline comment.
+- Vale reads a whole list as one block, and its regexes cross sentence ends. Do not start
+  2 sentences in a row with the same word, or `StackedAnaphora` fires.
 - Do not start a list item with a bold noun phrase and a colon, such as
   "**The dashboard card**: ...". `LabelAndExplain` fires on "The X:" and "A X:".
   A bold UI name with no article, such as "**Two-way sync**: turn this off", is

@@ -14,7 +14,7 @@ in the rules files below. Read the file for your topic before you change code or
 
 | Topic | File |
 |---|---|
-| Writing style (STE100): project layer and glossary | [writing-style.md](.amazonq/rules/writing-style.md) |
+| Writing style: project layer and glossary | [writing-style.md](.amazonq/rules/writing-style.md) |
 | Branches, reviews, screenshots, walkthrough, user docs | [pr-workflow.md](.amazonq/rules/pr-workflow.md) |
 | CHANGELOG, betas, releases, issues | [changelog-and-release.md](.amazonq/rules/changelog-and-release.md) |
 | Test tiers, test rules, fixtures, translations | [testing.md](.amazonq/rules/testing.md) |
@@ -47,8 +47,8 @@ in the rules files below. Read the file for your topic before you change code or
 
 ### Writing
 
-- **All English text follows ASD-STE100.** Docs, strings, comments, PR text and chat
-  replies. `Style: prestomation/style-guides`. Read `base/` and `oss/` on `main` at
+- **All English text follows the shared style guides.** Docs, strings, comments, PR text
+  and chat replies. `Style: prestomation/style-guides`. Read `base/` and `oss/` on `main` at
   <https://github.com/prestomation/style-guides>, then the project layer in
   [writing-style.md](.amazonq/rules/writing-style.md), before you write prose.
 

@@ -145,7 +145,6 @@ bash ci/test-mutation-frontend.sh          # Stryker, changed line ranges only
   in each edited file with `origin/main`, not only the lines you touched.
 - **`lint.yml` holds the only vale version.** `ci/setup-ci-deps.sh` reads it, so a local run
   uses the vale of CI. An old vale misses errors: compare `vale --version` with the pin.
-  Keep at most 1 comma in a bullet after a modal or a pronoun, or `VerbTricolon` can fire.
 - Run `vale sync && vale <paths>` locally. Disable an accepted false positive in
   `.vale.ini` (`ai-tells.RuleName = NO`) or inline with `<!-- vale ai-tells.RuleName = NO -->`.
   Use the same form for the other styles, such as `STE.Personification = NO`.
