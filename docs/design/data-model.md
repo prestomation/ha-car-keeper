@@ -71,7 +71,7 @@ value of the wrong type with the empty value. Storage minor version 2 runs
   `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `guess`
   is a reading that Car Keeper chose. `open` and `was` are there while a call to Home Keeper
   runs, or after its reply was lost. `stale` is an old reading on a task that is no usage task
-  now. `reading_filled` marks such a reading in a service.
+  now. `reading_filled` in a service marks a reading that Car Keeper chose.
 
 ### The store
 
