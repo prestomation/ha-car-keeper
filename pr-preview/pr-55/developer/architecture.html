@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Architecture | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/developer/architecture"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-developer-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-developer-current"><meta data-rh="true" property="og:title" content="Architecture | Car Keeper"><meta data-rh="true" name="description" content="Car Keeper is a Home Assistant integration (domain car_keeper) for the maintenance of the"><meta data-rh="true" property="og:description" content="Car Keeper is a Home Assistant integration (domain car_keeper) for the maintenance of the"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-55/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/developer/architecture"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/developer/architecture" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/developer/architecture" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Architecture","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/developer/architecture"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-55/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.53121b80.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.07eeda43.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-55/assets/js/main.3f320903.js" defer="defer"></script>
 </head>
 <body>
@@ -109,8 +109,9 @@ services, the cards and the entities still work.</li>
 <li class="">Make the coordinator and store it as <code>entry.runtime_data</code>.</li>
 <li class="">Register the static path, the card resource and the websocket commands.</li>
 <li class="">Forward the platforms and register the services.</li>
-<li class="">Start the odometer follower and the due check, which runs after each change and each
-hour.</li>
+<li class="">Start the odometer follower and the due check. It runs after each change, each hour, at
+local midnight and after a change of the time zone. With a new date, the entities and the
+open views show the new days left, without a store write.</li>
 <li class="">Start the Home Keeper sync and the preset sync (<code>hk_presets.PresetSync</code>), then
 <code>home_keeper.HomeKeeperLink</code>. The link adds the tab and the companion row, or shows a
 repair issue.</li>
