@@ -502,6 +502,18 @@ async def test_an_old_note_does_not_undo_a_correction(world) -> None:
     assert entry["cost"] == 45 and entry["ts"][:10] == _day(-12)
 
 
+async def test_2_undos_of_1_task_at_the_same_time(world) -> None:
+    job = await world.job(interval_months=6)
+    old, new = await world.log(job, date=_day(-40)), await world.log(job)
+    task_id = world.task(job)["id"]
+    stamps = [world.entry_of(s, job)["ts"] for s in (old, new)]
+    # The 2 events come in 1 turn of the event loop.
+    for ts in stamps:
+        world.model.delete_completion(task_id, ts)
+    await world.settle()
+    assert world.store.state["services"] == {}
+
+
 # ── 9. The unit of a car ─────────────────────────────────────────────────────
 
 

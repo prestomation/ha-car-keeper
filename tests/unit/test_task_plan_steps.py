@@ -606,3 +606,8 @@ def test_a_change_that_waits_wins() -> None:
     state, service = _guessed(edit=True)
     data = {**DATA, "cost": 1.0, "note": "N"}
     assert tp.service_changes(state, service, "i", data, TZ) == {}
+
+
+def test_a_time_of_logging_with_no_zone_gets_the_zone_of_home_assistant() -> None:
+    service = _service(date="2026-02-01", logged="2026-02-01T09:00:00")
+    assert tp.completed_at(service, TZ) == "2026-02-01T09:00:00+01:00"

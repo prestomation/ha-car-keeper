@@ -95,7 +95,9 @@ class HistoryMachine(RuleBasedStateMachine):
             old, {"date": date, "items": jobs}, CAR, self.items, "2026-06-01"
         )
         new["parts_used"] = parts
-        assert set(changed) <= {"date", "items"}
+        # A reading that Car Keeper filled in goes with the old date.
+        is_filled = "reading_filled" in old and date != old["date"]
+        assert set(changed) - {"date", "items"} == ({"reading"} if is_filled else set())
         self.store[service_id] = new
         self._move(old["parts_used"], parts)
         self._refresh()

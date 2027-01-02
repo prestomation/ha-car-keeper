@@ -372,7 +372,9 @@ def completed_at(service: Mapping[str, Any], tz: dt.tzinfo) -> str:
     """
     logged = str(service.get("logged") or "")
     if logged[:10] == service["date"]:
-        return dt.datetime.fromisoformat(logged).isoformat()
+        when = dt.datetime.fromisoformat(logged)
+        # An import can hold a time with no zone.
+        return when.replace(tzinfo=when.tzinfo or tz).isoformat()
     return _noon(service["date"], tz)
 
 

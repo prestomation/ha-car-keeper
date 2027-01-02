@@ -151,7 +151,7 @@ class HomeKeeperSync:
         # The completions ``(task_id, instant)`` that the sync moves or edits now.
         self._own: set[tuple[str, str]] = set()
         # The completions that Home Keeper undid in this turn of the loop.
-        self._undone: dict[str, str] = {}
+        self._undone: dict[str, list[str]] = {}
         # The links to a part that is gone that the log has.
         self._missing: set[tuple[str, str]] = set()
         #: The number of passes that ran. The tests read it.
@@ -634,9 +634,10 @@ class HomeKeeperSync:
             return
         task_id = str(data.get("task_id"))
         completion = {"task_id": task_id, "ts": str(data.get("completed_at"))}
-        old_ts = self._undone.pop(task_id, None)
-        if old_ts is not None:
-            held = task_plan.holder(self._store.state, task_id, old_ts)
+        undone = self._undone.get(task_id)
+        if undone:
+            # A move sends its undo immediately before this event.
+            held = task_plan.holder(self._store.state, task_id, undone.pop())
             if held is not None:
                 service, item_id = held
                 self._background(
@@ -698,15 +699,18 @@ class HomeKeeperSync:
         if self._is_own(event, ts):
             return
         task_id = str(event.data.get("task_id"))
-        self._undone[task_id] = ts
+        self._undone.setdefault(task_id, []).append(ts)
         self._background(self._undo(task_id, ts), "undo")
 
     async def _undo(self, task_id: str, ts: str) -> None:
         """Take the job off its service, if the undo is not the first half of a move."""
         # Home Keeper sends the 2 events of a move with no wait between them.
         await asyncio.sleep(0)
-        if self._undone.get(task_id) == ts:
-            del self._undone[task_id]
+        undone = self._undone.get(task_id) or []
+        if ts in undone:
+            undone.remove(ts)
+            if not undone:
+                del self._undone[task_id]
             await self._store.remove_completion(task_id, ts)
 
     @callback

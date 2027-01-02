@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/task_plan.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 6230b8fcaa56
+source_hash: 3c3cd7c39487
 ---
 
 # Home Keeper link
