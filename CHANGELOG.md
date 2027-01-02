@@ -9,11 +9,12 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Service record editor](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
-  An admin can now correct each past service in the Cars tab.
-- **[Job parts list](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
-  Select the parts that a job uses, such as an oil filter. Each **Done** then takes them from
-  the stock in Home Keeper.
+- **[Service record editor](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** To
+  correct a past service, such as a wrong cost or date, you had to call
+  `car_keeper.update_service`. Now an admin can edit each past service in the Cars tab.
+- **[Job parts list](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** To take
+  parts from the Home Keeper stock when a job is done, you had to add them with a service call.
+  Now you select them in the form of the job, and each **Done** takes them from the stock.
 
 ## [0.1.0b5]
 
