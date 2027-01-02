@@ -419,11 +419,6 @@ def is_start(item: Mapping[str, Any], ts: Any, tz: dt.tzinfo) -> bool:
     )
 
 
-def _has_start(item: Mapping[str, Any], fields: Mapping[str, Any]) -> bool:
-    """Whether a task with these *fields* can have a completion for the start."""
-    return _is_timed(fields) or bool((item.get("start") or {}).get("done"))
-
-
 def _is_timed(want: Mapping[str, Any]) -> bool:
     """Whether Home Keeper counts a time interval from the last completion."""
     return want["recurrence_type"] == FLOATING or bool(
@@ -641,7 +636,7 @@ class _Plan:
         is_replay = _is_replay(service, task)
         taken = self.taken(task["id"])
         there = _completion_times(task)
-        if not is_replay and _has_start(item, task):
+        if not is_replay:
             # The completion for the start of the job is not the one of a new service.
             there = {
                 k: v for k, v in there.items() if k not in self._starts(item, task)
@@ -809,7 +804,7 @@ class _Plan:
         stays, and a task that does not have it gets it.
         """
         start = item.get("start") or {}
-        if task["id"] in self.pending or not _has_start(item, want):
+        if task["id"] in self.pending:
             return
         taken = self.taken(task["id"])
         there = _completions(task)

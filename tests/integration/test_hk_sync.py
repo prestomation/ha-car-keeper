@@ -124,6 +124,8 @@ def test_the_sync_with_the_real_home_keeper(api):
         assert oil["sensor"]["attribute"] == "reading"
         assert oil["sensor"]["baseline"] == 30000
         assert oil["sensor"]["also_every"]["unit"] == "months"
+        # Nobody did the job yet, so Home Keeper does not say that it was done.
+        assert not oil.get("completions")
         assert by_name["Sync wipers"]["recurrence_type"] == "floating"
         assert by_name["Sync plates"]["recurrence_type"] == "one-off"
         assert oil["managed_by"]["integration"] == CK
@@ -135,12 +137,9 @@ def test_the_sync_with_the_real_home_keeper(api):
             {"car_id": car_id, "items": [job["id"]], "reading": 31000, "cost": 20},
         )["service"]
 
-        (seed,) = oil["completions"]
-
         def _completions() -> list[dict]:
             task = next(t for t in _ours(api, "tasks", car_id) if t["id"] == oil["id"])
-            # 1 completion stands for the start of the job. Its time limit needs it.
-            return [c for c in task.get("completions") or [] if c["ts"] != seed["ts"]]
+            return task.get("completions") or []
 
         (done,) = _wait(_completions)
         assert done.get("reading") == 31000 and done.get("cost") == 20
