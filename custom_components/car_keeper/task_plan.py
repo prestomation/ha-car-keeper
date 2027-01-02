@@ -957,7 +957,10 @@ class _Plan:
         # did not reach Car Keeper yet. Leave it.
         if latest not in taken or latest < max(skips, default=""):
             return
-        other = (dt.date.fromisoformat(due) + dt.timedelta(days=1)).isoformat()
+        day = dt.date.fromisoformat(due)
+        # The last date of the calendar has no next day.
+        step_by = dt.timedelta(days=-1 if day == dt.date.max else 1)
+        other = (day + step_by).isoformat()
         self.steps["arms"] += [{"task_id": task["id"], "fields": {"due": other}}, step]
 
 

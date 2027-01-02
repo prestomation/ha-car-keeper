@@ -628,6 +628,13 @@ def test_a_date_job_with_no_next_date() -> None:
 # ── A completion that a Home Keeper user changes ─────────────────────────────
 
 
+def test_the_last_date_is_a_due_date_too() -> None:
+    """A user can give 9999-12-31 for a date with no end. No later date is possible."""
+    last = "9999-12-31"
+    done = [{"ts": TS, "cost": 80.0}]
+    assert _date_job(due=last, limit=last, completions=done) == ["9999-12-30", last]
+
+
 def _state(**service):
     held = {"i": {"task_id": "t1", "ts": TS}}
     return {

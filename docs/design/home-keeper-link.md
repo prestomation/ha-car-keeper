@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/sync_steps.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 107b7cf2fe19
+source_hash: e4be0e84fb24
 ---
 
 # Home Keeper link
