@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Define la unidad de distancia de un coche nuevo. Cada coche puede tener su propia unidad.",
-        "data": {
-          "unit": "Unidad de distancia"
-        },
-        "data_description": {
-          "unit": "Kilómetros o millas."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper ya está configurado.",
       "single_instance_allowed": "Car Keeper ya está configurado.",
       "home_keeper_missing": "Car Keeper necesita Home Keeper. Instala Home Keeper desde HACS, reinicia Home Assistant y vuelve a añadir Car Keeper. Pasos de instalación: {url}",
       "home_keeper_not_set_up": "Añade primero la integración Home Keeper.",
       "home_keeper_too_old": "Actualiza Home Keeper a la versión {version} o posterior."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Opciones de Car Keeper",
-        "data": {
-          "unit": "Unidad de distancia"
-        },
-        "data_description": {
-          "unit": "La unidad de un coche nuevo. Un coche que ya añadiste mantiene su unidad."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Refrigerante",
         "spark_plugs": "Bujías",
         "adblue": "Recarga de AdBlue",
+        "timing_belt": "Correa de distribución",
+        "transmission_oil": "Aceite de la caja de cambios",
         "registration": "Matriculación",
         "insurance": "Seguro",
         "inspection": "Inspección técnica"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "El cuentakilómetros de {car} ha bajado",
-      "description": "El sensor del cuentakilómetros de {car} informó {value} {unit} 2 veces, por debajo de la última lectura de {current} {unit}. Car Keeper mantiene la última lectura. Si el sensor es erróneo, corrige el sensor. Si el coche tiene un cuadro de instrumentos nuevo, corrige el cuentakilómetros del coche y define un desplazamiento."
+      "description": "El sensor del cuentakilómetros de {car} informó {value} {unit} 2 veces, por debajo de la última lectura de {current} {unit}. Car Keeper mantiene la última lectura. Si el sensor es erróneo, corrige el sensor. Si el coche tiene un cuadro de instrumentos nuevo, abre el coche en la pestaña Coches, selecciona «Corregir cuentakilómetros» y define un desplazamiento."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Fechas de vencimiento",
-          "description": "La fecha de vencimiento de cada trabajo inicial con fecha, por su ID."
+          "description": "La fecha de vencimiento de cada trabajo inicial con fecha, por su ID. Si falta la fecha, el trabajo no se añade."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Fechas de vencimiento",
-          "description": "La fecha de vencimiento de cada trabajo inicial con fecha, por su ID."
+          "description": "La fecha de vencimiento de cada trabajo inicial con fecha, por su ID. Si falta la fecha, el trabajo no se añade."
         }
       }
     },

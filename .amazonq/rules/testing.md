@@ -59,7 +59,7 @@ Run the cheapest tier first.
   loop. It ignores Home Assistant's own blocking work. A blocking function goes through
   `hass.async_add_executor_job`. The unit tier has no event loop, so it has no such check.
 - **`tests/integration/test_surfaces.py` touches each surface once**: diagnostics, every
-  config and options flow step and every service. A new service needs a call there, or an
+  config flow step and every service. A new service needs a call there, or an
   entry in `VALIDATION_ONLY`.
 - **The container runs in Python dev mode** (`docker-compose.yml`). The last step of each
   `integration.yml` lane runs `python ci/check-ha-log.py --domain car_keeper` on the

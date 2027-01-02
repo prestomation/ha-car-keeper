@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: bc6bfde81a77
+source_hash: 746e5a0649aa
 ---
 
 # Cars tab and cards
@@ -52,9 +52,9 @@ pushes, and closing the Log dialog or deleting a car replaces.
 | Path | View |
 |---|---|
 | `/` | The garage: a tile for each car with its status and its next job. |
-| `/car/<id>` | 1 car: odometer, jobs, service history, car details. An unknown id shows the gone notice. |
+| `/car/<id>` | 1 car: the odometer and its correction, jobs, service history, car details. An unknown id shows the gone notice. |
 | `/car/<id>/log` | The car with the Log service dialog open. It is the only dialog with a URL. |
-| `/add` | Add car, in 3 steps: details, odometer, starter jobs. |
+| `/add` | Add car, in 3 steps: details, odometer, starter jobs with the due dates. |
 | `/settings` | The unit of a new car, the starter job overrides, and the car presets in Home Keeper with their status ([presets](presets.md)). |
 
 `utils.parseRoute` reads the path, and `utils.buildPath` writes it. The filters of a view
@@ -75,15 +75,34 @@ change before that sent no message. A fast-check model test runs random commands
 the machine and a fake store, and checks these rules after each step.
 
 - `views.ts` makes the HTML of each view from the state. It is pure.
-- `model.ts` holds the rows of each view and the 2 form state machines, Log service
-  (`logReduce`) and Add car (`addReduce`). fast-check model tests run random action lists
-  against each reducer and a small model.
+- `model.ts` holds the rows of each view, the service data of each form and the 2 form state
+  machines, Log service (`logReduce`) and Add car (`addReduce`). fast-check model tests run
+  random action lists against each reducer and a small model.
 - `dialog.confirmDestructive` asks before each delete. A store change during the question
   keeps the dialog open. The confirm button names the action, Cancel has the focus, and
   Tab and Escape follow the confirm dialog of Home Keeper. A car delete shows the count of
   its jobs and service records (`model.carRecordCounts`).
+- The Log service dialog has the same keys (`dialog.dialogKey`). It takes the focus when it
+  opens, and the button that opened it gets the focus back. A route change and a removed tab
+  end an open question (`dialog.closeQuestion`).
 - The link to the appliance shows only for a path of Home Assistant (`views.safeLink`).
 - Each control has a `data-k`, so a render keeps the focus, the caret and the typed text.
+
+### Open forms
+
+`drafts.draftsStep` is the pure state of the forms of a car, a job, the odometer and the
+settings. A draft holds only the touched controls. `drafts.shown` puts them on top of the
+stored record, so a sensor reading or a sync write never takes typed text away.
+
+- A save sends only the touched controls, except for the settings, which are 1 value.
+- The draft ends when the save and the next read are done. A failed save keeps it, with the
+  error in the form. Text typed after the save started stays.
+- A reply to a closed form changes nothing. Another page ends each draft. The Log service
+  dialog is on the same page.
+- The warning window is behind **Advanced** in the forms of a car and of a job.
+
+A fast-check model test runs typing, store updates, navigation, saves, failures and late
+replies in random order.
 
 ### The cards
 
@@ -91,7 +110,8 @@ The garage card shows each car with its odometer, its status and its next job. T
 (`car_id`) shows 1 car and its jobs. It types a reading and marks a job done, and has no
 other control. `max_height` is a number of pixels: above it, the list scrolls inside the
 card. `min_height` is a number of pixels too, and keeps the card at least that tall. It is
-not above `max_height`. `cleanConfig` in `card.ts` checks the config.
+not above `max_height`. `cleanConfig` in `card.ts` checks the config. With no state yet, a
+card shows the loading text or the error of the read. A later error shows above the content.
 
 ### Text and style
 

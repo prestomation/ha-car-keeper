@@ -213,14 +213,18 @@ def _clean(data: dict[str, Any], *drop: str) -> dict[str, Any]:
 
 
 async def _add_car(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
+    starter = data.get("starter_jobs") or []
     car = await ctx.store.add_car(
         _clean(data, "starter_jobs", "due_dates"),
-        starter=data.get("starter_jobs") or (),
+        starter=starter,
         names=_names(ctx.hass),
         due_dates=data.get("due_dates"),
         by=ctx.actor.user_id,
     )
-    return {"car": ctx.car_reply(car["id"])}
+    return {
+        "car": ctx.car_reply(car["id"]),
+        "left_out": templates.left_out(starter, data.get("due_dates")),
+    }
 
 
 async def _update_car(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
@@ -262,13 +266,17 @@ async def _delete_item(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _apply_templates(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
+    starter = list(data["starter_jobs"])
     items = await ctx.store.apply_templates(
         data["car_id"],
-        list(data["starter_jobs"]),
+        starter,
         names=_names(ctx.hass),
         due_dates=data.get("due_dates"),
     )
-    return {"items": [ctx.item_reply(i["id"]) for i in items]}
+    return {
+        "items": [ctx.item_reply(i["id"]) for i in items],
+        "left_out": templates.left_out(starter, data.get("due_dates")),
+    }
 
 
 async def _log_service(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
@@ -315,7 +323,7 @@ def _problem_text(hass: HomeAssistant, problem: dict[str, Any]) -> dict[str, Any
 async def _import_data(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
     entity_ids = {state.entity_id for state in ctx.hass.states.async_all()}
     plan = import_export.plan_import(
-        ctx.store.state, data["document"], entity_ids=entity_ids
+        ctx.store.state, data["document"], entity_ids=entity_ids, today=today()
     )
     report = plan["report"]
     if report["ok"] and not data["dry_run"]:

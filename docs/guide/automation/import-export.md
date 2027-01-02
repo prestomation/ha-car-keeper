@@ -40,9 +40,15 @@ An import adds a record, or updates the record that it matches. It never deletes
 | Car | The id, then the VIN, then the name. |
 | Job | The id, then the car and the name. |
 
+An import changes only the fields that the file has. Each other field of the record stays,
+such as the VIN and the plate. A car that you have keeps its distance unit, and the import
+converts each distance of the file to it.
+
 If the odometer of a car reads a sensor that this Home Assistant does not have, the car
-gets a typed odometer. The import report has a warning for that car. If a record has an error,
-the import stops and writes no change.
+gets a typed odometer. The import report has a warning for that car.
+
+Car Keeper checks each record of the file with the same rules as the Cars tab. For a record with an error, the report names the
+field. The import then writes no change.
 
 An import of an export into the same Home Assistant changes no record.
 

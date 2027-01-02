@@ -25,7 +25,7 @@
         "domain": "car_keeper",
         "title": "Car Keeper",
         "data": {},
-        "options": {"unit": "km"},
+        "options": {},
         "pref_disable_new_entities": false,
         "pref_disable_polling": false,
         "source": "user",

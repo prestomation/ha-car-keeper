@@ -18,6 +18,7 @@ import uuid
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -29,6 +30,7 @@ from . import (
     models,
     projections,
     readings,
+    records,
     templates,
     units,
 )
@@ -51,6 +53,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
+    UNIT_MI,
     UNITS,
 )
 from .models import CarKeeperError
@@ -106,12 +109,29 @@ class CarStore:
             hass, STORAGE_VERSION, STORAGE_KEY, minor_version=STORAGE_MINOR_VERSION
         )
         self.state: dict[str, Any] = models.empty_state()
+        #: True until the first save: there is no storage file.
+        self.fresh = True
         self.revision = 0
         self._listeners: list[Callable[[], None]] = []
 
     async def load(self) -> None:
-        """Load the document, or start an empty one."""
-        self.state = models.normalize_state(await self._storage.async_load())
+        """Load the document, or start an empty one.
+
+        The unit of a new car starts from the unit system of Home Assistant.
+
+        A record that is not valid gets safe values (``records.repair``), so it never
+        stops a read. The next save writes them.
+        """
+        data = await self._storage.async_load()
+        self.fresh = data is None
+        self.state, repaired = records.repair(models.normalize_state(data), today())
+        if self.fresh and self.hass.config.units.length_unit == UnitOfLength.MILES:
+            self.state["settings"]["unit"] = UNIT_MI
+        if repaired:
+            _LOGGER.warning(
+                "Car Keeper corrected stored values that were not valid: %s",
+                ", ".join(repaired),
+            )
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -199,7 +219,6 @@ class CarStore:
                 overrides=self.state["settings"]["templates"],
                 names=names or {},
                 due_dates=due_dates,
-                today=day,
             )
         fired: list[Event] = [(EVENT_CAR_ADDED, events.car_event_data(car, origin))]
         new_items = []
@@ -426,7 +445,6 @@ class CarStore:
             overrides=self.state["settings"]["templates"],
             names=names,
             due_dates=due_dates,
-            today=day,
         )
         new = [
             models.build_item(

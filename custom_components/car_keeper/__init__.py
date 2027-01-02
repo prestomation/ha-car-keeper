@@ -34,7 +34,15 @@ from . import (
     websocket_api,
 )
 from .api_surface import SERVICE_NAMES
-from .const import DOMAIN, DUE_CHECK_INTERVAL_S, PLATFORMS, SIGNAL_STORE_CHANGED
+from .const import (
+    CONF_UNIT,
+    DOMAIN,
+    DUE_CHECK_INTERVAL_S,
+    PLATFORMS,
+    SIGNAL_STORE_CHANGED,
+    UNIT_KM,
+    UNITS,
+)
 from .coordinator import CarCoordinator
 from .odometer import OdometerFollower
 from .services import async_register_services
@@ -52,11 +60,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def _adopt_unit_option(
+    hass: HomeAssistant, entry: CarKeeperConfigEntry, store: CarStore
+) -> None:
+    """Move the unit in the entry options of 0.1.0b2 and before to the settings.
+
+    The option had no effect there. The settings had km at the start, also for a user
+    who chose miles. So the option wins over km and over the start value of a new store,
+    and a unit that an admin set in the tab stays. The settings are saved first, so a
+    failed save keeps the option.
+    """
+    if CONF_UNIT not in entry.options:
+        return
+    unit = entry.options[CONF_UNIT]
+    if unit in UNITS and (store.fresh or store.state["settings"]["unit"] == UNIT_KM):
+        await store.set_settings({"unit": unit})
+    options = {k: v for k, v in entry.options.items() if k != CONF_UNIT}
+    hass.config_entries.async_update_entry(entry, options=options)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: CarKeeperConfigEntry) -> bool:
     """Set up Car Keeper from its config entry."""
     await hass.async_add_executor_job(backend_i18n.preload)
     store = CarStore(hass)
     await store.load()
+    await _adopt_unit_option(hass, entry, store)
 
     coordinator = CarCoordinator(hass, entry, store)
     await coordinator.async_config_entry_first_refresh()

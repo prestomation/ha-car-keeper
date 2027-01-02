@@ -439,6 +439,8 @@ apply_templates:
             - "coolant"
             - "spark_plugs"
             - "adblue"
+            - "timing_belt"
+            - "transmission_oil"
             - "registration"
             - "insurance"
             - "inspection"

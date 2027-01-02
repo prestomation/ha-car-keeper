@@ -1,38 +1,39 @@
-"""Component tests: the config flow and the options flow."""
+"""Component tests: the config flow, and the unit of a new car."""
 
 from __future__ import annotations
 
+import pytest
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 
+from custom_components.car_keeper import const
 from custom_components.car_keeper.const import DOMAIN
 
 
-async def test_user_flow_creates_the_entry(hass, persons, hk_entry) -> None:
-    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
-
-    hass.config.units = US_CUSTOMARY_SYSTEM
+async def _add(hass):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    assert result["type"] is FlowResultType.FORM
-    schema = result["data_schema"].schema
-    default = next(k for k in schema if str(k) == "unit").default()
-    assert default == "mi"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"unit": "km"}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["options"] == {"unit": "km"}
-    assert result["title"] == "Car Keeper"
+    await hass.async_block_till_done()
+    return result["result"]
 
 
-async def test_user_flow_defaults_to_km_for_metric(hass, persons, hk_entry) -> None:
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    schema = result["data_schema"].schema
-    assert next(k for k in schema if str(k) == "unit").default() == "km"
+@pytest.mark.parametrize(
+    ("units", "unit"), [(METRIC_SYSTEM, "km"), (US_CUSTOMARY_SYSTEM, "mi")]
+)
+async def test_the_flow_asks_no_question(
+    hass, persons, hk_entry, call, units, unit
+) -> None:
+    """A new car starts with the unit of Home Assistant."""
+    hass.config.units = units
+    entry = await _add(hass)
+    assert entry.title == "Car Keeper"
+    assert entry.data == {} and entry.options == {}
+    assert not entry.supports_options
+    car = (await call("add_car", {"name": "Civic"}))["car"]
+    assert car["unit"] == unit
 
 
 async def test_single_instance(hass, setup_entry) -> None:
@@ -43,18 +44,45 @@ async def test_single_instance(hass, setup_entry) -> None:
     assert result["reason"] in ("already_configured", "single_instance_allowed")
 
 
-async def test_options_flow_merges(hass, setup_entry) -> None:
-    hass.config_entries.async_update_entry(
-        setup_entry, options={"unit": "km", "other": 1}
+@pytest.mark.parametrize(
+    ("stored", "option", "unit"),
+    [
+        # A new store: the choice of the user wins over the unit system.
+        (None, "mi", "mi"),
+        # The settings had km at the start, also for a user who chose miles.
+        ("km", "mi", "mi"),
+        # An admin changed the unit in the tab. The tab had the effect.
+        ("mi", "km", "mi"),
+        ("mi", "mi", "mi"),
+        # An option that is not a unit changes nothing.
+        ("km", "ly", "km"),
+    ],
+)
+async def test_the_unit_of_an_older_version_moves_to_the_settings(
+    hass, hass_storage, persons, hk_entry, call, stored, option, unit
+) -> None:
+    from ha_harness import MockConfigEntry
+
+    if stored is not None:
+        hass_storage[const.STORAGE_KEY] = {
+            "version": const.STORAGE_VERSION,
+            "minor_version": const.STORAGE_MINOR_VERSION,
+            "key": const.STORAGE_KEY,
+            "data": {"settings": {"unit": stored, "templates": {}}},
+        }
+    entry = MockConfigEntry(
+        domain=DOMAIN, options={"unit": option, "other": 1}, unique_id=DOMAIN
     )
-    result = await hass.config_entries.options.async_init(setup_entry.entry_id)
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "init"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"unit": "mi"}
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert setup_entry.options == {"unit": "mi", "other": 1}
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.options == {"other": 1}
+    assert (await call("add_car", {"name": "Civic"}))["car"]["unit"] == unit
+    # A later change in the tab stays after a reload.
+    await call("set_settings", {"unit": "km"})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (await call("add_car", {"name": "Golf"}))["car"]["unit"] == "km"
 
 
 async def _abort_reason(hass) -> tuple[str, dict]:

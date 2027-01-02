@@ -3,10 +3,11 @@ title: Data model
 summary: The storage document of Car Keeper, its records, the store that is its only write path, and the export and import.
 implements:
   - custom_components/car_keeper/models.py
+  - custom_components/car_keeper/records.py
   - custom_components/car_keeper/store.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: aee769eb67cf
+source_hash: b6638073d971
 ---
 
 # Data model
@@ -45,6 +46,16 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 `models.migrate_ids` once: it changes the old fuel `petrol` and the old job ids `tyre_*` and
 `gearbox_oil` to `gasoline`, `tire_*` and `transmission_oil`.
 
+`records.repair` then checks each record, so a record that is not valid never stops a read. A
+field with an error gets a safe value, and the good fields stay. A record with no car goes
+away, because no surface can show it. The log names each repair, and the next save writes it.
+
+### Settings
+
+`settings.unit` is the only copy of the unit of a new car. With no storage file, it starts
+from the unit system of Home Assistant (`CarStore.load`). The Cars tab and
+`car_keeper.set_settings` change it.
+
 ### Records
 
 | Record | Fields |
@@ -57,6 +68,9 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 - `models.build_car`, `models.build_item` and `models.build_service` check the input of a
   service and make the record. The update builders return the record and the names of the
   fields that changed.
+- `records.check_car`, `records.check_item`, `records.check_service` and
+  `records.check_reading` run the rules of these builders on a full record, and return each
+  error. The import and the load use them.
 - A new car gets the warning window of its unit: 1,000 km or 600 miles, and 30 days.
 - A new item counts from `start`: today and the odometer of today, or the last date and
   reading that the admin gives.
@@ -92,12 +106,20 @@ not exported.
 
 `import_export.plan_import` is an upsert. A car matches by id, then by VIN, then by name.
 An item matches by id, then by its car and its name. It never deletes a record. A sensor
-that the install does not have makes a typed odometer, with a warning. An error blocks the
-whole import. `import_export.apply_plan` writes the plan and computes `last_done` again.
+that the install does not have makes a typed odometer, with a warning.
+`import_export.apply_plan` writes the plan and computes `last_done` again.
 
-Hypothesis tests prove 3 fixed points: an import of an export into an empty document gives
-the document, an import into the same document changes nothing, and an export of an import
-of an export is the first export.
+- **Merge.** A key that the document does not give stays, also in `odometer` and `start`. A
+  null clears only a field that can be empty (`import_export.NULLABLE`).
+- **Unit.** A stored car keeps its unit. Each distance of the document is converted to it.
+- **Check.** Each record passes the checks of `records`. 1 error blocks the whole import, and
+  the report has the path and the message of each error.
+- **Old ids.** The ids of 0.1.0b1 change as in the storage migration.
+
+Hypothesis tests prove that no import writes a record that a load must repair. They also
+prove 3 fixed points: an import of an export into an empty document gives the document, an
+import into the same document changes nothing, and an export of an import of an export is the
+first export.
 
 ## Trade-offs
 

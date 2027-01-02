@@ -38,9 +38,14 @@ automation:
         data:
           title: "{{ trigger.event.data.car_name }}"
           message: >-
-            {{ trigger.event.data.name }} is due soon.
-            {{ trigger.event.data.distance_left }} {{ trigger.event.data.unit }} left.
+            {% set job = trigger.event.data %}
+            {{ job.name }} is due soon.
+            {% if job.distance_left is not none %}{{ job.distance_left }} {{ job.unit }} left.{% endif %}
+            {% if job.days_left is not none %}{{ job.days_left }} days left.{% endif %}
 ```
+
+A job with only a time has no `distance_left`, and a job with only a distance has no
+`days_left`. The value is then empty, so the example checks each one.
 
 ## Payloads
 

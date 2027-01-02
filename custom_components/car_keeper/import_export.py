@@ -8,8 +8,9 @@ out the fields that only 1 install knows or that the code computes again, and
 :func:`plan_import` reads a document and returns the records to write and a
 report. It is an upsert: a record matches by its id, then a car by its VIN, then
 by its name, and an item by its car and its name. It never deletes a record that
-is not in the document. The store writes the plan (``CarStore.import_plan``), so
-an import of an export gives the same document.
+is not in the document, and it keeps each field that the document does not give. Each
+record passes the same check as a stored record (``records``). The store writes the plan
+(``CarStore.import_plan``), so an import of an export gives the same document.
 
 This module is pure. It imports no Home Assistant code.
 """
@@ -17,11 +18,12 @@ This module is pure. It imports no Home Assistant code.
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from . import history
+from . import history, models, records, templates, units
 from .const import UNITS
+from .models import CarKeeperError
 
 FORMAT = 1
 
@@ -96,11 +98,18 @@ FIELDS: dict[str, tuple[str, ...]] = {
         "origin",
     ),
 }
-#: The bookkeeping fields that a new record gets, with their start value.
-BOOKKEEPING: dict[str, dict[str, Any]] = {
-    "cars": {"hk_asset_id": None, "photo": None},
-    "items": {"hk_task_id": None, "notified": None, "last_done": None},
-    "services": {"hk_completions": {}},
+#: The fields that can have no value. A null in each other field is a missing key.
+NULLABLE: dict[str, tuple[str, ...]] = {
+    "cars": ("year", "first_registered", "area_id"),
+    "items": (
+        "interval_distance",
+        "interval_months",
+        "due_date",
+        "lead_distance",
+        "lead_days",
+        "template_id",
+    ),
+    "services": ("reading", "who", "cost", "logged", "origin"),
 }
 
 
@@ -124,215 +133,378 @@ def _problem(level: str, path: str, key: str, **params: Any) -> dict[str, Any]:
     return {"level": level, "path": path, "key": key, "params": params}
 
 
-def _check_car(record: Mapping[str, Any], path: str) -> list[dict[str, Any]]:
-    problems = []
-    if not isinstance(record.get("id"), str) or not record.get("id"):
-        problems.append(
-            _problem("error", f"{path}.id", "import_missing_field", field="id")
-        )
-    if not isinstance(record.get("name"), str) or not record.get("name", "").strip():
-        problems.append(
-            _problem("error", f"{path}.name", "import_missing_field", field="name")
-        )
-    if record.get("unit") not in UNITS:
-        problems.append(
-            _problem("error", f"{path}.unit", "import_bad_value", field="unit")
-        )
-    if not isinstance(record.get("odometer"), Mapping):
-        problems.append(
-            _problem(
-                "error", f"{path}.odometer", "import_missing_field", field="odometer"
+def _old_id(table: Mapping[str, str], value: Any) -> Any:
+    """The new id for an id of 0.1.0b1, or *value*."""
+    return table.get(value, value) if isinstance(value, str) else value
+
+
+def _in_unit(value: Any, old: str, new: str, rounding: Callable[[float], float]) -> Any:
+    """*value* in the unit *new*. A value that is not a number stays, for the check."""
+    if value is None or old == new:
+        return value
+    try:
+        return rounding(units.convert(float(value), old, new))
+    except (TypeError, ValueError, OverflowError):
+        return value
+
+
+#: The distances of an import record: the keys with a whole number, the keys with a
+#: reading, and the keys inside a dict of the record.
+_INTERVALS = ("lead_distance", "interval_distance")
+_READINGS = ("value", "offset", "lower", "reading")
+_NESTED = ("odometer", "start")
+
+
+def _convert(record: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
+    """The distances of an import record in the unit *new*."""
+    out = dict(record)
+    for key, value in record.items():
+        if key in _INTERVALS:
+            out[key] = _in_unit(value, old, new, units.round_interval)
+        elif key in _READINGS:
+            out[key] = _in_unit(value, old, new, units.round_reading)
+        elif key in _NESTED and isinstance(value, Mapping):
+            out[key] = _convert(value, old, new)
+    return out
+
+
+class _Plan:
+    """1 import: the document on 1 side, and the stored state on the other side."""
+
+    def __init__(self, state: dict[str, Any], entity_ids: set[str], today: str) -> None:
+        self.state = state
+        self.entity_ids = entity_ids
+        self.today = today
+        self.problems: list[dict[str, Any]] = []
+        self.writes: dict[str, dict[str, Any]] = {
+            "cars": {},
+            "items": {},
+            "services": {},
+        }
+        self.readings: dict[str, list[dict[str, Any]]] = {}
+        self.counts = {
+            name: {"created": 0, "updated": 0, "unchanged": 0}
+            for name in ("cars", "items", "services", "readings")
+        }
+        #: The stored id for each id of the document, and the unit of each car there.
+        self.ids: dict[str, dict[str, str]] = {"cars": {}, "items": {}}
+        self.units: dict[str, str] = {}
+        #: The ids of the document with an error. A record that names one of them gets
+        #: no second error.
+        self.bad: dict[str, set[str]] = {"cars": set(), "items": set()}
+
+    def add_error(self, path: str, key: str, **params: Any) -> None:
+        self.problems.append(_problem("error", path, key, **params))
+
+    def errors(self, path: str, found: records.Errors) -> bool:
+        """Report each error of a record. Return whether there is one."""
+        for field, err in found:
+            self.add_error(f"{path}.{field}", err.key, **err.placeholders)
+        return bool(found)
+
+    def rows(
+        self, data: Mapping[str, Any], section: str
+    ) -> Iterator[tuple[str, dict[str, Any]]]:
+        """The path and the given fields of each record of a section."""
+        found = data.get(section)
+        if found is not None and not isinstance(found, list):
+            self.add_error(section, "import_bad_value", field=section)
+            return
+        for index, raw in enumerate(found or []):
+            path = f"{section}[{index}]"
+            if not isinstance(raw, Mapping):
+                self.add_error(path, "import_not_a_record")
+                continue
+            if not isinstance(raw.get("id"), str) or not raw["id"]:
+                # The other fields are checked too, so 1 report has each error.
+                self.add_error(f"{path}.id", "import_missing_field", field="id")
+                raw = {**raw, "id": ""}
+            yield (
+                path,
+                {
+                    key: copy.deepcopy(raw[key])
+                    for key in FIELDS[section]
+                    if raw.get(key) is not None
+                    or (key in raw and key in NULLABLE[section])
+                },
             )
-        )
-    return problems
 
+    def known(self, section: str) -> dict[str, Any]:
+        """The stored records with the records of this import on top."""
+        return {**self.state[section], **self.writes[section]}
 
-def plan_import(
-    state: dict[str, Any],
-    document: Any,
-    *,
-    entity_ids: set[str],
-) -> dict[str, Any]:
-    """The records to write for *document*, and the report.
+    def put(self, section: str, record_id: str, values: dict[str, Any]) -> None:
+        """Plan the write of a checked record, if it changes."""
+        old = self.state[section].get(record_id)
+        new = {
+            **copy.deepcopy(old or records.BOOKKEEPING[section]),
+            **values,
+            "id": record_id,
+        }
+        kind = "created" if old is None else "updated"
+        if new == old:
+            kind = "unchanged"
+        else:
+            self.writes[section][record_id] = new
+        self.counts[section][kind] += 1
 
-    The reply is ``{report, writes}``. ``report`` has ``ok``, ``counts`` (created,
-    updated and unchanged for each section) and ``problems``. ``writes`` maps each
-    section to the records to put in it. With an ``error`` problem, ``writes`` is
-    empty. An odometer that names an entity that this install does not have becomes
-    a typed odometer, with a ``warning``.
-    """
-    problems: list[dict[str, Any]] = []
-    writes: dict[str, dict[str, Any]] = {"cars": {}, "items": {}, "services": {}}
-    readings: dict[str, list[dict[str, Any]]] = {}
-    counts = {
-        name: {"created": 0, "updated": 0, "unchanged": 0}
-        for name in ("cars", "items", "services", "readings")
-    }
-    report = {"ok": False, "counts": counts, "problems": problems}
-    if not isinstance(document, Mapping) or not isinstance(
-        document.get("data"), Mapping
-    ):
-        problems.append(_problem("error", "", "import_not_a_document"))
-        return {"report": report, "writes": {}, "readings": {}, "settings": None}
-    if not isinstance(document.get("format"), int) or document["format"] > FORMAT:
-        problems.append(
-            _problem(
-                "error",
-                "format",
-                "import_format_too_new",
-                format=document.get("format"),
+    def merged(
+        self, old: dict[str, Any] | None, given: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The stored record with the given fields on top, also inside a dict."""
+        out = {**(old or {}), **given}
+        for key in ("odometer", "start"):
+            if old and isinstance(given.get(key), Mapping):
+                out[key] = {**old[key], **given[key]}
+        return out
+
+    # ── Cars: by id, then by VIN, then by name ───────────────────────────────
+
+    def cars(self, data: Mapping[str, Any]) -> None:
+        stored = self.state["cars"]
+        by_vin = {c["vin"]: c["id"] for c in stored.values() if c.get("vin")}
+        by_name = {c["name"].casefold(): c["id"] for c in stored.values()}
+        for path, given in self.rows(data, "cars"):
+            doc_id = given["id"]
+            car_id = (
+                doc_id
+                if doc_id in stored
+                else by_vin.get(str(given.get("vin") or "").strip().upper())
+                or by_name.get(str(given.get("name") or "").strip().casefold())
+                or doc_id
             )
-        )
-        return {"report": report, "writes": {}, "readings": {}, "settings": None}
-    data = document["data"]
+            if not self.car(path, given, car_id):
+                self.bad["cars"].add(doc_id)
+                continue
+            self.ids["cars"][doc_id] = car_id
 
-    # Cars: by id, then by VIN, then by name.
-    car_ids: dict[str, str] = {}
-    by_vin = {c["vin"]: c["id"] for c in state["cars"].values() if c.get("vin")}
-    by_name = {c["name"].casefold(): c["id"] for c in state["cars"].values()}
-    for index, raw in enumerate(data.get("cars") or []):
-        path = f"cars[{index}]"
-        if not isinstance(raw, Mapping):
-            problems.append(_problem("error", path, "import_not_a_record"))
-            continue
-        found = _check_car(raw, path)
-        problems += found
-        if found:
-            continue
-        record: dict[str, Any] = {k: copy.deepcopy(raw.get(k)) for k in FIELDS["cars"]}
-        target = (
-            record["id"]
-            if record["id"] in state["cars"]
-            else by_vin.get(record.get("vin") or "")
-            or by_name.get(record["name"].casefold())
+    def car(self, path: str, given: dict[str, Any], car_id: str) -> bool:
+        """Plan 1 car. Return False for a car with an error."""
+        old = self.state["cars"].get(car_id)
+        before = len(self.problems)
+        if old is None:
+            for key in ("name", "unit", "odometer"):
+                if str(given.get(key, "")).strip() == "":
+                    self.add_error(f"{path}.{key}", "import_missing_field", field=key)
+        unit = str(given.get("unit", old["unit"] if old else ""))
+        if "unit" in given and unit not in UNITS:
+            self.add_error(f"{path}.unit", "import_bad_value", field="unit")
+        if len(self.problems) > before:
+            return False
+        if "fuel" in given:
+            given["fuel"] = _old_id(models.OLD_FUEL_IDS, given["fuel"])
+        # A car of this install keeps its unit, because its other records are in it.
+        keep = str(old["unit"]) if old else unit
+        self.units[given["id"]] = unit
+        values, found = records.check_car(
+            self.merged(old, _convert(given, unit, keep)), keep, self.today
         )
-        car_ids[record["id"]] = target or record["id"]
-        record["id"] = car_ids[record["id"]]
-        odometer = dict(record["odometer"])
-        if (
-            odometer.get("source") == "entity"
-            and odometer.get("entity_id") not in entity_ids
-        ):
-            problems.append(
+        if self.errors(path, found):
+            return False
+        odometer = values["odometer"]
+        entity_id = odometer["entity_id"]
+        if "odometer" in given and entity_id and entity_id not in self.entity_ids:
+            self.problems.append(
                 _problem(
                     "warning",
                     f"{path}.odometer.entity_id",
                     "import_entity_missing",
-                    entity_id=odometer.get("entity_id"),
+                    entity_id=entity_id,
                 )
             )
-            odometer = {**odometer, "source": "manual", "entity_id": None}
-        record["odometer"] = odometer
-        _put(state, writes, counts, "cars", record)
+            values["odometer"] = {**odometer, "source": "manual", "entity_id": None}
+        self.put("cars", car_id, values)
+        return True
 
-    known_cars = set(state["cars"]) | set(writes["cars"])
-    item_ids: dict[str, str] = {}
-    by_car_name = {
-        (i["car_id"], i["name"].casefold()): i["id"] for i in state["items"].values()
-    }
-    for index, raw in enumerate(data.get("items") or []):
-        path = f"items[{index}]"
-        if not isinstance(raw, Mapping) or not isinstance(raw.get("id"), str):
-            problems.append(_problem("error", path, "import_not_a_record"))
-            continue
-        record = {k: copy.deepcopy(raw.get(k)) for k in FIELDS["items"]}
-        record["car_id"] = car_ids.get(str(record["car_id"]), record["car_id"])
-        if record["car_id"] not in known_cars:
-            problems.append(_problem("error", f"{path}.car_id", "import_unknown_car"))
-            continue
-        name = str(record.get("name") or "")
-        target = (
-            record["id"]
-            if record["id"] in state["items"]
-            else by_car_name.get((record["car_id"], name.casefold()))
-        )
-        item_ids[record["id"]] = target or record["id"]
-        record["id"] = item_ids[record["id"]]
-        _put(state, writes, counts, "items", record)
+    def car_of(
+        self, path: str, given: dict[str, Any], old: dict[str, Any] | None
+    ) -> tuple[dict[str, Any], str] | None:
+        """The car of a job or a service, and the unit of the given distances."""
+        doc_car = str(given.get("car_id", old["car_id"] if old else ""))
+        if doc_car in self.bad["cars"]:
+            return None
+        found = self.known("cars").get(self.ids["cars"].get(doc_car, doc_car))
+        car: dict[str, Any] | None = found
+        if car is None:
+            self.add_error(f"{path}.car_id", "import_unknown_car")
+            return None
+        if old is not None and old["car_id"] != car["id"]:
+            self.add_error(f"{path}.car_id", "import_bad_value", field="car_id")
+            return None
+        return car, self.units.get(doc_car, car["unit"])
 
-    known_items = set(state["items"]) | set(writes["items"])
-    for index, raw in enumerate(data.get("services") or []):
-        path = f"services[{index}]"
-        if not isinstance(raw, Mapping) or not isinstance(raw.get("id"), str):
-            problems.append(_problem("error", path, "import_not_a_record"))
-            continue
-        record = {k: copy.deepcopy(raw.get(k)) for k in FIELDS["services"]}
-        record["car_id"] = car_ids.get(str(record["car_id"]), record["car_id"])
-        if record["car_id"] not in known_cars:
-            problems.append(_problem("error", f"{path}.car_id", "import_unknown_car"))
-            continue
-        record["items"] = [
-            item_ids.get(str(i), str(i)) for i in record.get("items") or []
-        ]
-        missing = [i for i in record["items"] if i not in known_items]
-        if missing:
-            problems.append(_problem("error", f"{path}.items", "import_unknown_item"))
-            continue
-        _put(state, writes, counts, "services", record)
+    # ── Jobs: by id, then by the car and the name ────────────────────────────
 
-    for car_id, rows in (data.get("readings") or {}).items():
-        target = car_ids.get(str(car_id), str(car_id))
-        if target not in known_cars or not isinstance(rows, list):
-            problems.append(
-                _problem("error", f"readings.{car_id}", "import_unknown_car")
-            )
-            continue
-        stored = state["readings"].get(target) or []
-        have = {(r["ts"], r["value"], r["source"]) for r in stored}
-        new = [
-            dict(r)
-            for r in rows
-            if isinstance(r, Mapping)
-            and (r.get("ts"), r.get("value"), r.get("source")) not in have
-        ]
-        if new or target not in state["readings"]:
-            merged = sorted([*stored, *new], key=lambda r: str(r["ts"]))
-            readings[target] = merged
-            counts["readings"]["created"] += len(new)
-        counts["readings"]["unchanged"] += len(rows) - len(new)
-
-    settings = (
-        data.get("settings") if isinstance(data.get("settings"), Mapping) else None
-    )
-    if any(p["level"] == "error" for p in problems):
-        return {"report": report, "writes": {}, "readings": {}, "settings": None}
-    report["ok"] = True
-    return {
-        "report": report,
-        "writes": writes,
-        "readings": readings,
-        "settings": dict(settings) if settings is not None else None,
-    }
-
-
-def _put(
-    state: dict[str, Any],
-    writes: dict[str, dict[str, Any]],
-    counts: dict[str, dict[str, int]],
-    section: str,
-    record: dict[str, Any],
-) -> None:
-    old = state[section].get(record["id"])
-    if old is None:
-        writes[section][record["id"]] = {
-            **copy.deepcopy(BOOKKEEPING[section]),
-            **record,
+    def items(self, data: Mapping[str, Any]) -> None:
+        stored = self.state["items"]
+        by_name = {
+            (i["car_id"], i["name"].casefold()): i["id"] for i in stored.values()
         }
-        counts[section]["created"] += 1
-        return
-    merged = {**old, **record}
-    if merged == old:
-        counts[section]["unchanged"] += 1
-        return
-    writes[section][record["id"]] = merged
-    counts[section]["updated"] += 1
+        for path, given in self.rows(data, "items"):
+            doc_id = given["id"]
+            owner = self.car_of(path, given, stored.get(doc_id))
+            if owner is None:
+                self.bad["items"].add(doc_id)
+                continue
+            car, unit = owner
+            name = str(given.get("name") or "").strip().casefold()
+            item_id = (
+                doc_id if doc_id in stored else by_name.get((car["id"], name)) or doc_id
+            )
+            if "template_id" in given:
+                given["template_id"] = _old_id(
+                    models.OLD_TEMPLATE_IDS, given["template_id"]
+                )
+            values, found = records.check_item(
+                self.merged(stored.get(item_id), _convert(given, unit, car["unit"])),
+                car,
+                self.today,
+            )
+            if self.errors(path, found):
+                self.bad["items"].add(doc_id)
+                continue
+            self.ids["items"][doc_id] = item_id
+            self.put("items", item_id, {**values, "car_id": car["id"]})
+
+    # ── Service records: by id ───────────────────────────────────────────────
+
+    def services(self, data: Mapping[str, Any]) -> None:
+        jobs: dict[str, set[str]] = {}
+        for item_id, item in self.known("items").items():
+            jobs.setdefault(item["car_id"], set()).add(item_id)
+        for path, given in self.rows(data, "services"):
+            old = self.state["services"].get(given["id"])
+            owner = self.car_of(path, given, old)
+            if owner is None:
+                continue
+            car, unit = owner
+            done = given.get("items")
+            if isinstance(done, list):
+                given["items"] = [self.ids["items"].get(str(i), str(i)) for i in done]
+            values, found = records.check_service(
+                self.merged(old, _convert(given, unit, car["unit"])),
+                car,
+                jobs.get(car["id"], set()) | self.bad["items"],
+                self.today,
+            )
+            if not self.errors(path, found):
+                self.put("services", given["id"], {**values, "car_id": car["id"]})
+
+    # ── Readings: by the time, the value and the source ──────────────────────
+
+    def add_readings(self, data: Mapping[str, Any]) -> None:
+        sections = data.get("readings")
+        if sections is not None and not isinstance(sections, Mapping):
+            self.add_error("readings", "import_bad_value", field="readings")
+            return
+        for doc_car, rows in (sections or {}).items():
+            path = f"readings.{doc_car}"
+            if str(doc_car) in self.bad["cars"]:
+                continue
+            stored_id = self.ids["cars"].get(str(doc_car), str(doc_car))
+            car = self.known("cars").get(stored_id)
+            if car is None:
+                self.add_error(path, "import_unknown_car")
+                continue
+            if not isinstance(rows, list):
+                self.add_error(path, "import_bad_value", field="readings")
+                continue
+            unit = self.units.get(doc_car, car["unit"])
+            stored = self.state["readings"].get(car["id"]) or []
+            merged = list(self.readings.get(car["id"], stored))
+            have = {(r["ts"], r["value"], r["source"]) for r in merged}
+            for index, raw in enumerate(rows):
+                row = raw
+                if isinstance(raw, Mapping):
+                    row = _convert(raw, unit, car["unit"])
+                try:
+                    reading = records.check_reading(row)
+                except CarKeeperError as err:
+                    field = err.placeholders.get("field")
+                    at = f"{path}[{index}]" + (f".{field}" if field else "")
+                    self.add_error(at, err.key, **err.placeholders)
+                    continue
+                mark = (reading["ts"], reading["value"], reading["source"])
+                new = mark not in have
+                self.counts["readings"]["created" if new else "unchanged"] += 1
+                if new:
+                    have.add(mark)
+                    merged.append(reading)
+            if merged != stored or car["id"] not in self.state["readings"]:
+                self.readings[car["id"]] = sorted(merged, key=lambda r: str(r["ts"]))
+
+    # ── Settings ─────────────────────────────────────────────────────────────
+
+    def settings(self, data: Mapping[str, Any]) -> dict[str, Any] | None:
+        raw = data.get("settings")
+        if raw is None:
+            return None
+        if not isinstance(raw, Mapping):
+            self.add_error("settings", "import_bad_value", field="settings")
+            return None
+        out: dict[str, Any] = {}
+        if raw.get("unit") is not None:
+            out["unit"] = raw["unit"]
+            if out["unit"] not in UNITS:
+                self.add_error("settings.unit", "import_bad_value", field="unit")
+        overrides = raw.get("templates")
+        if overrides is not None:
+            if isinstance(overrides, Mapping):
+                overrides = {
+                    _old_id(models.OLD_TEMPLATE_IDS, k): v for k, v in overrides.items()
+                }
+            try:
+                out["templates"] = templates.clean_overrides(overrides)
+            except CarKeeperError as err:
+                self.add_error("settings.templates", err.key, **err.placeholders)
+        return out
+
+
+def plan_import(
+    state: dict[str, Any], document: Any, *, entity_ids: set[str], today: str
+) -> dict[str, Any]:
+    """The records to write for *document*, and the report.
+
+    The reply is ``{report, writes, readings, settings}``. ``report`` has ``ok``,
+    ``counts`` (created, updated and unchanged for each section) and ``problems``.
+    ``writes`` maps each section to the records to put in it.
+
+    Each record passes the check of ``records``. With an ``error`` problem, the plan
+    writes no record. A record that this install has keeps each field that the document
+    does not give. Its car keeps its unit, and the distances of the document are
+    converted to it. An odometer that names an entity that this install does not have
+    becomes a typed odometer, with a ``warning``.
+    """
+    plan = _Plan(state, entity_ids, today)
+    settings = None
+    if not isinstance(document, Mapping) or not isinstance(
+        document.get("data"), Mapping
+    ):
+        plan.add_error("", "import_not_a_document")
+    elif not isinstance(document.get("format"), int) or document["format"] > FORMAT:
+        plan.add_error("format", "import_format_too_new", format=document.get("format"))
+    else:
+        data = document["data"]
+        # A job needs its car, and a service record needs its jobs.
+        plan.cars(data)
+        plan.items(data)
+        plan.services(data)
+        plan.add_readings(data)
+        settings = plan.settings(data)
+    ok = not any(p["level"] == "error" for p in plan.problems)
+    return {
+        "report": {"ok": ok, "counts": plan.counts, "problems": plan.problems},
+        "writes": plan.writes if ok else {},
+        "readings": plan.readings if ok else {},
+        "settings": settings if ok else None,
+    }
 
 
 def apply_plan(state: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     """The document with *plan* written. ``last_done`` follows from the history."""
     out = copy.deepcopy(state)
-    for section, records in plan["writes"].items():
-        out[section].update(copy.deepcopy(records))
+    for section, rows in plan["writes"].items():
+        out[section].update(copy.deepcopy(rows))
     out["readings"].update(copy.deepcopy(plan["readings"]))
     if plan.get("settings"):
         out["settings"] = {**out["settings"], **plan["settings"]}

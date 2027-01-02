@@ -49,7 +49,9 @@ def evaluate_item(
 def car_summary(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any]:
     """The computed values of 1 car and of each of its items.
 
-    ``next_item_id`` is the first job in the order of ``schedule.sort_key``.
+    ``item_ids`` is the order of the jobs in each list: the order of
+    ``schedule.sort_key``, then the jobs with no limit, then the jobs that are off.
+    ``next_item_id`` is the first job with a limit, so it is the first of the list.
     ``due_count`` counts the jobs that are ``soon`` or ``overdue``. ``cost_total``
     is the sum of the costs of the service records of the car.
     """
@@ -57,15 +59,20 @@ def car_summary(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any
     items = [i for i in state["items"].values() if i["car_id"] == car_id]
     evaluations = {i["id"]: evaluate_item(state, i, today, daily) for i in items}
     active = [i for i in items if i.get("enabled", True)]
+
+    def has_limit(item: dict[str, Any]) -> bool:
+        due = evaluations[item["id"]]
+        return due["distance_limit"] is not None or due["date_limit"] is not None
+
     ordered = sorted(
-        active, key=lambda i: schedule.sort_key(i["name"], evaluations[i["id"]])
+        items,
+        key=lambda i: (
+            not i.get("enabled", True),
+            not has_limit(i),
+            schedule.sort_key(i["name"], evaluations[i["id"]]),
+        ),
     )
-    with_limit = [
-        i
-        for i in ordered
-        if evaluations[i["id"]]["distance_limit"] is not None
-        or evaluations[i["id"]]["date_limit"] is not None
-    ]
+    first = ordered[0] if ordered and has_limit(ordered[0]) else None
     statuses = [evaluations[i["id"]]["status"] for i in active]
     costs = [
         s["cost"]
@@ -76,7 +83,8 @@ def car_summary(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any
         "status": schedule.worst(statuses),
         "cost_total": round(sum(costs), 2),
         "daily_distance": daily,
-        "next_item_id": with_limit[0]["id"] if with_limit else None,
+        "next_item_id": first["id"] if first else None,
+        "item_ids": [i["id"] for i in ordered],
         "due_count": sum(1 for s in statuses if s != schedule.OK),
         "items": evaluations,
     }
@@ -117,17 +125,17 @@ def project_car(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any
     summary = car_summary(state, car_id, today)
     evaluations = summary.pop("items")
     car["summary"] = summary
-    items = []
-    for item in state["items"].values():
-        if item["car_id"] == car_id:
-            items.append({**copy.deepcopy(item), "due": evaluations[item["id"]]})
+    items = [
+        {**copy.deepcopy(state["items"][i]), "due": evaluations[i]}
+        for i in summary["item_ids"]
+    ]
     services = [
         copy.deepcopy(s) for s in state["services"].values() if s["car_id"] == car_id
     ]
     services.sort(key=lambda s: (s["date"], s.get("logged") or ""), reverse=True)
     return {
         "car": car,
-        "items": sorted(items, key=lambda i: schedule.sort_key(i["name"], i["due"])),
+        "items": items,
         "services": services,
         "readings": copy.deepcopy(state["readings"].get(car_id) or []),
     }

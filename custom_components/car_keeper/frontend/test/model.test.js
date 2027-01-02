@@ -10,16 +10,22 @@ import {
   addReduce,
   addStart,
   carRecordCounts,
+  carData,
   carRows,
+  correctData,
   distance,
+  itemData,
   itemRows,
   logData,
   logError,
   logReduce,
   logStart,
   money,
+  newItemData,
   nextItem,
+  readingData,
   serviceRows,
+  settingsData,
   starterJobs,
 } from '../src/model.ts';
 import GARAGE from './fixtures/garage.json';
@@ -47,25 +53,23 @@ describe('rows', () => {
     expect(carRows(GARAGE).map((c) => c.id)).toEqual(['civic', 'model3']);
   });
 
-  it('orders the jobs: on first, then the worst status, then the nearest limit, then the name', () => {
-    expect(itemRows(GARAGE, 'civic').map((i) => i.id)).toEqual([
-      'civic-registration',
-      'civic-tire_rotation',
-      'civic-engine_oil',
-    ]);
+  it('keeps the order of the backend, so the first job is the next job', () => {
     const state = structuredClone(GARAGE);
-    state.items['civic-registration'].enabled = false;
-    expect(itemRows(state, 'civic').at(-1).id).toBe('civic-registration');
-    state.items['civic-tire_rotation'].due = { status: 'soon', eta_days: null };
-    state.items['civic-engine_oil'].due = { status: 'soon', eta_days: 3 };
-    expect(itemRows(state, 'civic').map((i) => i.id).slice(0, 2)).toEqual([
-      'civic-engine_oil',
-      'civic-tire_rotation',
-    ]);
-    state.items['civic-engine_oil'].due = { status: 'soon', eta_days: null };
-    state.items['civic-engine_oil'].name = 'Z';
-    state.items['civic-tire_rotation'].name = 'A';
-    expect(itemRows(state, 'civic')[0].id).toBe('civic-tire_rotation');
+    // localeCompare puts the accent before Z, and casefold puts it after.
+    state.items['civic-registration'].name = 'Éclair';
+    state.items['civic-tire_rotation'].name = 'Zulu';
+    for (const ids of [
+      ['civic-tire_rotation', 'civic-registration', 'civic-engine_oil'],
+      ['civic-engine_oil', 'civic-tire_rotation', 'civic-registration'],
+    ]) {
+      state.cars.civic.summary.item_ids = ids;
+      expect(itemRows(state, 'civic').map((i) => i.id)).toEqual(ids);
+    }
+    expect(itemRows(GARAGE, 'civic')[0]).toBe(nextItem(GARAGE, GARAGE.cars.civic));
+    expect(itemRows(GARAGE, 'nope')).toEqual([]);
+    // A job that is not in the state has no row.
+    state.cars.civic.summary.item_ids = ['gone', 'civic-engine_oil'];
+    expect(itemRows(state, 'civic').map((i) => i.id)).toEqual(['civic-engine_oil']);
   });
 
   it('orders the services, the newest first', () => {
@@ -79,13 +83,19 @@ describe('rows', () => {
   it('finds the next job and the starter jobs of a fuel', () => {
     expect(nextItem(GARAGE, GARAGE.cars.civic).id).toBe('civic-registration');
     expect(nextItem(GARAGE, { summary: {} })).toBeUndefined();
-    const electric = starterJobs(GARAGE, 'electric').map((j) => j.id);
+    const electric = starterJobs(GARAGE, 'electric', 'job').map((j) => j.id);
     expect(electric).toContain('tire_rotation');
     expect(electric).not.toContain('engine_oil');
+    expect(electric).not.toContain('registration');
+    expect(starterJobs(GARAGE, 'electric', 'date').map((j) => j.id)).toEqual([
+      'registration',
+      'insurance',
+      'inspection',
+    ]);
     const off = structuredClone(GARAGE);
     off.starter_jobs.find((j) => j.id === 'tire_rotation').enabled = false;
-    expect(starterJobs(off, 'electric').map((j) => j.id)).not.toContain('tire_rotation');
-    expect(starterJobs({}, 'gasoline')).toEqual([]);
+    expect(starterJobs(off, 'electric', 'job').map((j) => j.id)).not.toContain('tire_rotation');
+    expect(starterJobs({}, 'gasoline', 'job')).toEqual([]);
   });
 
   it('writes a distance and a cost', () => {
@@ -216,6 +226,7 @@ describe('Add car form', () => {
       odometer: 12,
     });
     expect(addData({ ...form, year: '', odometer: '' })).not.toHaveProperty('year');
+    expect(addData(form)).not.toHaveProperty('due_dates');
   });
 
   it('matches its model for each list of actions', async () => {
@@ -223,6 +234,11 @@ describe('Add car form', () => {
       fc.constant({ type: 'next' }),
       fc.constant({ type: 'back' }),
       fc.constantFrom('x', 'y').map((id) => ({ type: 'toggle', id })),
+      fc.record({
+        type: fc.constant('date'),
+        id: fc.constantFrom('registration', 'insurance'),
+        value: fc.constantFrom('', '2027-03-01', '2027-04-01'),
+      }),
       fc.record({
         type: fc.constant('set'),
         field: fc.constantFrom('name', 'year', 'odometer', 'make'),
@@ -233,6 +249,7 @@ describe('Add car form', () => {
       fc.property(fc.array(action, { maxLength: 40 }), (actions) => {
         let form = addStart('km', []);
         let step = 1;
+        const dates = new Map();
         for (const a of actions) {
           const before = form;
           form = addReduce(form, a);
@@ -243,8 +260,158 @@ describe('Add car form', () => {
           expect(form.step >= 1 && form.step <= ADD_STEPS).toBe(true);
           if (before.step === 1 && form.step === 2) expect(before.name.trim()).not.toBe('');
           expect(new Set(form.jobs).size).toBe(form.jobs.length);
+          // A date job is in the data only with its date: no job starts overdue.
+          if (a.type === 'date') dates.set(a.id, a.value);
+          const due = Object.fromEntries([...dates].filter(([, date]) => date));
+          const data = addData(form);
+          expect(data.due_dates ?? {}).toEqual(due);
+          expect(data.starter_jobs).toEqual([...form.jobs, ...Object.keys(due)]);
         }
       }),
     );
+  });
+});
+
+describe('the data of the car page forms', () => {
+  const civic = GARAGE.cars.civic;
+  const sensor = { ...civic, odometer: { ...civic.odometer, source: 'entity', entity_id: 'sensor.a', offset: 40 } };
+
+  it('sends only the controls of a car that the user touched', () => {
+    expect(carData(civic, {})).toBeNull();
+    expect(
+      carData(civic, {
+        'car-name': ' Civic 2 ',
+        'car-make': '',
+        'car-model': 'X',
+        'car-year': '2019',
+        'car-fuel': 'hybrid',
+        'car-unit': 'mi',
+        'car-vin': 'v',
+        'car-plate': 'p',
+        'car-engine': 'K20C',
+        'car-transmission': 'T',
+        'car-registered': '2018-03-01',
+        'car-lead-distance': '500',
+        'car-lead-days': '10',
+      }),
+    ).toEqual({
+      car_id: 'civic',
+      name: 'Civic 2',
+      make: '',
+      model: 'X',
+      year: 2019,
+      fuel: 'hybrid',
+      unit: 'mi',
+      vin: 'v',
+      plate: 'p',
+      engine_code: 'K20C',
+      transmission_code: 'T',
+      first_registered: '2018-03-01',
+      lead_distance: 500,
+      lead_days: 10,
+    });
+    expect(carData(civic, { 'car-year': ' ', 'car-registered': '' })).toEqual({
+      car_id: 'civic',
+      year: null,
+      first_registered: null,
+    });
+  });
+
+  it('sends the source and the sensor of the odometer together', () => {
+    const data = (car, values) => {
+      const { car_id: _id, ...rest } = carData(car, values);
+      return rest;
+    };
+    expect(data(sensor, { 'car-source': 'manual' })).toEqual({
+      odometer_source: 'manual',
+      odometer_entity_id: 'sensor.a',
+    });
+    expect(data(civic, { 'car-entity': ' sensor.b ' })).toEqual({
+      odometer_source: 'manual',
+      odometer_entity_id: 'sensor.b',
+    });
+    expect(data(civic, { 'car-source': 'entity' })).toEqual({
+      odometer_source: 'entity',
+      odometer_entity_id: null,
+    });
+    expect(data(sensor, { 'car-entity': '' })).toEqual({
+      odometer_source: 'entity',
+      odometer_entity_id: null,
+    });
+  });
+
+  it('sends only the controls of a job that the user touched', () => {
+    expect(itemData('a', { 'item-b-name': 'other form' })).toBeNull();
+    expect(
+      itemData('a', {
+        'item-a-name': 'N',
+        'item-a-distance': '',
+        'item-a-months': '6',
+        'item-a-due': '2027-01-02',
+        'item-a-lead-distance': '0',
+        'item-a-lead-days': '',
+        'item-a-notes': ' n ',
+        'item-a-task': false,
+        'item-a-enabled': true,
+      }),
+    ).toEqual({
+      item_id: 'a',
+      name: 'N',
+      interval_distance: null,
+      interval_months: 6,
+      due_date: '2027-01-02',
+      lead_distance: 0,
+      lead_days: null,
+      notes: 'n',
+      add_task: false,
+      enabled: true,
+    });
+    expect(newItemData('c', {})).toEqual({ car_id: 'c', name: '' });
+    expect(newItemData('c', { 'item-new-kind': 'date', 'item-new-name': 'Tax' })).toEqual({
+      car_id: 'c',
+      name: 'Tax',
+      kind: 'date',
+    });
+  });
+
+  it('sends each starter job of the settings, with the touched controls on top', () => {
+    const stored = settingsData(GARAGE, {});
+    expect(stored.unit).toBe(GARAGE.settings.unit);
+    expect(Object.keys(stored.templates)).toEqual(GARAGE.starter_jobs.map((j) => j.id));
+    expect(stored.templates.engine_oil).toEqual({ enabled: true, km: 15000, months: 12 });
+    expect(stored.templates.adblue).toEqual({ enabled: true, km: 10000, months: null });
+    expect(stored.templates.registration).toEqual({ enabled: true, months: 12 });
+    const typed = settingsData(GARAGE, {
+      'set-unit': 'mi',
+      'tpl-engine_oil-on': false,
+      'tpl-engine_oil-km': ' 9000 ',
+      'tpl-engine_oil-months': '',
+    });
+    expect(typed.unit).toBe('mi');
+    expect(typed.templates.engine_oil).toEqual({ enabled: false, km: 9000, months: null });
+    expect(settingsData({ settings: { unit: 'km' } }, {})).toEqual({ unit: 'km', templates: {} });
+  });
+
+  it('checks a typed reading', () => {
+    expect(readingData('c', { odometer: '12.5' })).toEqual({ car_id: 'c', value: 12.5 });
+    for (const bad of [undefined, '', ' ', '-1', 'x']) {
+      expect(readingData('c', { odometer: bad })).toBeNull();
+    }
+  });
+
+  it('checks a correction, with an offset only for a sensor', () => {
+    expect(correctData(civic, {})).toEqual({ car_id: 'civic', value: civic.odometer.value });
+    expect(correctData(civic, { 'correct-value': '5', 'correct-offset': '9' })).toEqual({
+      car_id: 'civic',
+      value: 5,
+    });
+    expect(correctData(sensor, { 'correct-value': '5' })).toEqual({ car_id: 'civic', value: 5, offset: 40 });
+    expect(correctData(sensor, { 'correct-offset': '-3' }).offset).toBe(-3);
+    expect(correctData(sensor, { 'correct-offset': '' }).offset).toBe(0);
+    expect(correctData(sensor, { 'correct-offset': 'x' })).toBe('bad_offset');
+    const fresh = { id: 'c', odometer: { source: 'entity', value: null } };
+    expect(correctData(fresh, {})).toBe('bad_reading');
+    expect(correctData(fresh, { 'correct-value': '-1' })).toBe('bad_reading');
+    expect(correctData(fresh, { 'correct-value': '1' })).toEqual({ car_id: 'c', value: 1, offset: 0 });
   });
 });

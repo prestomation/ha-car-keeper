@@ -5,6 +5,43 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b4]
+
+### Added
+
+- **[Odometer correction form](https://prestomation.github.io/ha-car-keeper/docs/guide/odometer).** An admin can set the true
+  reading of a car on its page, also a lower one. The form also takes an offset for a new
+  instrument cluster.
+- **[Warning window fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** The forms of a car and a job now have
+  the distance and the days before a limit, under **Advanced**.
+- **[Due date fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** Add car asks for the dates of the registration,
+  the insurance and the inspection. The form of a date job has its date, so you can correct it.
+
+### Changed
+
+- **Breaking: starter date jobs.** Car Keeper now adds a starter date job only with a date.
+  Such a job was due today before, so each new car was overdue. The services `add_car` and
+  `apply_templates` return the ids of these jobs in `left_out`.
+- **Breaking: no unit option.** The setup question and the **Configure** form for
+  the distance unit of a new car are gone. Use the Settings page of the Cars tab for it. A unit
+  that you selected before stays.
+
+### Fixed
+
+- **Import with an invalid record.** An import now checks each record and reports each error
+  with no change to your data. If an import broke Car Keeper before, this version starts
+  again and corrects the stored record.
+- **Import over a car.** An import keeps each field that the file does not have, such as
+  the VIN. It also converts the distances to the unit of your car.
+- **Typed text in forms.** A new odometer value or a Home Keeper change no longer clears the
+  text in an open form. The text also stays when a save fails.
+- **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
+  yet".
+- **Keyboard in Log service.** Escape closes the dialog, and the Tab key stays in it. The
+  question **Delete car** now closes when you open another page.
+- **Next job of a car.** The card and the page of a car now show the same job first.
+- **Event example.** The example in the guide no longer prints "None km left".
+
 ## [0.1.0b2]
 
 ### Fixed

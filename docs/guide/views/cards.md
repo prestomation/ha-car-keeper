@@ -26,6 +26,12 @@ max_height: 320
 
 Find the `car_id` in the address of the page of the car: `/home-keeper/cars/car/<car_id>`.
 
+## When a card has no data
+
+A card shows **Loading** until the first data arrives, or the error when Car Keeper does not
+answer. A card that had data keeps it
+below the error. The error goes away with the next good answer.
+
 ## Options
 
 | Option | Card | Meaning |

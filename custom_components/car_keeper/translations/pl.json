@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Ustaw jednostkę odległości nowego samochodu. Każdy samochód może mieć własną jednostkę.",
-        "data": {
-          "unit": "Jednostka odległości"
-        },
-        "data_description": {
-          "unit": "Kilometry lub mile."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper jest już skonfigurowany.",
       "single_instance_allowed": "Car Keeper jest już skonfigurowany.",
       "home_keeper_missing": "Car Keeper wymaga Home Keeper. Zainstaluj Home Keeper z HACS, uruchom ponownie Home Assistant, a następnie ponownie dodaj Car Keeper. Kroki instalacji: {url}",
       "home_keeper_not_set_up": "Najpierw dodaj integrację Home Keeper.",
       "home_keeper_too_old": "Zaktualizuj Home Keeper do wersji {version} lub nowszej."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Opcje Car Keeper",
-        "data": {
-          "unit": "Jednostka odległości"
-        },
-        "data_description": {
-          "unit": "Jednostka nowego samochodu. Dodany już samochód zachowuje swoją jednostkę."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Płyn chłodniczy",
         "spark_plugs": "Świece zapłonowe",
         "adblue": "Uzupełnienie AdBlue",
+        "timing_belt": "Pasek rozrządu",
+        "transmission_oil": "Olej w skrzyni biegów",
         "registration": "Rejestracja",
         "insurance": "Ubezpieczenie",
         "inspection": "Przegląd techniczny"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "Licznik przebiegu {car} spadł",
-      "description": "Czujnik licznika przebiegu {car} zgłosił 2 razy {value} {unit}, poniżej ostatniego odczytu {current} {unit}. Car Keeper zachowuje ostatni odczyt. Jeśli czujnik jest błędny, napraw czujnik. Jeśli samochód ma nowe zegary, popraw licznik samochodu i ustaw przesunięcie."
+      "description": "Czujnik licznika przebiegu {car} zgłosił 2 razy {value} {unit}, poniżej ostatniego odczytu {current} {unit}. Car Keeper zachowuje ostatni odczyt. Jeśli czujnik jest błędny, napraw czujnik. Jeśli samochód ma nowe zegary, otwórz samochód na karcie Samochody, wybierz „Popraw przebieg” i ustaw przesunięcie."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Terminy",
-          "description": "Termin każdej pracy początkowej z datą, według identyfikatora."
+          "description": "Termin każdej pracy początkowej z datą, według identyfikatora. Bez podanej daty praca nie zostanie dodana."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Terminy",
-          "description": "Termin każdej pracy początkowej z datą, według identyfikatora."
+          "description": "Termin każdej pracy początkowej z datą, według identyfikatora. Bez podanej daty praca nie zostanie dodana."
         }
       }
     },

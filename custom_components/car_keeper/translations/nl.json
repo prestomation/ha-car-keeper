@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Stel de afstandseenheid van een nieuwe auto in. Elke auto kan een eigen eenheid hebben.",
-        "data": {
-          "unit": "Afstandseenheid"
-        },
-        "data_description": {
-          "unit": "Kilometers of mijlen."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper is al ingesteld.",
       "single_instance_allowed": "Car Keeper is al ingesteld.",
       "home_keeper_missing": "Car Keeper vereist Home Keeper. Installeer Home Keeper via HACS, herstart Home Assistant en voeg Car Keeper daarna opnieuw toe. Installatiestappen: {url}",
       "home_keeper_not_set_up": "Voeg eerst de Home Keeper-integratie toe.",
       "home_keeper_too_old": "Werk Home Keeper bij naar versie {version} of hoger."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeper-opties",
-        "data": {
-          "unit": "Afstandseenheid"
-        },
-        "data_description": {
-          "unit": "De eenheid van een nieuwe auto. Een auto die u al hebt toegevoegd, houdt zijn eenheid."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Koelvloeistof",
         "spark_plugs": "Bougies",
         "adblue": "AdBlue bijvullen",
+        "timing_belt": "Distributieriem",
+        "transmission_oil": "Versnellingsbakolie",
         "registration": "Registratie",
         "insurance": "Verzekering",
         "inspection": "APK-keuring"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "De kilometerteller van {car} is gedaald",
-      "description": "De kilometertellersensor van {car} meldde 2 keer {value} {unit}, onder de laatste stand van {current} {unit}. Car Keeper houdt de laatste stand. Als de sensor fout is, herstel dan de sensor. Als de auto een nieuw instrumentenpaneel heeft, corrigeer dan de kilometerteller van de auto en stel een verschuiving in."
+      "description": "De kilometertellersensor van {car} meldde 2 keer {value} {unit}, onder de laatste stand van {current} {unit}. Car Keeper houdt de laatste stand. Als de sensor fout is, herstel dan de sensor. Als de auto een nieuw instrumentenpaneel heeft, open dan de auto op het tabblad Auto's, selecteer ‘Kilometerstand corrigeren’ en stel een verschuiving in."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Vervaldatums",
-          "description": "De vervaldatum van elke starttaak met datum, per ID."
+          "description": "De vervaldatum van elke starttaak met datum, per ID. Een datumtaak zonder datum wordt niet toegevoegd."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Vervaldatums",
-          "description": "De vervaldatum van elke starttaak met datum, per ID."
+          "description": "De vervaldatum van elke starttaak met datum, per ID. Een datumtaak zonder datum wordt niet toegevoegd."
         }
       }
     },

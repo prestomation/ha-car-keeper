@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Legen Sie die Entfernungseinheit eines neuen Autos fest. Jedes Auto kann eine eigene Einheit haben.",
-        "data": {
-          "unit": "Entfernungseinheit"
-        },
-        "data_description": {
-          "unit": "Kilometer oder Meilen."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper ist bereits eingerichtet.",
       "single_instance_allowed": "Car Keeper ist bereits eingerichtet.",
       "home_keeper_missing": "Car Keeper benötigt Home Keeper. Installieren Sie Home Keeper aus HACS, starten Sie Home Assistant neu und fügen Sie Car Keeper erneut hinzu. Installationsschritte: {url}",
       "home_keeper_not_set_up": "Fügen Sie zuerst die Home Keeper-Integration hinzu.",
       "home_keeper_too_old": "Aktualisieren Sie Home Keeper auf Version {version} oder neuer."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeper-Optionen",
-        "data": {
-          "unit": "Entfernungseinheit"
-        },
-        "data_description": {
-          "unit": "Die Einheit eines neuen Autos. Ein bereits hinzugefügtes Auto behält seine Einheit."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Kühlmittel",
         "spark_plugs": "Zündkerzen",
         "adblue": "AdBlue nachfüllen",
+        "timing_belt": "Zahnriemen",
+        "transmission_oil": "Getriebeöl",
         "registration": "Zulassung",
         "insurance": "Versicherung",
         "inspection": "Hauptuntersuchung"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "Der Kilometerstand von {car} ist gesunken",
-      "description": "Der Kilometerstandsensor von {car} hat 2-mal {value} {unit} gemeldet, unter dem letzten Stand von {current} {unit}. Car Keeper behält den letzten Stand. Wenn der Sensor falsch ist, korrigieren Sie den Sensor. Wenn das Auto ein neues Kombiinstrument hat, korrigieren Sie den Kilometerstand und legen Sie einen Versatz fest."
+      "description": "Der Kilometerstandsensor von {car} hat 2-mal {value} {unit} gemeldet, unter dem letzten Stand von {current} {unit}. Car Keeper behält den letzten Stand. Wenn der Sensor falsch ist, korrigieren Sie den Sensor. Wenn das Auto ein neues Kombiinstrument hat, öffnen Sie das Auto im Tab „Autos“, wählen Sie „Kilometerstand korrigieren“ und legen Sie einen Versatz fest."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Fälligkeitsdaten",
-          "description": "Das Fälligkeitsdatum jeder Startarbeit mit Datum, nach ihrer ID."
+          "description": "Das Fälligkeitsdatum jeder Startarbeit mit Datum, nach ihrer ID. Ohne Datum wird eine solche Arbeit nicht hinzugefügt."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Fälligkeitsdaten",
-          "description": "Das Fälligkeitsdatum jeder Startarbeit mit Datum, nach ihrer ID."
+          "description": "Das Fälligkeitsdatum jeder Startarbeit mit Datum, nach ihrer ID. Ohne Datum wird eine solche Arbeit nicht hinzugefügt."
         }
       }
     },

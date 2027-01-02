@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/events.py
   - custom_components/car_keeper/projections.py
 related: [architecture, data-model, entities]
-source_hash: 0fc1d5fda449
+source_hash: 053e5f8c6f3b
 ---
 
 # Services, events and the API surface
@@ -49,7 +49,8 @@ service with its schema from `SERVICE_FIELDS` and its handler from `SERVICE_HAND
 
 - A call with no user comes from an automation or the core, and it passes the gate.
 - A mutation returns its record, with the computed values, when the call asks for it.
-- `add_car` takes `starter_jobs` and `due_dates`. `set_settings` takes `templates`, the
+- `add_car` and `apply_templates` take `starter_jobs` and `due_dates`. The reply has
+  `left_out`, the ids of the date jobs with no date. `set_settings` takes `templates`, the
   overrides of the starter jobs.
 - `add_item` and `update_item` take `parts`, the Home Keeper parts that the job takes.
   `log_service` and `update_service` take `parts_used`, the more parts that the service

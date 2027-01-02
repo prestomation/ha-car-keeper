@@ -84,7 +84,7 @@ async def setup_entry(hass, persons, hk_entry):
         domain=DOMAIN,
         title="Car Keeper",
         data={},
-        options={"unit": "km"},
+        options={},
         unique_id=DOMAIN,
     )
     entry.add_to_hass(hass)

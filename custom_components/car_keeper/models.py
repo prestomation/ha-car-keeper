@@ -240,7 +240,7 @@ def number(
         return None
     try:
         out = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise CarKeeperError("invalid_field", field=key) from None
     if out != out or out < low or (high is not None and out > high):
         raise CarKeeperError("out_of_range", field=key, low=low, high=high or "")
@@ -256,12 +256,11 @@ def date_field(data: dict[str, Any], key: str) -> str | None:
     value = data.get(key)
     if value is None or value == "":
         return None
-    text_value = str(value)[:10]
     try:
-        _date.fromisoformat(text_value)
+        # Python also reads `20260131`. The document holds only `2026-01-31`.
+        return _date.fromisoformat(str(value)[:10]).isoformat()
     except ValueError:
         raise CarKeeperError("invalid_date", field=key, value=value) from None
-    return text_value
 
 
 def choice(
@@ -279,7 +278,8 @@ def choice(
 # ── Cars ─────────────────────────────────────────────────────────────────────
 
 
-def _car_values(data: dict[str, Any], unit: str) -> dict[str, Any]:
+def car_values(data: dict[str, Any], unit: str) -> dict[str, Any]:
+    """The checked fields of a car in *unit*."""
     year = number(data, "year", low=1886, high=2200, whole=True)
     lead = number(data, "lead_distance", high=MAX_INTERVAL)
     days = number(data, "lead_days", high=MAX_LEAD_DAYS, whole=True)
@@ -312,7 +312,7 @@ def build_car(
     odometer = number(data, "odometer", high=10_000_000)
     return {
         "id": car_id,
-        **_car_values(data, unit),
+        **car_values(data, unit),
         "unit": unit,
         "odometer": {
             "source": "manual",
@@ -336,7 +336,7 @@ def update_car(
         **{k: car.get(k) for k in CAR_FIELDS},
         **{k: v for k, v in data.items() if k in CAR_FIELDS},
     }
-    values = _car_values(merged, car["unit"])
+    values = car_values(merged, car["unit"])
     changed = sorted(k for k, v in values.items() if car.get(k) != v)
     return {**car, **values}, changed
 
@@ -371,22 +371,36 @@ def clean_parts(value: Any, field: str = "parts_used") -> list[dict[str, Any]]:
 # ── Items ────────────────────────────────────────────────────────────────────
 
 
-def _item_values(data: dict[str, Any]) -> dict[str, Any]:
+def limit_error(values: dict[str, Any]) -> CarKeeperError | None:
+    """The error of an item that has no limit, or None."""
+    if values["kind"] == "date":
+        if values["due_date"] is None:
+            return CarKeeperError("field_required", field="due_date")
+    elif values["interval_distance"] is None and values["interval_months"] is None:
+        return CarKeeperError("interval_required")
+    return None
+
+
+def item_values(data: dict[str, Any], *, need_limit: bool = True) -> dict[str, Any]:
+    """The checked fields of an item. With *need_limit*, an item must have a limit."""
     kind = choice(data, "kind", ITEM_KINDS, "job")
     distance = number(data, "interval_distance", low=1, high=MAX_INTERVAL)
     months = number(data, "interval_months", low=1, high=MAX_MONTHS, whole=True)
     due = date_field(data, "due_date")
     lead = number(data, "lead_distance", high=MAX_INTERVAL)
-    if kind == "job" and distance is None and months is None:
-        raise CarKeeperError("interval_required")
-    if kind == "date" and due is None:
-        raise CarKeeperError("field_required", field="due_date")
+    limits = {
+        "kind": kind,
+        "interval_distance": round_interval(distance)
+        if distance is not None and kind == "job"
+        else None,
+        "interval_months": months,
+        "due_date": due if kind == "date" else None,
+    }
+    if need_limit and (error := limit_error(limits)) is not None:
+        raise error
     return {
         "name": required_text(data, "name"),
-        "kind": kind,
-        "interval_distance": round_interval(distance) if distance is not None else None,
-        "interval_months": months if kind == "job" or months else None,
-        "due_date": due if kind == "date" else None,
+        **limits,
         "lead_distance": round_interval(lead) if lead is not None else None,
         "lead_days": number(data, "lead_days", high=MAX_LEAD_DAYS, whole=True),
         "notes": text(data, "notes", MAX_NOTES),
@@ -405,9 +419,7 @@ def build_item(
     template_id: str | None = None,
 ) -> dict[str, Any]:
     """A new item of *car*. It counts from today and the odometer of today."""
-    values = _item_values(data)
-    if values["kind"] == "date":
-        values["interval_distance"] = None
+    values = item_values(data)
     start_date = date_field(data, "last_date") or today
     start_reading = number(data, "last_reading", high=10_000_000)
     if start_reading is None:
@@ -432,9 +444,7 @@ def update_item(
         **{k: item.get(k) for k in ITEM_FIELDS},
         **{k: v for k, v in data.items() if k in ITEM_FIELDS},
     }
-    values = _item_values(merged)
-    if values["kind"] == "date":
-        values["interval_distance"] = None
+    values = item_values(merged)
     changed = sorted(k for k, v in values.items() if item.get(k) != v)
     return {**item, **values}, changed
 
@@ -442,9 +452,10 @@ def update_item(
 # ── Service records ──────────────────────────────────────────────────────────
 
 
-def _service_values(
+def service_values(
     data: dict[str, Any], car: dict[str, Any], items: dict[str, Any], today: str
 ) -> dict[str, Any]:
+    """The checked fields of a service record of *car*."""
     done = data.get("items") or []
     if not isinstance(done, list):
         raise CarKeeperError("invalid_field", field="items")
@@ -481,7 +492,7 @@ def build_service(
     return {
         "id": service_id,
         "car_id": car["id"],
-        **_service_values(data, car, items, today),
+        **service_values(data, car, items, today),
         "parts_used": clean_parts(data.get("parts_used") or []),
         "logged": now,
         "origin": origin,
@@ -501,6 +512,6 @@ def update_service(
         **{k: service.get(k) for k in SERVICE_FIELDS},
         **{k: v for k, v in data.items() if k in SERVICE_FIELDS},
     }
-    values = _service_values(merged, car, items, today)
+    values = service_values(merged, car, items, today)
     changed = sorted(k for k, v in values.items() if service.get(k) != v)
     return {**service, **values}, changed

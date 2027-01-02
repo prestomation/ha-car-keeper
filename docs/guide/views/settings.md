@@ -7,12 +7,10 @@ jobs. Only an admin can change the settings. Open the Cars tab, then select **Se
 
 ## Distance unit of a new car
 
-Select kilometers or miles, then select **Save**. This unit applies only to a new car. Each
+The unit starts from the unit system of Home Assistant. Select kilometers or miles, then
+select **Save**. This unit applies only to a new car. Each
 existing car keeps its own unit. To change the unit of 1 car, edit the car. Car Keeper then
 converts each distance of that car.
-
-The config entry has the same option. Open **Settings → Devices & services → Car Keeper**
-and select **Configure**.
 
 ## Starter jobs
 
@@ -25,7 +23,7 @@ offers the starter jobs that fit its fuel type.
 
 A change to a starter job does not change the jobs of a car that you added. To add starter
 jobs to a car later, use the `car_keeper.apply_templates` service. Read
-[Services](../automation/services.md).
+[Services](../automation/services.md#starter-date-jobs).
 
 ## Home Keeper presets
 

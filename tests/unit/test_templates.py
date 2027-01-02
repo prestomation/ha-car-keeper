@@ -54,7 +54,6 @@ def test_items_for_converts_and_rounds() -> None:
         overrides={"engine_oil": {"km": 16000}},
         names={"engine_oil": "Oil"},
         due_dates={"insurance": "2027-02-01"},
-        today="2026-10-01",
     )
     assert rows == [
         {
@@ -86,13 +85,20 @@ def test_items_for_converts_and_rounds() -> None:
             },
         },
     ]
-    dated = t.items_for(
-        ["inspection"], unit="km", overrides={}, names={}, today="2026-10-01"
-    )
-    assert dated[0]["data"]["due_date"] == "2026-10-01"
     with pytest.raises(CarKeeperError) as info:
-        t.items_for(["nope"], unit="km", overrides={}, names={}, today="2026-10-01")
+        t.items_for(["nope"], unit="km", overrides={}, names={})
     assert info.value.key == "template_not_found"
+
+
+@pytest.mark.parametrize("due_dates", [None, {}, {"inspection": ""}])
+def test_a_date_job_with_no_date_is_left_out(due_dates) -> None:
+    """A date of today made each new car overdue on the next day."""
+    ids = ["registration", "wipers", "inspection"]
+    dates = None if due_dates is None else {"registration": "2027-03-01", **due_dates}
+    rows = t.items_for(ids, unit="km", overrides={}, names={}, due_dates=dates)
+    made = [r["template_id"] for r in rows]
+    assert made == ids[1:2] if dates is None else ids[:2]
+    assert t.left_out(ids, dates) == [i for i in ids if i not in made]
 
 
 def test_effective_and_clean_overrides() -> None:

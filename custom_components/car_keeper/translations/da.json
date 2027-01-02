@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Angiv afstandsenheden for en ny bil. Hver bil kan have sin egen enhed.",
-        "data": {
-          "unit": "Afstandsenhed"
-        },
-        "data_description": {
-          "unit": "Kilometer eller miles."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper er allerede sat op.",
       "single_instance_allowed": "Car Keeper er allerede sat op.",
       "home_keeper_missing": "Car Keeper kræver Home Keeper. Installer Home Keeper fra HACS, genstart Home Assistant, og tilføj derefter Car Keeper igen. Installationstrin: {url}",
       "home_keeper_not_set_up": "Tilføj først Home Keeper-integrationen.",
       "home_keeper_too_old": "Opdater Home Keeper til version {version} eller nyere."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeper-indstillinger",
-        "data": {
-          "unit": "Afstandsenhed"
-        },
-        "data_description": {
-          "unit": "Enheden for en ny bil. En bil, du har tilføjet, beholder sin enhed."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Kølervæske",
         "spark_plugs": "Tændrør",
         "adblue": "Påfyldning af AdBlue",
+        "timing_belt": "Tandrem",
+        "transmission_oil": "Gearolie",
         "registration": "Registrering",
         "insurance": "Forsikring",
         "inspection": "Syn"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "Kilometertælleren for {car} gik ned",
-      "description": "Kilometertællersensoren for {car} rapporterede {value} {unit} 2 gange, under den seneste aflæsning på {current} {unit}. Car Keeper beholder den seneste aflæsning. Hvis sensoren er forkert, så ret sensoren. Hvis bilen har et nyt instrumentbræt, så ret bilens kilometertæller og angiv en forskydning."
+      "description": "Kilometertællersensoren for {car} rapporterede {value} {unit} 2 gange, under den seneste aflæsning på {current} {unit}. Car Keeper beholder den seneste aflæsning. Hvis sensoren er forkert, så ret sensoren. Hvis bilen har et nyt instrumentbræt, så åbn bilen på fanen Biler, vælg »Ret kilometertæller«, og angiv en forskydning."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Forfaldsdatoer",
-          "description": "Forfaldsdatoen for hver startopgave med dato, efter dens id."
+          "description": "Forfaldsdatoen for hver startopgave med dato, efter dens id. En datoopgave uden dato bliver ikke tilføjet."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Forfaldsdatoer",
-          "description": "Forfaldsdatoen for hver startopgave med dato, efter dens id."
+          "description": "Forfaldsdatoen for hver startopgave med dato, efter dens id. En datoopgave uden dato bliver ikke tilføjet."
         }
       }
     },

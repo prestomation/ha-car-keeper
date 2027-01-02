@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "设置新车辆的距离单位。每辆车可以有自己的单位。",
-        "data": {
-          "unit": "距离单位"
-        },
-        "data_description": {
-          "unit": "公里或英里。"
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper 已设置。",
       "single_instance_allowed": "Car Keeper 已设置。",
       "home_keeper_missing": "Car Keeper 需要 Home Keeper。请从 HACS 安装 Home Keeper，重启 Home Assistant，然后再次添加 Car Keeper。安装步骤：{url}",
       "home_keeper_not_set_up": "请先添加 Home Keeper 集成。",
       "home_keeper_too_old": "请将 Home Keeper 更新到 {version} 或更高版本。"
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeper 选项",
-        "data": {
-          "unit": "距离单位"
-        },
-        "data_description": {
-          "unit": "新车辆的单位。已添加的车辆保留其单位。"
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "冷却液",
         "spark_plugs": "火花塞",
         "adblue": "补充尿素液",
+        "timing_belt": "正时皮带",
+        "transmission_oil": "变速箱油",
         "registration": "车辆登记",
         "insurance": "保险",
         "inspection": "年检"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "{car} 的里程数减少了",
-      "description": "{car} 的里程表传感器 2 次报告 {value} {unit}，低于上次读数 {current} {unit}。Car Keeper 保留上次读数。如果传感器有误，请修复传感器。如果车辆更换了新仪表盘，请更正车辆里程并设置偏移量。"
+      "description": "{car} 的里程表传感器 2 次报告 {value} {unit}，低于上次读数 {current} {unit}。Car Keeper 保留上次读数。如果传感器有误，请修复传感器。如果车辆更换了新仪表盘，请在“车辆”标签页中打开该车辆，选择“更正里程”并设置偏移量。"
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "到期日期",
-          "description": "每个带日期的初始项目的到期日期，按 ID。"
+          "description": "每个带日期的初始项目的到期日期，按 ID。未填写日期时，不添加该项目。"
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "到期日期",
-          "description": "每个带日期的初始项目的到期日期，按 ID。"
+          "description": "每个带日期的初始项目的到期日期，按 ID。未填写日期时，不添加该项目。"
         }
       }
     },

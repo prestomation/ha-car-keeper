@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Aseta uuden auton matkan yksikkö. Jokaisella autolla voi olla oma yksikkö.",
-        "data": {
-          "unit": "Matkan yksikkö"
-        },
-        "data_description": {
-          "unit": "Kilometrit tai mailit."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper on jo määritetty.",
       "single_instance_allowed": "Car Keeper on jo määritetty.",
       "home_keeper_missing": "Car Keeper vaatii Home Keeperin. Asenna Home Keeper HACSista, käynnistä Home Assistant uudelleen ja lisää Car Keeper sitten uudelleen. Asennusohjeet: {url}",
       "home_keeper_not_set_up": "Lisää ensin Home Keeper -integraatio.",
       "home_keeper_too_old": "Päivitä Home Keeper versioon {version} tai uudempaan."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeperin asetukset",
-        "data": {
-          "unit": "Matkan yksikkö"
-        },
-        "data_description": {
-          "unit": "Uuden auton yksikkö. Jo lisätty auto säilyttää yksikkönsä."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Jäähdytysneste",
         "spark_plugs": "Sytytystulpat",
         "adblue": "AdBluen lisäys",
+        "timing_belt": "Hammashihna",
+        "transmission_oil": "Vaihteistoöljy",
         "registration": "Rekisteröinti",
         "insurance": "Vakuutus",
         "inspection": "Katsastus"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "Auton {car} matkamittari laski",
-      "description": "Auton {car} matkamittarin anturi ilmoitti 2 kertaa {value} {unit}, vähemmän kuin viimeinen lukema {current} {unit}. Car Keeper säilyttää viimeisen lukeman. Jos anturi on väärässä, korjaa anturi. Jos autossa on uusi mittaristo, korjaa auton matkamittari ja aseta siirtymä."
+      "description": "Auton {car} matkamittarin anturi ilmoitti 2 kertaa {value} {unit}, vähemmän kuin viimeinen lukema {current} {unit}. Car Keeper säilyttää viimeisen lukeman. Jos anturi on väärässä, korjaa anturi. Jos autossa on uusi mittaristo, avaa auto Autot-välilehdellä, valitse ”Korjaa matkamittari” ja aseta siirtymä."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Eräpäivät",
-          "description": "Kunkin päivämäärään sidotun aloitustyön eräpäivä tunnuksen mukaan."
+          "description": "Kunkin päivämäärään sidotun aloitustyön eräpäivä tunnuksen mukaan. Jos päivämäärä puuttuu, työtä ei lisätä."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Eräpäivät",
-          "description": "Kunkin päivämäärään sidotun aloitustyön eräpäivä tunnuksen mukaan."
+          "description": "Kunkin päivämäärään sidotun aloitustyön eräpäivä tunnuksen mukaan. Jos päivämäärä puuttuu, työtä ei lisätä."
         }
       }
     },

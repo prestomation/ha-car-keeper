@@ -8,7 +8,8 @@
     "template": {
       "options": {
         "tire_rotation": "Tyre rotation",
-        "tire_check": "Tyre pressure and tread"
+        "tire_check": "Tyre pressure and tread",
+        "transmission_oil": "Gearbox oil"
       }
     }
   },

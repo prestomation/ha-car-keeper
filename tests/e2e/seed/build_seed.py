@@ -107,7 +107,6 @@ def garage() -> dict[str, Any]:
             overrides={},
             names={j: j.replace("_", " ").capitalize() for j in jobs},
             due_dates={"registration": "2026-11-01"},
-            today=TODAY,
         )
         for n, row in enumerate(rows):
             item_id = f"{car_id}-{row['template_id']}"

@@ -69,6 +69,50 @@ async def test_admin_only_services_refuse_a_user(setup_entry, call, service) -> 
         await call(service, _FIELDS.get(service, {}), as_="user")
 
 
+async def test_a_starter_date_job_with_no_date_is_left_out(setup_entry, call) -> None:
+    """A date of today made each new car overdue the day after."""
+    added = await call(
+        "add_car",
+        {
+            "name": "Civic",
+            "starter_jobs": ["wipers", "registration", "insurance"],
+            "due_dates": {"insurance": "2099-03-01"},
+        },
+    )
+    car_id = added["car"]["id"]
+    assert added["left_out"] == ["registration"]
+    names = {
+        i["template_id"] for i in (await call("get_car", {"car_id": car_id}))["items"]
+    }
+    assert names == {"wipers", "insurance"}
+    more = await call(
+        "apply_templates", {"car_id": car_id, "starter_jobs": ["inspection", "coolant"]}
+    )
+    assert more["left_out"] == ["inspection"]
+    assert [i["template_id"] for i in more["items"]] == ["coolant"]
+
+
+async def test_an_import_with_an_error_writes_nothing(setup_entry, call) -> None:
+    car = (await call("add_car", {"name": "Civic", "vin": "VIN1", "plate": "AB"}))[
+        "car"
+    ]
+    before = await call("export_data")
+    document = {
+        "format": 1,
+        "data": {
+            "cars": [{"id": car["id"], "make": "Honda"}],
+            "items": [{"id": "i", "car_id": car["id"], "interval_distance": "far"}],
+        },
+    }
+    reply = await call("import_data", {"document": document})
+    assert reply["ok"] is False
+    assert await call("export_data") == before
+    del document["data"]["items"]
+    assert (await call("import_data", {"document": document}))["ok"] is True
+    after = (await call("list_cars"))["cars"][0]
+    assert (after["make"], after["vin"], after["plate"]) == ("Honda", "VIN1", "AB")
+
+
 async def test_add_car_with_starter_jobs(setup_entry, call) -> None:
     car = await _car(
         call,
@@ -231,7 +275,7 @@ async def test_export_and_import(setup_entry, call) -> None:
     car = await _car(call)
     await call("add_item", {"car_id": car["id"], "name": "Oil", "interval_months": 6})
     exported = await call("export_data")
-    assert exported["format"] == 1 and exported["version"] == "0.1.0b2"
+    assert exported["format"] == 1 and exported["version"] == "0.1.0b4"
     assert exported["data"]["cars"][0]["vin"] == "1HGCM82633A004352"
     preview = await call("import_data", {"document": exported, "dry_run": True})
     assert preview["ok"] and preview["dry_run"] and preview["records"] == 0

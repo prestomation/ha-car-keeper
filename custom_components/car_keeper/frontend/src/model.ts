@@ -1,12 +1,12 @@
 // Pure helpers of the tab and the cards: the rows that a view shows, the labels of a
-// value, and the 2 form state machines (Log service and Add car). Nothing here reads
-// the DOM, so the unit tests, the model tests and the mutation gate cover it.
+// value, the 2 form state machines (Log service and Add car) and the service data of
+// each form. Nothing here reads the DOM, so the unit tests, the model tests and the
+// mutation gate cover it.
 import type { State } from './api';
+import type { DraftValue } from './drafts';
 import { groupDigits } from './units';
 
 export type Rec = Record<string, any>;
-
-export const STATUS_RANK: Record<string, number> = { ok: 0, soon: 1, overdue: 2 };
 
 /** The cars, by name. */
 export function carRows(state: State): Rec[] {
@@ -16,21 +16,12 @@ export function carRows(state: State): Rec[] {
 }
 
 /**
- * The jobs of a car. An enabled job comes first, then the worst status, then the
- * nearest limit (`eta_days`), then the name.
+ * The jobs of a car, in the order of the backend (`summary.item_ids`). The first job
+ * with a limit is the next job, so a second sort here could show another one.
  */
 export function itemRows(state: State, carId: string): Rec[] {
-  const rows = Object.values(state.items).filter((i) => i.car_id === carId);
-  return rows.sort((a, b) => {
-    const on = Number(b.enabled !== false) - Number(a.enabled !== false);
-    if (on) return on;
-    const rank = (STATUS_RANK[b.due?.status] ?? 0) - (STATUS_RANK[a.due?.status] ?? 0);
-    if (rank) return rank;
-    const ea = a.due?.eta_days ?? Number.POSITIVE_INFINITY;
-    const eb = b.due?.eta_days ?? Number.POSITIVE_INFINITY;
-    if (ea !== eb) return ea < eb ? -1 : 1;
-    return String(a.name).localeCompare(String(b.name));
-  });
+  const ids: string[] = state.cars[carId]?.summary?.item_ids ?? [];
+  return ids.map((id) => state.items[id]).filter(Boolean);
 }
 
 /** How many jobs and service records a delete of the car takes with it. */
@@ -66,10 +57,10 @@ export function nextItem(state: State, car: Rec): Rec | undefined {
   return id ? state.items[id] : undefined;
 }
 
-/** The starter jobs that a car with *fuel* can take, enabled first. */
-export function starterJobs(state: State, fuel: string): Rec[] {
+/** The starter jobs that a car with *fuel* can take: the interval jobs or the date jobs. */
+export function starterJobs(state: State, fuel: string, kind: 'job' | 'date'): Rec[] {
   return ((state as Rec).starter_jobs ?? []).filter(
-    (job: Rec) => job.enabled && (job.fuels as string[]).includes(fuel),
+    (job: Rec) => job.enabled && job.kind === kind && (job.fuels as string[]).includes(fuel),
   );
 }
 
@@ -154,13 +145,17 @@ export interface AddForm {
   vin: string;
   plate: string;
   odometer: string;
+  /** The selected interval jobs. */
   jobs: string[];
+  /** The typed due date of each date job. A job with no date is not added. */
+  dates: Record<string, string>;
 }
 
 export type AddAction =
   | { type: 'next' }
   | { type: 'back' }
-  | { type: 'set'; field: Exclude<keyof AddForm, 'step' | 'jobs'>; value: string }
+  | { type: 'set'; field: Exclude<keyof AddForm, 'step' | 'jobs' | 'dates'>; value: string }
+  | { type: 'date'; id: string; value: string }
   | { type: 'toggle'; id: string }
   | { type: 'jobs'; ids: string[] };
 
@@ -177,6 +172,7 @@ export function addStart(unit: string, jobs: string[]): AddForm {
     plate: '',
     odometer: '',
     jobs: [...new Set(jobs)],
+    dates: {},
   };
 }
 
@@ -206,6 +202,8 @@ export function addReduce(form: AddForm, action: AddAction): AddForm {
         : [...form.jobs, action.id];
       return { ...form, jobs };
     }
+    case 'date':
+      return { ...form, dates: { ...form.dates, [action.id]: action.value } };
     case 'jobs':
       return { ...form, jobs: [...new Set(action.ids)] };
     default:
@@ -215,17 +213,137 @@ export function addReduce(form: AddForm, action: AddAction): AddForm {
 
 /** The `add_car` data of a form on its last step. */
 export function addData(form: AddForm): Rec {
+  const dated = Object.entries(form.dates).filter(([, date]) => date);
   const data: Rec = {
     name: form.name.trim(),
     fuel: form.fuel,
     unit: form.unit,
-    starter_jobs: form.jobs,
+    starter_jobs: [...form.jobs, ...dated.map(([id]) => id)],
   };
+  if (dated.length) data.due_dates = Object.fromEntries(dated);
   for (const key of ['make', 'model', 'vin', 'plate'] as const) {
     if (form[key].trim()) data[key] = form[key].trim();
   }
   if (form.year.trim()) data.year = Number(form.year.trim());
   const odometer = numberOrNull(form.odometer);
   if (odometer != null) data.odometer = odometer;
+  return data;
+}
+
+// ── The forms of the car page and of the settings ───────────────────────────
+//
+// The values of a form are the controls that the user touched, by their `data-k`
+// (`drafts.ts`). So a save sends no field that another admin changed in the meantime.
+
+type Values = Record<string, DraftValue>;
+
+/** The service field of each control, and how its text becomes the value of it. */
+type Fields = Record<string, [field: string, kind: 'text' | 'number' | 'date' | 'flag']>;
+
+const CAR_FIELDS: Fields = {
+  name: ['name', 'text'],
+  make: ['make', 'text'],
+  model: ['model', 'text'],
+  year: ['year', 'number'],
+  fuel: ['fuel', 'text'],
+  unit: ['unit', 'text'],
+  vin: ['vin', 'text'],
+  plate: ['plate', 'text'],
+  engine: ['engine_code', 'text'],
+  transmission: ['transmission_code', 'text'],
+  registered: ['first_registered', 'date'],
+  'lead-distance': ['lead_distance', 'number'],
+  'lead-days': ['lead_days', 'number'],
+};
+
+const ITEM_FIELDS: Fields = {
+  name: ['name', 'text'],
+  kind: ['kind', 'text'],
+  distance: ['interval_distance', 'number'],
+  months: ['interval_months', 'number'],
+  due: ['due_date', 'date'],
+  'lead-distance': ['lead_distance', 'number'],
+  'lead-days': ['lead_days', 'number'],
+  notes: ['notes', 'text'],
+  task: ['add_task', 'flag'],
+  enabled: ['enabled', 'flag'],
+};
+
+function touched(form: string, fields: Fields, values: Values): Rec {
+  const data: Rec = {};
+  for (const [key, [name, kind]] of Object.entries(fields)) {
+    const value = values[`${form}-${key}`];
+    if (value === undefined) continue;
+    const text = String(value).trim();
+    if (kind === 'flag') data[name] = value;
+    else if (kind === 'text') data[name] = text;
+    // An empty number or date clears the field.
+    else if (!text) data[name] = null;
+    else data[name] = kind === 'number' ? Number(text) : text;
+  }
+  return data;
+}
+
+/** The `update_car` data of the touched controls, or null when there is no change. */
+export function carData(car: Rec, values: Values): Rec | null {
+  const data = touched('car', CAR_FIELDS, values);
+  const { 'car-source': source, 'car-entity': entity } = values;
+  if (source !== undefined || entity !== undefined) {
+    // The source and the sensor go together: the backend binds the 2 in 1 step.
+    data.odometer_source = source ?? car.odometer.source;
+    data.odometer_entity_id = String(entity ?? car.odometer.entity_id ?? '').trim() || null;
+  }
+  return Object.keys(data).length ? { car_id: car.id, ...data } : null;
+}
+
+/** The `update_item` data of the touched controls, or null when there is no change. */
+export function itemData(itemId: string, values: Values): Rec | null {
+  const data = touched(`item-${itemId}`, ITEM_FIELDS, values);
+  return Object.keys(data).length ? { item_id: itemId, ...data } : null;
+}
+
+/** The `add_item` data of the new job form. */
+export function newItemData(carId: string, values: Values): Rec {
+  return { car_id: carId, name: '', ...touched('item-new', ITEM_FIELDS, values) };
+}
+
+/** The `set_settings` data: each starter job, with the touched controls on top. */
+export function settingsData(state: State, values: Values): Rec {
+  const number = (key: string, stored: unknown): unknown => {
+    const value = values[key];
+    if (value === undefined) return stored ?? null;
+    const text = String(value).trim();
+    return text ? Number(text) : null;
+  };
+  const templates: Rec = {};
+  for (const job of ((state as Rec).starter_jobs ?? []) as Rec[]) {
+    const key = `tpl-${job.id}`;
+    templates[job.id] = {
+      enabled: values[`${key}-on`] ?? job.enabled,
+      ...(job.kind === 'date' ? {} : { km: number(`${key}-km`, job.km) }),
+      months: number(`${key}-months`, job.months),
+    };
+  }
+  return { unit: values['set-unit'] ?? state.settings.unit, templates };
+}
+
+/** The `set_odometer` data, or null when the typed reading is not valid. */
+export function readingData(carId: string, values: Values): Rec | null {
+  const value = numberOrNull(String(values.odometer ?? ''));
+  return value == null ? null : { car_id: carId, value };
+}
+
+/**
+ * The `correct_odometer` data, or the key of its error. An offset is a number that can
+ * be below 0, and only a car with a sensor has one.
+ */
+export function correctData(car: Rec, values: Values): Rec | 'bad_reading' | 'bad_offset' {
+  const value = numberOrNull(String(values['correct-value'] ?? car.odometer.value ?? ''));
+  if (value == null) return 'bad_reading';
+  const data: Rec = { car_id: car.id, value };
+  if (car.odometer.source === 'entity') {
+    data.offset = Number(String(values['correct-offset'] ?? car.odometer.offset ?? 0));
+    if (!Number.isFinite(data.offset)) return 'bad_offset';
+  }
   return data;
 }

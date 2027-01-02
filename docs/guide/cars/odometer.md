@@ -19,8 +19,23 @@ converts the unit of the sensor to the unit of the car.
 
 A sensor that reports 1 lower value is noise, and Car Keeper ignores it. 2 lower values in
 a row show a repair issue. Then check the sensor. If the car has a new instrument cluster,
-an admin corrects the odometer with the service `car_keeper.correct_odometer`, which can
-also set an offset.
+correct the odometer.
+
+## Correct the odometer
+
+Only an admin can correct the odometer. A correction can also be lower than the last
+reading.
+
+1. On the page of the car, select **Correct odometer**.
+2. Type the true reading.
+3. If a sensor reports the odometer and the car has a new instrument cluster, type the
+   offset: the true reading minus the value that the sensor shows now. Car Keeper adds the
+   offset to each value of the sensor.
+4. Select **Save**.
+
+The service `car_keeper.correct_odometer` does the same.
+
+![The form that corrects the odometer](../../images/correct-odometer-desktop.png)
 
 ## The odometer sensor
 

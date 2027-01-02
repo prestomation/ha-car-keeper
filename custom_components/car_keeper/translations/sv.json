@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Ange avståndsenheten för en ny bil. Varje bil kan ha sin egen enhet.",
-        "data": {
-          "unit": "Avståndsenhet"
-        },
-        "data_description": {
-          "unit": "Kilometer eller miles."
-        }
-      }
-    },
     "abort": {
       "already_configured": "Car Keeper är redan konfigurerat.",
       "single_instance_allowed": "Car Keeper är redan konfigurerat.",
       "home_keeper_missing": "Car Keeper kräver Home Keeper. Installera Home Keeper från HACS, starta om Home Assistant och lägg sedan till Car Keeper igen. Installationssteg: {url}",
       "home_keeper_not_set_up": "Lägg först till Home Keeper-integrationen.",
       "home_keeper_too_old": "Uppdatera Home Keeper till version {version} eller senare."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Car Keeper-alternativ",
-        "data": {
-          "unit": "Avståndsenhet"
-        },
-        "data_description": {
-          "unit": "Enheten för en ny bil. En bil som du redan har lagt till behåller sin enhet."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Kylvätska",
         "spark_plugs": "Tändstift",
         "adblue": "Påfyllning av AdBlue",
+        "timing_belt": "Kamrem",
+        "transmission_oil": "Växellådsolja",
         "registration": "Registrering",
         "insurance": "Försäkring",
         "inspection": "Besiktning"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "Vägmätaren för {car} gick ned",
-      "description": "Vägmätarsensorn för {car} rapporterade {value} {unit} 2 gånger, under den senaste avläsningen på {current} {unit}. Car Keeper behåller den senaste avläsningen. Om sensorn är fel, rätta sensorn. Om bilen har en ny instrumentpanel, rätta bilens vägmätare och ange en förskjutning."
+      "description": "Vägmätarsensorn för {car} rapporterade {value} {unit} 2 gånger, under den senaste avläsningen på {current} {unit}. Car Keeper behåller den senaste avläsningen. Om sensorn är fel, rätta sensorn. Om bilen har en ny instrumentpanel, öppna bilen på fliken Bilar, välj ”Rätta vägmätare” och ange en förskjutning."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Förfallodatum",
-          "description": "Förfallodatumet för varje startjobb med datum, efter dess ID."
+          "description": "Förfallodatumet för varje startjobb med datum, efter dess ID. Ett datumjobb utan datum läggs inte till."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Förfallodatum",
-          "description": "Förfallodatumet för varje startjobb med datum, efter dess ID."
+          "description": "Förfallodatumet för varje startjobb med datum, efter dess ID. Ett datumjobb utan datum läggs inte till."
         }
       }
     },

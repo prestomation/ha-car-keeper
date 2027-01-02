@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 57f06eb3b104
+source_hash: 9cadf7ff2c66
 ---
 
 # Odometer and due rule
@@ -73,6 +73,8 @@ shows the repair issue `odometer_decreased_<car id>`. A correction deletes it.
 - `schedule.daily_distance` is the average of the readings of the last 90 days, with a span
   of 7 days or more.
 - `schedule.sort_key` orders the jobs of a car: the worst status, then the nearest limit.
+  `item_ids` of the car summary is this order, with the jobs with no limit and the jobs that
+  are off last. The tab and the cards use it, so the next job is the first row.
 
 ### The service history
 
@@ -90,7 +92,8 @@ inspection repeats every 12 months, the shortest common rule; the tab says that 
 and the age of the car decide it (24 months for the German HU). A car with
 a timing chain leaves the timing belt out. The `templates` setting changes an interval or
 turns a job off. `templates.items_for` converts the distance to the unit of the car and
-rounds it to 100.
+rounds it to 100. It makes a date job only with a date from the user: a date of today makes a
+new car overdue the day after. `templates.left_out` names the date jobs with no date.
 
 ### Tests
 

@@ -4,9 +4,10 @@ These are common intervals, not the schedule of a car maker. The tab tells the
 user to check the manual of the car where the user accepts them. Each starter job
 has an id, the fuel types that need it, a distance in km and a number of months.
 A date job (registration, insurance, inspection) has a due date that the user
-gives, and repeats every 12 months. For the inspection, 12 months is the shortest
-common rule (the UK MOT, many US states). The country and the age of the car decide
-the real interval, such as 24 months for the German HU, and the tab says so.
+gives, and repeats every 12 months. With no date, there is no job. For the
+inspection, 12 months is the shortest common rule (the UK MOT, many US states). The
+country and the age of the car decide the real interval, such as 24 months for the
+German HU, and the tab says so.
 
 An admin can change the interval of a starter job, or turn it off, with the
 ``templates`` setting (:func:`effective`). :func:`items_for` turns the selected
@@ -124,12 +125,12 @@ def items_for(
     overrides: Mapping[str, Any],
     names: Mapping[str, str],
     due_dates: Mapping[str, str] | None = None,
-    today: str,
 ) -> list[dict[str, Any]]:
     """The item data of the selected starter jobs, in *unit*.
 
     *names* maps a template id to its name in the language of Home Assistant. A
-    date job takes its due date from *due_dates*, else today.
+    date job takes its due date from *due_dates*. A date job with no date there is
+    not in the reply (:func:`left_out`).
     """
     rows = {t["id"]: t for t in effective(overrides)}
     out = []
@@ -137,6 +138,9 @@ def items_for(
         row = rows.get(template_id)
         if row is None:
             raise CarKeeperError("template_not_found", id=template_id)
+        due = (due_dates or {}).get(template_id)
+        if row["kind"] == "date" and not due:
+            continue
         km = row["km"]
         distance = units.round_template(units.convert(km, "km", unit)) if km else None
         data: dict[str, Any] = {
@@ -146,6 +150,21 @@ def items_for(
             "interval_months": row["months"],
         }
         if row["kind"] == "date":
-            data["due_date"] = (due_dates or {}).get(template_id) or today
+            data["due_date"] = due
         out.append({"template_id": template_id, "data": data})
     return out
+
+
+def left_out(
+    template_ids: Iterable[str], due_dates: Mapping[str, str] | None
+) -> list[str]:
+    """The selected date jobs with no due date. :func:`items_for` leaves them out.
+
+    The date of a registration is on its paper. Car Keeper cannot guess it, and a date
+    of today makes a new car overdue.
+    """
+    return [
+        i
+        for i in template_ids
+        if BY_ID[i].kind == "date" and not (due_dates or {}).get(i)
+    ]

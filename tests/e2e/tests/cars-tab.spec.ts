@@ -40,6 +40,62 @@ test.describe('Cars tab', () => {
     expect(await odometer('civic')).toBe(before + 25);
   });
 
+  test('corrects the odometer to a lower reading @responsive', async ({ page }) => {
+    const before = await odometer('civic');
+    const tab = await openTab(page, '/car/civic');
+    await tab.locator('[data-k="correct-odometer"]').click();
+    await tab.locator('[data-k="correct-value"]').fill(String(before - 50));
+    await tab.locator('[data-k="correct-save"]').click();
+    await expect(tab.locator('[data-k="correct-value"]')).toHaveCount(0);
+    expect(await odometer('civic')).toBe(before - 50);
+    await carKeeper('correct_odometer', { car_id: 'civic', value: before });
+  });
+
+  test('an open form keeps its text when a reading arrives @responsive', async ({ page }) => {
+    const before = await odometer('civic');
+    const tab = await openTab(page, '/car/civic');
+    await tab.locator('[data-k="edit-car"]').click();
+    await tab.locator('[data-k="car-name"]').fill('Typed name');
+    await carKeeper('set_odometer', { car_id: 'civic', value: before + 7 });
+    await expect(tab.locator('[data-section="odometer"] .ck-big')).toContainText(
+      (before + 7).toLocaleString('en-US'),
+    );
+    await expect(tab.locator('[data-k="car-name"]')).toHaveValue('Typed name');
+    await tab.locator('[data-k="car-cancel"]').click();
+    await tab.locator('[data-k="edit-car"]').click();
+    await expect(tab.locator('[data-k="car-name"]')).toHaveValue('Civic');
+  });
+
+  test('sets the warning window and the due date of a date job @responsive', async ({ page }) => {
+    const id = 'civic-registration';
+    const old = (await adminState()).items[id];
+    const tab = await openTab(page, '/car/civic');
+    await tab.locator(`[data-k="edit-${id}"]`).click();
+    const form = tab.locator(`[data-form="item-${id}"]`);
+    await expect(form.locator('[data-k$="-lead_days"]')).toHaveCount(0);
+    await form.locator('[data-act="advanced"]').click();
+    await form.locator('[data-k$="-lead_days"]').fill('45');
+    await form.locator('[data-k$="-due"]').fill('2031-02-03');
+    await form.locator('[data-act="item-save"]').click();
+    await expect(form.locator('[data-act="item-save"]')).toHaveCount(0);
+    const item = (await adminState()).items[id];
+    expect([item.due_date, item.lead_days]).toEqual(['2031-02-03', 45]);
+    await carKeeper('update_item', { item_id: id, due_date: old.due_date, lead_days: old.lead_days });
+  });
+
+  test('the Log service dialog keeps the focus, and Escape closes it @responsive', async ({ page }) => {
+    const tab = await openTab(page, '/car/civic');
+    await tab.locator('[data-k="done-civic-tire_rotation"]').click();
+    const dialog = tab.locator('[data-log]');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await dialog.locator('[data-k="log-save"]').focus();
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/car\/civic$/);
+  });
+
   test('logs a service with 2 jobs, and the delete asks first', async ({ page }) => {
     const tab = await openTab(page, '/car/civic');
     await tab.locator('[data-k="done-civic-tire_rotation"]').click();
@@ -66,8 +122,18 @@ test.describe('Cars tab', () => {
     await tab.locator('[data-k="add-odometer"]').fill('1000');
     await tab.locator('[data-k="add-next"]').click();
     await expect(tab.locator('[data-k="add-job-engine_oil"]')).toBeChecked();
+    // Only the registration gets a date, so the insurance and the inspection are left out.
+    const due = `${new Date().getFullYear() + 1}-06-01`;
+    await tab.locator('[data-k="add-date-registration"]').fill(due);
     await tab.locator('[data-k="add-next"]').click();
     await expect(tab.locator('h1')).toHaveText('E2E Fit');
+    const added = await adminState();
+    const fit = Object.values<Record<string, any>>(added.cars).find((c) => c.name === 'E2E Fit')!;
+    const dates = Object.values<Record<string, any>>(added.items).filter(
+      (i) => i.car_id === fit.id && i.kind === 'date',
+    );
+    expect(dates.map((i) => [i.template_id, i.due_date])).toEqual([['registration', due]]);
+    expect(fit.summary.status).toBe('ok');
     await expect(tab.locator('[data-item]')).not.toHaveCount(0);
     const jobs = await tab.locator('[data-item]').count();
     await tab.locator('[data-k="delete-car"]').click();

@@ -23,8 +23,9 @@ This file gives the rules for code that changes it.
 ## Administration and usage
 
 - **Administration is the Cars tab of the Home Keeper panel** at
-  `/home-keeper/cars/...`. Car Keeper has no sidebar panel of its own. The Home Keeper
-  panel is admin-only, so the tab is admin-only.
+  `/home-keeper/cars/...`. Car Keeper has no sidebar panel of its own. Each user can open
+  the Home Keeper panel (0.32.0 or later). Home Keeper shows the tab of a companion only
+  to an admin.
 - **Usage goes through the cards, the entities and the open services.** Never put
   management UI in a card.
 - All writes go through `CarStore` (`store.py`). Entities, the tab and the cards read the
@@ -105,12 +106,11 @@ result in the plan's Security section ([pr-workflow.md](pr-workflow.md)).
 
 ## Options
 
-- The only option is `unit`, the distance unit of a new car. The config flow and the
-  options flow ask for it.
-- **An options flow merges. It never replaces.** Return `config_flow.merge_flow_input`
-  from `async_create_entry`, never `user_input`. Home Assistant stores the result as the
-  whole options object, so a raw return deletes every key that the form does not show.
-- Add an `OptionSpec` to `api_surface.OPTIONS` for each key.
+- **The config entry has no options.** Each setting is in `settings` of the store, and the
+  Cars tab and `car_keeper.set_settings` change it. Never keep a setting in 2 places: the
+  copy in the entry options had no effect on a new car.
+- The setup flow asks no question. A default comes from Home Assistant, such as the unit
+  system.
 
 ## Localized text
 

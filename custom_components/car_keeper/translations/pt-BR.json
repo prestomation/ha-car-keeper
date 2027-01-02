@@ -1,36 +1,11 @@
 {
   "config": {
-    "step": {
-      "user": {
-        "title": "Car Keeper",
-        "description": "Defina a unidade de distância de um carro novo. Cada carro pode ter a sua própria unidade.",
-        "data": {
-          "unit": "Unidade de distância"
-        },
-        "data_description": {
-          "unit": "Quilómetros ou milhas."
-        }
-      }
-    },
     "abort": {
       "already_configured": "O Car Keeper já está configurado.",
       "single_instance_allowed": "O Car Keeper já está configurado.",
       "home_keeper_missing": "O Car Keeper requer o Home Keeper. Instale o Home Keeper a partir do HACS, reinicie o Home Assistant e adicione o Car Keeper novamente. Passos de instalação: {url}",
       "home_keeper_not_set_up": "Adicione primeiro a integração Home Keeper.",
       "home_keeper_too_old": "Atualize o Home Keeper para a versão {version} ou posterior."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Opções do Car Keeper",
-        "data": {
-          "unit": "Unidade de distância"
-        },
-        "data_description": {
-          "unit": "A unidade de um carro novo. Um carro que já adicionou mantém a sua unidade."
-        }
-      }
     }
   },
   "selector": {
@@ -75,6 +50,8 @@
         "coolant": "Líquido de arrefecimento",
         "spark_plugs": "Velas de ignição",
         "adblue": "Reabastecimento de AdBlue",
+        "timing_belt": "Correia dentada",
+        "transmission_oil": "Óleo do câmbio",
         "registration": "Licenciamento",
         "insurance": "Seguro",
         "inspection": "Inspeção"
@@ -96,7 +73,7 @@
     },
     "odometer_decreased": {
       "title": "O hodômetro de {car} desceu",
-      "description": "O sensor do hodômetro de {car} reportou {value} {unit} 2 vezes, abaixo da última leitura de {current} {unit}. O Car Keeper mantém a última leitura. Se o sensor estiver errado, corrija o sensor. Se o carro tiver um novo painel de instrumentos, corrija o hodômetro do carro e defina um desvio."
+      "description": "O sensor do hodômetro de {car} reportou {value} {unit} 2 vezes, abaixo da última leitura de {current} {unit}. O Car Keeper mantém a última leitura. Se o sensor estiver errado, corrija o sensor. Se o carro tiver um novo painel de instrumentos, abra o carro na aba Carros, selecione “Corrigir hodômetro” e defina um desvio."
     }
   },
   "services": {
@@ -186,7 +163,7 @@
         },
         "due_dates": {
           "name": "Datas de vencimento",
-          "description": "A data de vencimento de cada trabalho inicial com data, pelo seu ID."
+          "description": "A data de vencimento de cada trabalho inicial com data, pelo seu ID. Sem a data, o trabalho não é adicionado."
         }
       }
     },
@@ -454,7 +431,7 @@
         },
         "due_dates": {
           "name": "Datas de vencimento",
-          "description": "A data de vencimento de cada trabalho inicial com data, pelo seu ID."
+          "description": "A data de vencimento de cada trabalho inicial com data, pelo seu ID. Sem a data, o trabalho não é adicionado."
         }
       }
     },
