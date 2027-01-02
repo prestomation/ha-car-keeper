@@ -263,7 +263,7 @@ def update_service(
         mine = held.get(item_id) or {}
         # A change of the user that is not in Home Keeper yet still goes there. So does
         # the reading that goes when the date of a service changes.
-        is_open = mine.get("edit") or ("reading" in changed) > ("reading" in data)
+        is_open = mine.get("edit") or ("reading" in changed and "reading" not in data)
         edit = {"edit": True} if is_open else {}
         new["hk_completions"][item_id] = {**completion, **edit}
     if origin != HOME_KEEPER_ORIGIN:
