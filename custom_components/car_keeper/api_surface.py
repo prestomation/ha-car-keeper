@@ -385,7 +385,7 @@ SURFACE_KINDS: tuple[SurfaceKind, ...] = (
     SurfaceKind(
         "Device actions",
         "not_applicable",
-        "The services cover each operation and take a car id directly.",
+        "The services cover each operation and take a car name or ID directly.",
     ),
     SurfaceKind(
         "Entity platforms",

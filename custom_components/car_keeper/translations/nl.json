@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         },
         "name": {
           "name": "Naam",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         },
         "value": {
           "name": "Stand",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         },
         "value": {
           "name": "Stand",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         },
         "name": {
           "name": "Naam",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         },
         "starter_jobs": {
           "name": "Starttaken",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         },
         "date": {
           "name": "Datum",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Taken",
-          "description": "De ID's van de taken die de beurt deed."
+          "description": "De namen of de ID's van de taken die de beurt deed."
         },
         "shop": {
           "name": "Garage",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Taken",
-          "description": "De ID's van de taken die de beurt deed."
+          "description": "De namen of de ID's van de taken die de beurt deed."
         },
         "shop": {
           "name": "Garage",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "De ID van de auto."
+          "description": "De naam of de ID van de auto."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Alleen de taken van deze auto."
+          "description": "Alleen de taken van deze auto. De naam of de ID van de auto."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Alleen de regels van deze auto."
+          "description": "Alleen de regels van deze auto. De naam of de ID van de auto."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper is niet geladen. Probeer het opnieuw nadat het is gestart."
     },
     "car_not_found": {
-      "message": "Geen auto heeft de ID {id}."
+      "message": "Geen auto heeft de naam of de ID {id}."
+    },
+    "car_ambiguous": {
+      "message": "Meer dan 1 auto heeft de naam {name}. Gebruik een van deze ID's: {ids}."
     },
     "item_not_found": {
-      "message": "Geen taak heeft de ID {id}."
+      "message": "Geen taak komt overeen met {id}."
+    },
+    "item_ambiguous": {
+      "message": "Meer dan 1 taak van de auto heeft de naam {name}. Gebruik een van deze ID's: {ids}."
     },
     "service_not_found": {
       "message": "Geen onderhoudsregel heeft de ID {id}."

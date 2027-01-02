@@ -25,7 +25,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 
-from . import import_export, models, projections, readings, templates
+from . import import_export, models, projections, readings, resolve, templates
 from .api_surface import SERVICES, ServiceSpec
 from .backend_i18n import resolve_exception, resolve_string
 from .const import DOMAIN, UNITS
@@ -432,6 +432,8 @@ async def async_run(
         raise Unauthorized(context=None)
     coordinator = coordinator_or_error(hass)
     ctx = Ctx(hass, coordinator, actor)
+    # The handlers see only IDs. A reply and an event have the ID too.
+    data = resolve.call_data(ctx.store.state, data)
     return await SERVICE_HANDLERS[spec.name](ctx, data)
 
 

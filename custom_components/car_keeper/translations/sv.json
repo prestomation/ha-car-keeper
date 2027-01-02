@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         },
         "name": {
           "name": "Namn",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         },
         "value": {
           "name": "Avläsning",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         },
         "value": {
           "name": "Avläsning",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         },
         "name": {
           "name": "Namn",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         },
         "starter_jobs": {
           "name": "Startjobb",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         },
         "date": {
           "name": "Datum",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Jobb",
-          "description": "ID:n för jobben som servicen utförde."
+          "description": "Namnen eller ID:n för jobben som servicen utförde."
         },
         "shop": {
           "name": "Verkstad",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Jobb",
-          "description": "ID:n för jobben som servicen utförde."
+          "description": "Namnen eller ID:n för jobben som servicen utförde."
         },
         "shop": {
           "name": "Verkstad",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens ID."
+          "description": "Bilens namn eller ID."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Endast jobben för den här bilen."
+          "description": "Endast jobben för den här bilen. Bilens namn eller ID."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Endast posterna för den här bilen."
+          "description": "Endast posterna för den här bilen. Bilens namn eller ID."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper är inte inläst. Försök igen när det har startat."
     },
     "car_not_found": {
-      "message": "Ingen bil har ID:t {id}."
+      "message": "Ingen bil har namnet eller ID:t {id}."
+    },
+    "car_ambiguous": {
+      "message": "Mer än 1 bil har namnet {name}. Använd ett av dessa ID:n: {ids}."
     },
     "item_not_found": {
-      "message": "Inget jobb har ID:t {id}."
+      "message": "Inget jobb matchar {id}."
+    },
+    "item_ambiguous": {
+      "message": "Mer än 1 av bilens jobb har namnet {name}. Använd ett av dessa ID:n: {ids}."
     },
     "service_not_found": {
       "message": "Ingen servicepost har ID:t {id}."

@@ -28,6 +28,25 @@ service by voice, call it from a script and expose the script to the assistant.
 | `car_keeper.list_items` | Every user | Returns the jobs with their limits. |
 | `car_keeper.list_services` | Every user | Returns the service records. |
 
+## Names and IDs
+
+`car_id` takes the name or the ID of a car. `items` takes the names or the IDs of the jobs of
+that car.
+
+```yaml
+action: car_keeper.log_service
+data:
+  car_id: Civic
+  items: [Engine oil, Tire rotation]
+  cost: 84.50
+```
+
+- Capital letters and spaces at the ends do not matter.
+- If 2 cars have the same name, the call fails and nothing changes. The message gives the ID of
+  each car. Use 1 of them.
+- If you rename a car, change its name in your automations too. An ID always stays the same.
+- `item_id` and `service_id` take only an ID. `car_keeper.get_car` returns the IDs.
+
 ## Starter date jobs
 
 `car_keeper.add_car` and `car_keeper.apply_templates` take the date of each date job in

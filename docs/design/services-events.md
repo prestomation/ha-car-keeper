@@ -8,8 +8,9 @@ implements:
   - custom_components/car_keeper/api_surface.py
   - custom_components/car_keeper/events.py
   - custom_components/car_keeper/projections.py
+  - custom_components/car_keeper/resolve.py
 related: [architecture, data-model, entities]
-source_hash: 08036cf17dc1
+source_hash: 56df4f85cb7e
 ---
 
 # Services, events and the API surface
@@ -49,6 +50,9 @@ service with its schema from `SERVICE_FIELDS` and its handler from `SERVICE_HAND
 
 - A call with no user comes from an automation or the core, and it passes the gate.
 - A mutation returns its record, with the computed values, when the call asks for it.
+- `car_id` and `items` take a name or an ID, with the rule of Home Keeper: the ID, then the exact
+  name, then the name with no regard for case. `async_run` calls `resolve.call_data` after the
+  gate, for the service and its twin. A name of 2 records is an error, and nothing changes.
 - `add_car` and `apply_templates` take `starter_jobs` and `due_dates`. The reply has
   `left_out`, the ids of the date jobs with no date. `set_settings` takes `templates`, the
   overrides of the starter jobs. It keeps each starter job and each key that is absent
@@ -104,5 +108,6 @@ field is missing.
 ## One-way doors
 
 - Each service name and field, each event name and payload key.
+- `car_id` and `items` take a name, and a name of 2 records is an error.
 - The websocket command names `get_state` and `subscribe`, and each twin name.
 - The `summary` and `due` keys of a read reply.

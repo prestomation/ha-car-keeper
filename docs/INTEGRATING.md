@@ -33,8 +33,10 @@ Each operation of the tab is a `car_keeper.*` service.
 | Reads | `list_cars`, `get_car`, `list_items`, `list_services` |
 
 A change returns its record when the call asks for a response, and a read always gives
-one. Use `car_id` to name a car, because 2 cars can have the
-same name.
+one. `car_id` takes the name or the ID of a car. `items` in
+`log_service` and `update_service` takes the names or the IDs of the jobs of that car. An
+integration keeps the ID, because a user can rename a car and 2 cars can have the same name.
+The replies and the events always give the ID. `item_id` and `service_id` take only an ID.
 
 ### Feed the odometer from another sensor
 

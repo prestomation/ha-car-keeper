@@ -21,7 +21,7 @@ import copy
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from . import history, models, readings, records, templates, units
+from . import history, models, readings, records, resolve, templates, units
 from .const import UNITS
 from .models import CarKeeperError
 
@@ -270,14 +270,14 @@ class _Plan:
     def cars(self, data: Mapping[str, Any]) -> None:
         stored = self.state["cars"]
         by_vin = {c["vin"]: c["id"] for c in stored.values() if c.get("vin")}
-        by_name = {c["name"].casefold(): c["id"] for c in stored.values()}
+        by_name = {resolve.normalize(c["name"]): c["id"] for c in stored.values()}
         for path, given in self.rows(data, "cars"):
             doc_id = given["id"]
             car_id = (
                 doc_id
                 if doc_id in stored
                 else by_vin.get(str(given.get("vin") or "").strip().upper())
-                or by_name.get(str(given.get("name") or "").strip().casefold())
+                or by_name.get(resolve.normalize(given.get("name")))
                 or doc_id
             )
             if not self.car(path, given, car_id):
@@ -374,7 +374,8 @@ class _Plan:
     def items(self, data: Mapping[str, Any]) -> None:
         stored = self.state["items"]
         by_name = {
-            (i["car_id"], i["name"].casefold()): i["id"] for i in stored.values()
+            (i["car_id"], resolve.normalize(i["name"])): i["id"]
+            for i in stored.values()
         }
         for path, given in self.rows(data, "items"):
             doc_id = given["id"]
@@ -383,7 +384,7 @@ class _Plan:
                 self.bad["items"].add(doc_id)
                 continue
             car, unit = owner
-            name = str(given.get("name") or "").strip().casefold()
+            name = resolve.normalize(given.get("name"))
             item_id = (
                 doc_id if doc_id in stored else by_name.get((car["id"], name)) or doc_id
             )

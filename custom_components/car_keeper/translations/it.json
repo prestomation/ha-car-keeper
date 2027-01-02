@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         },
         "name": {
           "name": "Nome",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         },
         "value": {
           "name": "Lettura",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         },
         "value": {
           "name": "Lettura",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         },
         "name": {
           "name": "Nome",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         },
         "starter_jobs": {
           "name": "Interventi iniziali",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         },
         "date": {
           "name": "Data",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Interventi",
-          "description": "Gli ID degli interventi fatti dal tagliando."
+          "description": "I nomi o gli ID degli interventi fatti dal tagliando."
         },
         "shop": {
           "name": "Officina",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Interventi",
-          "description": "Gli ID degli interventi fatti dal tagliando."
+          "description": "I nomi o gli ID degli interventi fatti dal tagliando."
         },
         "shop": {
           "name": "Officina",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "L'ID dell'auto."
+          "description": "Il nome o l'ID dell'auto."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Solo gli interventi di questa auto."
+          "description": "Solo gli interventi di questa auto. Il nome o l'ID dell'auto."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Auto",
-          "description": "Solo i tagliandi di questa auto."
+          "description": "Solo i tagliandi di questa auto. Il nome o l'ID dell'auto."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper non è caricato. Riprova dopo l'avvio."
     },
     "car_not_found": {
-      "message": "Nessuna auto ha l'ID {id}."
+      "message": "Nessuna auto ha il nome o l'ID {id}."
+    },
+    "car_ambiguous": {
+      "message": "Più di un'auto ha il nome {name}. Usa uno di questi ID: {ids}."
     },
     "item_not_found": {
-      "message": "Nessun intervento ha l'ID {id}."
+      "message": "Nessun intervento corrisponde a {id}."
+    },
+    "item_ambiguous": {
+      "message": "Più di un intervento dell'auto ha il nome {name}. Usa uno di questi ID: {ids}."
     },
     "service_not_found": {
       "message": "Nessun tagliando ha l'ID {id}."

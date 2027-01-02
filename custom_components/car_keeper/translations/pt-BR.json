@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         },
         "name": {
           "name": "Nome",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         },
         "value": {
           "name": "Leitura",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         },
         "value": {
           "name": "Leitura",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         },
         "name": {
           "name": "Nome",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         },
         "starter_jobs": {
           "name": "Trabalhos iniciais",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         },
         "date": {
           "name": "Data",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Trabalhos",
-          "description": "Os IDs dos trabalhos que o serviço fez."
+          "description": "Os nomes ou os IDs dos trabalhos que o serviço fez."
         },
         "shop": {
           "name": "Oficina",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Trabalhos",
-          "description": "Os IDs dos trabalhos que o serviço fez."
+          "description": "Os nomes ou os IDs dos trabalhos que o serviço fez."
         },
         "shop": {
           "name": "Oficina",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "O ID do carro."
+          "description": "O nome ou o ID do carro."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "Apenas os trabalhos deste carro."
+          "description": "Apenas os trabalhos deste carro. O nome ou o ID do carro."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Carro",
-          "description": "Apenas os registros deste carro."
+          "description": "Apenas os registros deste carro. O nome ou o ID do carro."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "O Car Keeper não está carregado. Tente novamente depois de iniciar."
     },
     "car_not_found": {
-      "message": "Nenhum carro tem o ID {id}."
+      "message": "Nenhum carro tem o nome ou o ID {id}."
+    },
+    "car_ambiguous": {
+      "message": "Mais de um carro tem o nome {name}. Use um destes IDs: {ids}."
     },
     "item_not_found": {
-      "message": "Nenhum trabalho tem o ID {id}."
+      "message": "Nenhum trabalho corresponde a {id}."
+    },
+    "item_ambiguous": {
+      "message": "Mais de um trabalho do carro tem o nome {name}. Use um destes IDs: {ids}."
     },
     "service_not_found": {
       "message": "Nenhum registro de serviço tem o ID {id}."

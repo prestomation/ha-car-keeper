@@ -5,6 +5,15 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b10]
+
+### Added
+
+- **[Names in services](https://prestomation.github.io/ha-car-keeper/docs/guide/services).** An
+  automation that calls a Car Keeper service had to give the ID of the car, such as
+  `0a1b2c3d4e5f`. Now the name of the car works too. The names of its jobs also work when you log
+  or change a past service.
+
 ## [0.1.0b5]
 
 ### Added

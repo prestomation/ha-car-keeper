@@ -122,6 +122,8 @@ def test_car_keeper_error_keys_exist_in_strings() -> None:
     }
     # ``store._get`` builds ``<kind>_not_found`` for these kinds.
     used |= {f"{kind}_not_found" for kind in ("car", "item", "service")}
+    # ``resolve.record_id`` builds both keys for these kinds.
+    used |= {f"{kind}_ambiguous" for kind in ("car", "item")}
     assert "not_loaded" in used
     assert not used - defined, f"keys missing from strings.json: {used - defined}"
     unused = defined - used

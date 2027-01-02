@@ -31,7 +31,9 @@ Integrators read
   returns its record with `SupportsResponse.OPTIONAL`.
 - A handler finds the coordinator for each call and raises the localized `not_loaded`
   error while no entry is loaded.
-- A service that takes a car takes `car_id`. Names are not unique.
+- A service that takes a car takes `car_id`, a name or an ID. `items` takes names or IDs of the
+  jobs of that car. Only `resolve.call_data` reads a name, before the handler. 2 records with the
+  name are an error with both IDs. A reply and an event give the ID.
 
 ## Events
 

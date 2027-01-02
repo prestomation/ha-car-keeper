@@ -45,6 +45,7 @@ _PURE_MODULES = (
     "models",
     "readings",
     "records",
+    "resolve",
     "schedule",
     "history",
     "templates",

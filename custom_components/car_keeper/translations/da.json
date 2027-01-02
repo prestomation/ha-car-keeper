@@ -178,7 +178,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         },
         "name": {
           "name": "Navn",
@@ -260,7 +260,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         }
       }
     },
@@ -270,7 +270,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         },
         "value": {
           "name": "Aflæsning",
@@ -284,7 +284,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         },
         "value": {
           "name": "Aflæsning",
@@ -302,7 +302,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         },
         "name": {
           "name": "Navn",
@@ -428,7 +428,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         },
         "starter_jobs": {
           "name": "Startopgaver",
@@ -446,7 +446,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         },
         "date": {
           "name": "Dato",
@@ -458,7 +458,7 @@
         },
         "items": {
           "name": "Opgaver",
-          "description": "Id'erne for de opgaver, som serviceeftersynet udførte."
+          "description": "Navnene eller id'erne for de opgaver, som serviceeftersynet udførte."
         },
         "shop": {
           "name": "Værksted",
@@ -500,7 +500,7 @@
         },
         "items": {
           "name": "Opgaver",
-          "description": "Id'erne for de opgaver, som serviceeftersynet udførte."
+          "description": "Navnene eller id'erne for de opgaver, som serviceeftersynet udførte."
         },
         "shop": {
           "name": "Værksted",
@@ -586,7 +586,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Bilens id."
+          "description": "Bilens navn eller id."
         }
       }
     },
@@ -596,7 +596,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Kun opgaverne for denne bil."
+          "description": "Kun opgaverne for denne bil. Bilens navn eller id."
         }
       }
     },
@@ -606,7 +606,7 @@
       "fields": {
         "car_id": {
           "name": "Bil",
-          "description": "Kun journalerne for denne bil."
+          "description": "Kun journalerne for denne bil. Bilens navn eller id."
         }
       }
     }
@@ -616,10 +616,16 @@
       "message": "Car Keeper er ikke indlæst. Prøv igen, når den er startet."
     },
     "car_not_found": {
-      "message": "Ingen bil har id'et {id}."
+      "message": "Ingen bil har navnet eller id'et {id}."
+    },
+    "car_ambiguous": {
+      "message": "Mere end 1 bil har navnet {name}. Brug et af disse id'er: {ids}."
     },
     "item_not_found": {
-      "message": "Ingen opgave har id'et {id}."
+      "message": "Ingen opgave passer til {id}."
+    },
+    "item_ambiguous": {
+      "message": "Mere end 1 af bilens opgaver har navnet {name}. Brug et af disse id'er: {ids}."
     },
     "service_not_found": {
       "message": "Ingen servicejournal har id'et {id}."
