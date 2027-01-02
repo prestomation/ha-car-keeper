@@ -5,6 +5,21 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b4]
+
+### Fixed
+
+- **Service logged again.** If you delete a service and log it again while Home Keeper is
+  away, its Home Keeper task now keeps the new completion.
+- **Second due events.** A change of the distance unit of a car no longer fires a second
+  event for a job that is due soon or overdue.
+- **Lower odometer repair.** The repair message about a sensor that reports lower values
+  now goes away when you delete the car or change its odometer source.
+- **Readings at the clock change.** Readings and services from the hour that comes 2 times
+  in autumn are now in the right order. This also corrects the readings that you have.
+- **Import of changed services.** When an import changes a service, Home Keeper now gets
+  the change too.
+
 ## [0.1.0b3]
 
 ### Changed

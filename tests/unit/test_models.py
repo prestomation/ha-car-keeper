@@ -137,3 +137,11 @@ def test_migrate_ids_ignores_a_damaged_document(bad) -> None:
 
 def test_the_new_ids_are_valid_choices() -> None:
     assert "gasoline" in m.FUELS and "petrol" not in m.FUELS
+
+
+def test_a_load_puts_the_readings_in_the_order_of_their_time() -> None:
+    """Version 0.1.0b2 sorted them by text. At the end of summer time that is wrong."""
+    summer = {"ts": "2026-11-01T01:50:00-07:00", "value": 1}
+    winter = {"ts": "2026-11-01T01:10:00-08:00", "value": 2}
+    state = m.normalize_state({"readings": {"c": [winter, summer]}})
+    assert state["readings"]["c"] == [summer, winter]

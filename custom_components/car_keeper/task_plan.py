@@ -486,6 +486,10 @@ class _Plan:
                     times = [] if done.get("open") else [done.get("ts")]
                     times += [done["was"]] if done.get("was") else []
                     self.taken(str(done["task_id"])).update(map(instant, times))
+        # Home Keeper did not take these undos yet. Without this, a new service could
+        # get a completion that the next pass deletes.
+        for undo in (state.get("sync") or {}).get("undo") or []:
+            self.taken(str(undo["task_id"])).add(instant(undo["ts"]))
 
     def _link(self, tasks: list[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
         """The task of each job. A Car Keeper task of no job, or a second one, goes."""

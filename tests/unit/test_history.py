@@ -198,3 +198,45 @@ def test_a_sensor_is_gone_after_3_days_with_no_number() -> None:
     kept = r.from_entity(first, "unknown", "km", "km", "2026-10-13T09:00:00+00:00")
     assert kept.odometer == first
     assert "gone_since" not in r.bound(first, "entity", "sensor.other")
+
+
+def test_readings_at_the_end_of_summer_time_are_in_order() -> None:
+    summer = r.reading(50000, "2026-11-01T01:50:00-07:00", "manual", None)
+    winter = r.reading(50010, "2026-11-01T01:10:00-08:00", "manual", None)
+    assert r.add(r.add([], winter), summer) == [summer, winter]
+    assert h.reading_at("2026-11-01", [winter, summer]) == 50010
+    first, last = (
+        {"id": i, "date": "2026-11-01", "items": ["j"], "logged": row["ts"]}
+        for i, row in (("a", summer), ("b", winter))
+    )
+    assert h.last_done("j", [last, first])["service_id"] == "b"
+
+
+@pytest.mark.parametrize("bad", [None, "", "noon"])
+def test_a_time_that_is_no_time_comes_first(bad) -> None:
+    assert r.moment(bad) < r.moment("1971-01-01")
+    assert r.moment("2026-11-01T01:00:00") == r.moment("2026-11-01T01:00:00+00:00")
+
+
+def test_the_same_source_changes_nothing() -> None:
+    """The form of a car sends its source each time."""
+    odometer = {
+        **r.new_odometer(value=30000.0),
+        "source": "entity",
+        "entity_id": "sensor.a",
+        "lower": 90.0,
+        "gone_since": "2026-10-10T08:00:00+00:00",
+    }
+    assert r.bound(odometer, "entity", "sensor.a") == odometer
+    other = r.bound(odometer, "entity", "sensor.b")
+    assert other["lower"] is None and "gone_since" not in other
+    typed = r.bound(odometer, "manual", "sensor.a")
+    assert typed["entity_id"] is None and typed["lower"] is None
+
+
+def test_the_last_reading_of_the_hour_that_comes_2_times_counts() -> None:
+    rows = [
+        r.reading(2000, "2026-11-01T01:10:00-08:00", "manual", None),
+        r.reading(1000, "2026-11-01T01:50:00-07:00", "manual", None),
+    ]
+    assert h.reading_at("2026-11-01", rows) == 2000

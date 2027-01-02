@@ -106,10 +106,10 @@ Run the cheapest tier first.
 
 ## State machines
 
-- **Each state machine is a pure transition function with a model test.** The odometer,
-  the status of an item, a service visit, the reconcile with Home Keeper and the preset
-  registration each have 1. A Hypothesis `RuleBasedStateMachine` drives the real function
-  and a small model side by side, and checks the invariants after each step.
+- **Each state machine is a pure transition function with a model test.** The odometer, the
+  status of an item, a service visit, the full document (`document.py`), the Home Keeper
+  reconcile and the preset registration each have 1. A Hypothesis `RuleBasedStateMachine`
+  drives the real function, never a copy, and checks a small model after each step.
 - **Test the fixed points.** A second reconcile with no change plans no step. An import of
   an export gives the same document.
 - `CK_HYPOTHESIS_PROFILE` picks `dev` (random seeds), `ci` (derandomized) or `mutmut` (no
@@ -118,7 +118,7 @@ Run the cheapest tier first.
   `tests/fixtures/shared/`, a vitest test replays it, and a rule change changes it. Its
   `registry.json` lists each function pair, and `ci/parity.py` checks their `parity:` marks.
 - **A state machine of the tab has a fast-check model test**, with `await` on each `fc.assert`.
-  `CK_FC_PROFILE`: `ci` (fixed seed), `long` (by hand), `stryker` (few runs). Pass no `numRuns`.
+  `CK_FC_PROFILE`: `ci` (fixed seed), `long` (nightly), `stryker` (few runs). Pass no `numRuns`.
 
 ## Dependencies
 

@@ -22,6 +22,7 @@ from typing import Any
 
 from . import history
 from .const import UNITS
+from .history import moment
 
 FORMAT = 1
 
@@ -293,7 +294,7 @@ def plan_import(
             and (r.get("ts"), r.get("value"), r.get("source")) not in have
         ]
         if new or target not in state["readings"]:
-            merged = sorted([*stored, *new], key=lambda r: str(r["ts"]))
+            merged = sorted([*stored, *new], key=lambda r: moment(r["ts"]))
             readings[target] = merged
             counts["readings"]["created"] += len(new)
         counts["readings"]["unchanged"] += len(rows) - len(new)
@@ -344,6 +345,8 @@ def apply_plan(state: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     if plan.get("settings"):
         out["settings"] = {**out["settings"], **plan["settings"]}
     out["items"].update(
-        history.refresh(out["items"], out["services"], list(out["items"]))
+        history.refresh(
+            out["items"], out["services"], list(out["items"]), out["readings"]
+        )
     )
     return out

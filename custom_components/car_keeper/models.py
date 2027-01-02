@@ -163,8 +163,11 @@ def normalize_state(data: Any) -> dict[str, Any]:
     if not isinstance(state["settings"].get("templates"), dict):
         state["settings"]["templates"] = {}
     for car_id, value in list(state["readings"].items()):
-        if not isinstance(value, list):
-            state["readings"][car_id] = []
+        # An older version sorted the readings by the text of their time.
+        state["readings"][car_id] = sorted(
+            value if isinstance(value, list) else [],
+            key=lambda r: history.moment(r.get("ts") if isinstance(r, dict) else None),
+        )
     sync = data.get("sync")
     if isinstance(sync, dict):
         for key in ("undo", "stock"):

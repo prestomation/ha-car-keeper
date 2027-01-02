@@ -546,11 +546,11 @@ class HomeKeeperSync:
         kind, item_id, service_id = found
         try:
             if kind == "log":
-                await self._log_from_home_keeper(item_id, data)
+                await self._store.log_completion(item_id, data)
             elif kind == "start":
                 await self._change_start(item_id, data)
             else:
-                await self._change_service(service_id, item_id, data)
+                await self._store.change_completion(service_id, item_id, data)
         except (HomeAssistantError, CarKeeperError) as err:
             _LOGGER.warning("Car Keeper did not follow a completion: %r", err)
 
@@ -565,52 +565,6 @@ class HomeKeeperSync:
                 ),
                 origin=HOME_KEEPER_ORIGIN,
             )
-
-    async def _change_service(
-        self,
-        service_id: str,
-        item_id: str,
-        data: dict[str, Any],
-    ) -> None:
-        """Give a service the changes of its completion in Home Keeper."""
-        state = self._store.state
-        service = state["services"].get(service_id)
-        if service is None or item_id not in state["items"]:
-            return
-        changes = task_plan.service_changes(
-            state, service, item_id, data, dt_util.get_default_time_zone()
-        )
-        await self._store.update_service(
-            service_id,
-            changes,
-            origin=HOME_KEEPER_ORIGIN,
-            hk_completions={
-                item_id: task_plan.changed_completion(
-                    service, state["items"][item_id], data
-                )
-            },
-        )
-
-    async def _log_from_home_keeper(self, item_id: str, data: dict[str, Any]) -> None:
-        item = self._store.state["items"].get(item_id)
-        if item is None:
-            return
-        completion = {
-            "task_id": str(data.get("task_id")),
-            "ts": str(data.get("completed_at")),
-        }
-        if task_plan.holder(self._store.state, completion["task_id"], completion["ts"]):
-            return
-        # An undo before the next pass makes the task due at once, so the date goes now.
-        await self._store.set_bookkeeping("items", item_id, hk_due=None)
-        await self._store.log_service(
-            item["car_id"],
-            task_plan.service_from_completion(
-                data, item, dt_util.get_default_time_zone()
-            ),
-            origin=HOME_KEEPER_ORIGIN,
-            hk_completions={item["id"]: completion},
-        )
 
     @callback
     def _task_uncompleted(self, event: Event[Any]) -> None:

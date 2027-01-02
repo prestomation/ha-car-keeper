@@ -4,9 +4,10 @@ summary: The storage document of Car Keeper, its records, the store that is its 
 implements:
   - custom_components/car_keeper/models.py
   - custom_components/car_keeper/store.py
+  - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 080ec6e65967
+source_hash: 9f45bb234067
 ---
 
 # Data model
@@ -78,16 +79,22 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 
 - A store method changes `state`, then `_commit` saves, adds 1 to `revision`, fires the
   events and tells each listener. A failed listener is logged, and the next one still runs.
+- `document.py` has the rules of each change of a car, a job, a service record or a reading.
+  Each function changes the document and returns the events. 1 model test drives all of them.
+- `document.update_car` applies the fields, then the odometer source, then the unit.
+- `document.import_plan` writes an import. A service that it changes gets `edit: true`, or an
+  entry in `sync.undo` for a job that goes. An import moves no stock.
+- `models.normalize_state` sorts the readings by their time at each load.
 - An update that changes no field fires no event.
-- `CarStore.log_service` with a reading above the odometer moves the odometer to it.
-- `CarStore.update_car` with a new `unit` converts the odometer, the readings, the
-  intervals, the warning distances and the service readings 1 time.
-- `CarStore.delete_car` deletes the items, the service records and the readings of the car,
+- `document.log_service` with a reading above the odometer moves the odometer to it.
+- `document.change_unit` converts each distance of a car 1 time, also in the due points of
+  `notified`. So a change of the unit fires no second due event.
+- `document.delete_car` deletes the items, the service records and the readings of the car,
   with 1 event for each item and each service record. The parts do not go back to the stock.
-- `CarStore.delete_service`, and an `update_service` that takes a job off, queue the Home
+- `document.delete_service`, and an `update_service` that takes a job off, queue the Home
   Keeper completion in `sync.undo`. A change of `parts_used` queues the moves of
   `history.stock_moves` in `sync.stock`. A change with origin `home_keeper` queues no undo.
-- `CarStore.check_due` stores in `notified` the last due point that fired an event, so each
+- `document.check_due` stores in `notified` the last due point that fired an event, so each
   `item_due_soon` and `item_overdue` fires 1 time for each due point.
 - `store.now` and `store.today` are the only clocks.
 

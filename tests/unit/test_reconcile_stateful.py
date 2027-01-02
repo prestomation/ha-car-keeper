@@ -1,15 +1,16 @@
 """State machine test (d): the reconcile of Car Keeper with Home Keeper.
 
-The model has 1 car, its jobs, its service records and a Home Keeper
+The model has 2 cars, their jobs and service records, and a Home Keeper
 (``tests/fakes/home_keeper_model.py``), which refuses and counts as the real one does.
-The rules change either side: an admin adds, edits, turns off and deletes jobs and
-changes the unit, a user logs, edits and deletes services, a Home Keeper user completes,
-moves, edits, undoes and skips, a part goes, and time passes, up to some years. After
-each rule, the sync runs ``task_plan.plan_tasks`` and the rules of ``sync_steps.py``, as
-``hk_sync.py`` does, until a plan is empty. The events of Home Keeper go through
-``sync_steps.Completions``. A rule can make some Home Keeper calls or store writes fail
-for 1 pass, before or after they work. Then a good pass follows, or the next rule meets
-the half-done state.
+The rules change either side: an admin adds, edits, turns off and deletes jobs, and
+renames, converts and deletes a car. A user logs, edits and deletes services. A Home
+Keeper user completes, moves, edits, undoes and skips. A part goes, and time passes, up
+to some years. Each change of the document is the one of the store (``document.py``).
+After each rule, the sync runs the plans of ``task_plan.py`` and the rules of
+``sync_steps.py``, as ``hk_sync.py`` does, until a plan is empty. The events of Home
+Keeper go through ``sync_steps.Completions``. A rule can make some Home Keeper calls or
+store writes fail for 1 pass, before or after they work. Then a good pass follows, or
+the next rule meets the half-done state.
 
 The rules that must be true after a pass with no error are in
 ``tests/fakes/sync_invariants.py``. Here are the ones that need the past:
@@ -34,6 +35,7 @@ import datetime as dt
 import itertools
 from zoneinfo import ZoneInfo
 
+import ex.document as document
 import ex.history as history
 import ex.models as models
 import ex.projections as projections
@@ -41,16 +43,17 @@ import ex.readings as readings
 import ex.schedule as schedule
 import ex.sync_steps as sync_steps
 import ex.task_plan as tp
-import ex.units as units
 import sync_invariants
 from home_keeper_model import HomeKeeperModel, Refused
 from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, rule
 from stateful import STATEFUL
 
-CAR = "car"
-ENTITY = "sensor.car_odometer"
-DEVICE = "device-car"
+CARS = ("car", "van")
+ENTITIES = {c: f"sensor.{c}_odometer" for c in CARS}
+DEVICES = {c: f"device-{c}" for c in CARS}
+#: A place that is no step of a plan: the queue of undos.
+UNDO = "undo"
 ENTRY = "entry"
 TZ = ZoneInfo("America/Los_Angeles")
 STOCK = 1000
@@ -70,6 +73,7 @@ ITEM_KINDS = st.sampled_from(
 )
 #: The actions of the sync that can fail: the Home Keeper calls and a store write.
 PLACES = (
+    UNDO,
     "add_task",
     "update_task",
     "delete_task",
@@ -91,25 +95,23 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.now = dt.datetime(2026, 1, 5, 9, tzinfo=TZ)
         self.hk = HomeKeeperModel(
             lambda: self.now,
-            read=lambda entity, attribute: self.odometer,
+            read=lambda entity, attribute: self._read(entity),
             fire=self._heard,
         )
         self.completions = sync_steps.Completions()
         #: What the sync does for the events of this turn.
         self.todo: list[tuple] = []
         self.is_in_pass = False
-        asset = self.hk.add_asset({"name": "Car"})
-        self.asset = asset["id"]
-        asset["parts"] = [{"id": p, "stock": STOCK} for p in PARTS]
         self.state = models.empty_state()
-        self.state["cars"][CAR] = models.build_car(
-            {"name": "Car", "odometer": 10000},
-            car_id=CAR,
-            today=self.today,
-            default_unit="km",
-        )
-        self.state["readings"][CAR] = []
-        self.drive(0)
+        for car_id in CARS:
+            self.state["cars"][car_id] = models.build_car(
+                {"name": car_id.title(), "odometer": 10000},
+                car_id=car_id,
+                today=self.today,
+                default_unit="km",
+            )
+        for car_id in CARS:
+            self.drive(car_id, 0)
         self.ids = itertools.count()
         self.rounds = 0
         self.wanted: dict[str, bool] = {}
@@ -125,7 +127,7 @@ class ReconcileMachine(RuleBasedStateMachine):
         #: ``is_strict`` of ``sync_invariants.check``.
         self.is_strict = True
         #: The parts that were away.
-        self.away: dict[str, dict] = {}
+        self.away: dict[tuple[str, str], dict] = {}
         #: Home Keeper gives nothing back to a part that is away.
         self.had_all_parts = True
         self.steps = sync_steps.StepLog()
@@ -139,40 +141,35 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.seeds: dict[str, str] = {}
         #: The parts that deleted tasks took.
         self.gone = 0.0
+        self.sync()
+        for asset in self.hk.assets.values():
+            # The user adds the parts to the appliance of the car.
+            asset["parts"] = [{"id": p, "stock": STOCK} for p in PARTS]
 
     # ── Help ─────────────────────────────────────────────────────────────────
 
-    @property
-    def car(self) -> dict:
-        return self.state["cars"][CAR]
+    def _read(self, entity: str) -> float:
+        return next(self.odometer(c) for c in CARS if ENTITIES[c] == entity)
 
-    @property
-    def odometer(self) -> float:
-        return self.car["odometer"]["value"]
+    def odometer(self, car_id: str) -> float:
+        return self.state["cars"][car_id]["odometer"]["value"]
 
     @property
     def today(self) -> str:
         return self.now.date().isoformat()
 
-    def drive(self, distance: int) -> None:
+    def drive(self, car_id: str, distance: int) -> None:
         outcome = readings.typed(
-            self.car["odometer"],
-            self.car["odometer"]["value"] + distance,
+            self.state["cars"][car_id]["odometer"],
+            self.odometer(car_id) + distance,
             self.now.isoformat(),
         )
-        self.car["odometer"] = outcome.odometer
-        self.state["readings"][CAR] = readings.add(
-            self.state["readings"][CAR], outcome.reading
-        )
+        document.write_reading(self.state, car_id, outcome, origin=None)
 
-    def _refresh(self) -> None:
-        self.state["items"].update(
-            history.refresh(
-                self.state["items"],
-                self.state["services"],
-                list(self.state["items"]),
-                self.state["readings"],
-            )
+    def _draw_items(self, data, car_id: str) -> list[str]:
+        mine = [i for i, r in self.state["items"].items() if r["car_id"] == car_id]
+        return data.draw(
+            st.lists(st.sampled_from(sorted(mine)), min_size=1, unique=True)
         )
 
     def _draw(self, data, rows: dict) -> str:
@@ -186,61 +183,27 @@ class ReconcileMachine(RuleBasedStateMachine):
             if done["task_id"] in self.hk.tasks
         ]
 
-    def _log(self, data: dict, origin: str | None = None) -> dict:
-        service = models.build_service(
+    def _log(self, car_id: str, data: dict) -> dict:
+        service_id = f"s{next(self.ids)}"
+        document.log_service(
+            self.state,
+            car_id,
             data,
-            service_id=f"s{next(self.ids)}",
-            car=self.car,
-            items=self.state["items"],
+            service_id=service_id,
             today=self.today,
             now=self.now.isoformat(),
-            origin=origin,
         )
-        self.state["services"][service["id"]] = service
-        self.shops[service["id"]] = service["shop"]
+        service = self.state["services"][service_id]
+        self.shops[service_id] = service["shop"]
         return service
 
-    def _queue_undo(self, done: dict) -> None:
-        """``CarStore._queue_undo_of``."""
-        self.state["sync"]["undo"] += [
-            {"task_id": done["task_id"], "ts": ts}
-            for ts in (done["ts"], done.get("was"))
-            if ts
-        ]
-
-    def _change_service(
-        self, service_id: str, data: dict, hk_completions: dict | None = None
-    ) -> None:
-        """``CarStore.update_service``."""
-        old = self.state["services"][service_id]
-        new, changed = models.update_service(
-            old, data, self.car, self.state["items"], self.today
-        )
-        new["hk_completions"] = {
-            k: dict(v) for k, v in old["hk_completions"].items() if k in new["items"]
-        }
-        if history.completion_view(new) != history.completion_view(old):
-            views = history.completion_view(old), history.completion_view(new)
-            for done in new["hk_completions"].values():
-                history.mark_edited(done, *views)
-        for item_id, done in (hk_completions or {}).items():
-            mine = old["hk_completions"][item_id]
-            is_open = mine.get("edit") or (
-                "reading" in changed and "reading" not in data
-            )
-            edit = {"edit": True} if is_open else {}
-            if "old_cost" in mine:
-                edit["old_cost"] = mine["old_cost"]
-            new["hk_completions"][item_id] = {**done, **edit}
-        if hk_completions is None:
-            for k, v in old["hk_completions"].items():
-                if k not in new["items"]:
-                    self._queue_undo(v)
-        self.state["services"][service_id] = new
+    def _change_service(self, service_id: str, data: dict) -> None:
+        document.update_service(self.state, service_id, data, today=self.today)
 
     # ── Car Keeper side ──────────────────────────────────────────────────────
 
     @rule(
+        data=st.data(),
         kind=ITEM_KINDS,
         add_task=st.booleans(),
         parts=st.lists(
@@ -249,23 +212,26 @@ class ReconcileMachine(RuleBasedStateMachine):
         start=st.sampled_from([None, "2025-11-20"]),
         known=st.booleans(),
     )
-    def add_item(self, kind, add_task, parts, start, known) -> None:
+    def add_item(self, data, kind, add_task, parts, start, known) -> None:
+        car = self.state["cars"][self._draw(data, self.state["cars"])]
         item = models.build_item(
             {
                 "name": f"Job {len(self.state['items'])}",
                 "add_task": add_task,
                 "parts": [
-                    {"asset_id": self.asset, "part_id": p, "quantity": n}
+                    {"asset_id": car["hk_asset_id"], "part_id": p, "quantity": n}
                     for p, n in parts
                 ],
                 "last_date": start,
                 **kind,
             },
             item_id=f"i{next(self.ids)}",
-            car=self.car,
+            car=car,
             today=self.today,
-            readings=self.state["readings"][CAR],
-            services=self.state["services"].values(),
+            readings=self.state["readings"][car["id"]],
+            services=[
+                s for s in self.state["services"].values() if s["car_id"] == car["id"]
+            ],
         )
         if not known:
             item["start"]["reading"] = None
@@ -317,14 +283,7 @@ class ReconcileMachine(RuleBasedStateMachine):
     @rule(data=st.data())
     def delete_item(self, data) -> None:
         item_id = self._draw(data, self.state["items"])
-        del self.state["items"][item_id]
-        for service_id, service in list(self.state["services"].items()):
-            if item_id in service["items"]:
-                service["items"] = [i for i in service["items"] if i != item_id]
-                service["hk_completions"].pop(item_id, None)
-                if not service["items"]:
-                    del self.state["services"][service_id]
-        self._refresh()
+        document.delete_item(self.state, item_id, origin=None)
         self.sync()
 
     @precondition(lambda self: self.state["items"])
@@ -337,14 +296,14 @@ class ReconcileMachine(RuleBasedStateMachine):
         notes=NOTES,
     )
     def log_service(self, data, drive, back, has_reading, cost, notes) -> None:
-        items = data.draw(
-            st.lists(
-                st.sampled_from(sorted(self.state["items"])), min_size=1, unique=True
-            )
-        )
-        self.drive(drive)
-        reading = self.odometer if not back else max(0, self.odometer - 50 * back)
+        item = self.state["items"][self._draw(data, self.state["items"])]
+        car_id = item["car_id"]
+        items = self._draw_items(data, car_id)
+        self.drive(car_id, drive)
+        now = self.odometer(car_id)
+        reading = now if not back else max(0, now - 50 * back)
         self._log(
+            car_id,
             {
                 "items": items,
                 "reading": reading if has_reading else None,
@@ -352,9 +311,8 @@ class ReconcileMachine(RuleBasedStateMachine):
                 "notes": notes,
                 "shop": "Ann's garage",
                 "date": (self.now.date() - dt.timedelta(days=back)).isoformat(),
-            }
+            },
         )
-        self._refresh()
         self.sync()
 
     @precondition(lambda self: self.state["services"])
@@ -362,9 +320,10 @@ class ReconcileMachine(RuleBasedStateMachine):
     def log_the_same_job_again(self, data) -> None:
         """A second service of 1 job on the same day, logged at the same time."""
         first = self.state["services"][self._draw(data, self.state["services"])]
-        service = self._log({"items": first["items"][:1], "date": first["date"]})
+        service = self._log(
+            first["car_id"], {"items": first["items"][:1], "date": first["date"]}
+        )
         service["logged"] = first["logged"]
-        self._refresh()
         self.sync()
 
     @precondition(lambda self: self.state["services"])
@@ -385,29 +344,37 @@ class ReconcileMachine(RuleBasedStateMachine):
     )
     def edit_service(self, data, change) -> None:
         self._change_service(self._draw(data, self.state["services"]), change)
-        self._refresh()
         self.sync()
 
     @precondition(lambda self: self.state["services"])
     @rule(data=st.data())
     def edit_the_jobs_of_a_service(self, data) -> None:
         service_id = self._draw(data, self.state["services"])
-        items = data.draw(
-            st.lists(
-                st.sampled_from(sorted(self.state["items"])), min_size=1, unique=True
-            )
-        )
-        self._change_service(service_id, {"items": items})
-        self._refresh()
+        car_id = self.state["services"][service_id]["car_id"]
+        if any(i["car_id"] == car_id for i in self.state["items"].values()):
+            self._change_service(service_id, {"items": self._draw_items(data, car_id)})
         self.sync()
 
     @precondition(lambda self: self.state["services"])
     @rule(data=st.data())
     def delete_service(self, data) -> None:
-        service = self.state["services"].pop(self._draw(data, self.state["services"]))
-        for done in service["hk_completions"].values():
-            self._queue_undo(done)
-        self._refresh()
+        document.delete_service(self.state, self._draw(data, self.state["services"]))
+        self.sync()
+
+    @precondition(lambda self: self.state["services"])
+    @rule(data=st.data(), is_fast=st.booleans())
+    def log_a_deleted_service_again(self, data, is_fast) -> None:
+        """Home Keeper did not take the undo when the new service comes."""
+        old = self.state["services"][self._draw(data, self.state["services"])]
+        document.delete_service(self.state, old["id"])
+        if not is_fast:
+            self.refuse = {UNDO}
+            self.stop_after = True
+            self.sync()
+        service = self._log(old["car_id"], {"items": old["items"], "date": old["date"]})
+        service["logged"] = old["logged"]
+        self.refuse = {UNDO}
+        self.stop_after = False
         self.sync()
 
     @precondition(lambda self: self._completions())
@@ -439,42 +406,34 @@ class ReconcileMachine(RuleBasedStateMachine):
             self.refuse = set()
         self.sync()
 
-    @rule(unit=st.sampled_from(["km", "mi"]))
-    def change_the_unit(self, unit) -> None:
-        """``CarStore._change_unit``."""
-        old = self.car["unit"]
-        if unit == old:
-            return
-        self.car["unit"] = unit
-        self.car["odometer"] = readings.convert_odometer(
-            self.car["odometer"], old, unit
+    @rule(data=st.data(), unit=st.sampled_from(["km", "mi"]))
+    def change_the_unit(self, data, unit) -> None:
+        self._set_unit(self._draw(data, self.state["cars"]), unit)
+
+    def _set_unit(self, car_id: str, unit: str) -> None:
+        car = self.state["cars"][car_id]
+        if unit != car["unit"]:
+            document.change_unit(self.state, copy.deepcopy(car), unit)
+            self.sync()
+
+    @rule(data=st.data(), name=st.sampled_from(["Red car", "Old car"]))
+    def rename_a_car(self, data, name) -> None:
+        self.state["cars"][self._draw(data, self.state["cars"])]["name"] = name
+        self.sync()
+
+    @precondition(lambda self: len(self.state["cars"]) > 1)
+    @rule(data=st.data())
+    def delete_a_car(self, data) -> None:
+        document.delete_car(
+            self.state, self._draw(data, self.state["cars"]), origin=None
         )
-        self.state["readings"][CAR] = readings.convert_readings(
-            self.state["readings"][CAR], old, unit
-        )
-        for item in self.state["items"].values():
-            if item["interval_distance"]:
-                item["interval_distance"] = units.round_interval(
-                    units.convert(item["interval_distance"], old, unit)
-                )
-            if item["start"]["reading"] is not None:
-                item["start"]["reading"] = units.round_reading(
-                    units.convert(item["start"]["reading"], old, unit)
-                )
-        for service in self.state["services"].values():
-            if service["reading"] is not None:
-                service["reading"] = units.round_reading(
-                    units.convert(service["reading"], old, unit)
-                )
-            for done in service["hk_completions"].values():
-                done["edit"] = True
-        self._refresh()
         self.sync()
 
     @rule(days=st.sampled_from([1, 20, 200, 400]), drive=st.integers(0, 9000))
     def time_passes(self, days, drive) -> None:
         self.now += dt.timedelta(days=days, hours=1)
-        self.drive(drive)
+        for car_id in self.state["cars"]:
+            self.drive(car_id, drive)
         self.sync()
 
     # ── Home Keeper side ─────────────────────────────────────────────────────
@@ -523,28 +482,34 @@ class ReconcileMachine(RuleBasedStateMachine):
         todo, self.todo = self.todo, []
         for do, *args in sorted(todo, key=lambda work: work[0] == self._undo):
             do(*args)
-        self._refresh()
 
     def _follow(self, found: tuple[str, str, str], data: dict) -> None:
         kind, item_id, service_id = found
-        item = self.state["items"][item_id]
         if kind == "log":
-            item["hk_due"] = None
-            service = self._log(
-                tp.service_from_completion(data, item, TZ), origin="home_keeper"
-            )
-            service["hk_completions"] = {
-                item_id: {"task_id": data["task_id"], "ts": data["completed_at"]}
-            }
+            new_id = f"s{next(self.ids)}"
+
+            def log(service_id: str) -> list | None:
+                return document.log_completion(
+                    self.state,
+                    item_id,
+                    data,
+                    tz=TZ,
+                    service_id=service_id,
+                    today=self.today,
+                    now=self.now.isoformat(),
+                )
+
+            assert log(new_id)
+            assert log("twice") is None and "twice" not in self.state["services"]
+            self.shops[new_id] = ""
         elif kind == "start":
-            item["start"] = tp.changed_start(self.state, item, data, TZ)
+            item = self.state["items"][item_id]
+            start = tp.changed_start(self.state, item, data, TZ)
+            document.change_start(self.state, item_id, start)
             self.seeds[data["task_id"]] = data["completed_at"]
         else:
-            service = self.state["services"][service_id]
-            self._change_service(
-                service_id,
-                tp.service_changes(self.state, service, item_id, data, TZ),
-                {item_id: tp.changed_completion(service, item, data)},
+            document.change_completion(
+                self.state, service_id, item_id, data, tz=TZ, today=self.today
             )
 
     def _edited(self, data: dict) -> None:
@@ -562,15 +527,12 @@ class ReconcileMachine(RuleBasedStateMachine):
         if found is None:
             return
         if found[0] == "start":
-            item = self.state["items"][item_id]
-            item["start"] = tp.undone_start(item)
+            start = tp.undone_start(self.state["items"][item_id])
+            document.change_start(self.state, item_id, start)
             return
-        service = self.state["services"][found[2]]
-        items = [i for i in service["items"] if i != item_id]
-        if items:
-            self._change_service(service["id"], {"items": items}, {})
-        else:
-            del self.state["services"][service["id"]]
+        waiting = len(self.state["sync"]["undo"])
+        document.remove_completion(self.state, task_id, ts, today=self.today)
+        assert len(self.state["sync"]["undo"]) == waiting
 
     def _entry(self, task_id: str, ts: str) -> dict | None:
         rows = (self.hk.tasks.get(task_id) or {"completions": []})["completions"]
@@ -659,7 +621,8 @@ class ReconcileMachine(RuleBasedStateMachine):
         """A user writes in the completion for a start, and then the unit changes."""
         if is_new or not self._start_entries():
             self.refuse = set()
-            self._new_job_with_a_part(last_date="2025-11-20", last_reading=9000)
+            car_id = self._draw(data, self.state["cars"])
+            self._new_job_with_a_part(car_id, last_date="2025-11-20", last_reading=9000)
         item_id, ts = data.draw(st.sampled_from(self._start_entries()))
         task_id = self.state["items"][item_id]["hk_task_id"]
         have = {k: v for k, v in self._entry(task_id, ts).items() if k == "reading"}
@@ -672,7 +635,8 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.hk.update_completion(task_id, ts, **have, **self.written[task_id])
         self._turn()
         self.sync()
-        self.change_the_unit("mi" if self.car["unit"] == "km" else "km")
+        car = self.state["cars"][self.state["items"][item_id]["car_id"]]
+        self._set_unit(car["id"], "mi" if car["unit"] == "km" else "km")
 
     @rule(data=st.data(), change=st.sampled_from([{"notes": "New"}, {"cost": 8.0}]))
     def user_gives_the_second_job_a_cost(self, data, change) -> None:
@@ -699,7 +663,6 @@ class ReconcileMachine(RuleBasedStateMachine):
         self._turn()
         self.sync()
         self._change_service(service_id, change)
-        self._refresh()
         self.sync()
         if not self.is_half_done:
             assert self._entry(task_id, ts)["cost"] == 55.0
@@ -728,10 +691,10 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.chosen[task["id"]] = (task["next_due"], dict(item["hk_due"]))
         return task["next_due"]
 
-    @rule()
-    def a_job_gets_only_a_time_and_is_due_today(self) -> None:
+    @rule(data=st.data())
+    def a_job_gets_only_a_time_and_is_due_today(self, data) -> None:
         self.refuse = set()
-        item = self._new_job_with_a_part()
+        item = self._new_job_with_a_part(self._draw(data, self.state["cars"]))
         item_id = item["id"]
 
         def change(**data) -> dict:
@@ -778,16 +741,17 @@ class ReconcileMachine(RuleBasedStateMachine):
             self.hk.skip_task(data.draw(st.sampled_from(due)))
             self.sync()
 
-    @rule(part=st.sampled_from(PARTS))
-    def a_part_goes_or_comes_back(self, part) -> None:
+    @rule(data=st.data(), part=st.sampled_from(PARTS))
+    def a_part_goes_or_comes_back(self, data, part) -> None:
         self.had_all_parts = False
-        asset = self.hk.assets[self.asset]
-        found = self.hk.part(self.asset, part)
+        asset = self.hk.assets[self._draw(data, self.hk.assets)]
+        key = (asset["id"], part)
+        found = self.hk.part(*key)
         if found is None:
-            asset["parts"].append(self.away.pop(part))
+            asset["parts"].append(self.away.pop(key))
         else:
             asset["parts"].remove(found)
-            self.away[part] = found
+            self.away[key] = found
         self.sync()
 
     # ── The sync ─────────────────────────────────────────────────────────────
@@ -803,17 +767,19 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.is_late = is_late
         self.stop_after = stop_after
 
-    def _new_job_with_a_part(self, **data) -> dict:
+    def _new_job_with_a_part(self, car_id: str, **data) -> dict:
         """A usage job that has its task, its parts and its links."""
+        car = self.state["cars"][car_id]
+        part = {"asset_id": car["hk_asset_id"], "part_id": "filter", "quantity": 2}
         item = models.build_item(
             {
                 "name": f"Job {len(self.state['items'])}",
                 "interval_distance": 5000,
-                "parts": [{"asset_id": self.asset, "part_id": "filter", "quantity": 2}],
+                "parts": [part],
                 **data,
             },
             item_id=f"i{next(self.ids)}",
-            car=self.car,
+            car=car,
             today=self.today,
         )
         self.state["items"][item["id"]] = item
@@ -821,18 +787,23 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.sync()
         return item
 
-    @rule(is_old=st.booleans(), is_late=st.booleans(), stop_after=st.booleans())
-    def the_part_links_fail(self, is_old, is_late, stop_after) -> None:
+    @rule(
+        data=st.data(),
+        is_old=st.booleans(),
+        is_late=st.booleans(),
+        stop_after=st.booleans(),
+    )
+    def the_part_links_fail(self, data, is_old, is_late, stop_after) -> None:
         """An old service gets a job with parts, or a job gets a part and a service.
 
         The old one must take nothing from the stock, and the new one must take its
         parts, also when Home Keeper refuses the links of the task.
         """
-        other = self._new_job_with_a_part()
-        old = self._log({"items": [other["id"]], "date": self.today})
-        self._refresh()
+        car_id = self._draw(data, self.state["cars"])
+        other = self._new_job_with_a_part(car_id)
+        old = self._log(car_id, {"items": [other["id"]], "date": self.today})
         self.now += dt.timedelta(minutes=5)
-        job = self._new_job_with_a_part()
+        job = self._new_job_with_a_part(car_id)
         self.refuse = {"set_task_consumable"}
         self.is_late, self.stop_after = is_late, stop_after
         if is_old:
@@ -840,21 +811,20 @@ class ReconcileMachine(RuleBasedStateMachine):
         else:
             self.now += dt.timedelta(minutes=5)
             job["parts"] = [{**job["parts"][0], "quantity": 3}]
-            self._log({"items": [job["id"]], "date": self.today})
-        self._refresh()
+            self._log(car_id, {"items": [job["id"]], "date": self.today})
         self.sync()
 
-    @rule()
-    def the_part_links_fail_for_an_hour(self) -> None:
+    @rule(data=st.data())
+    def the_part_links_fail_for_an_hour(self, data) -> None:
         """Home Keeper refuses the links of a job in each pass. Its service comes."""
-        if self.hk.part(self.asset, "filter") is None:
+        car_id = self._draw(data, self.state["cars"])
+        if self.hk.part(self.state["cars"][car_id]["hk_asset_id"], "filter") is None:
             return
         self.refuse = set()
-        job = self._new_job_with_a_part()
+        job = self._new_job_with_a_part(car_id)
         self.now += dt.timedelta(minutes=5)
         job["parts"] = [{**job["parts"][0], "quantity": 3}]
-        service = self._log({"items": [job["id"]], "date": self.today})
-        self._refresh()
+        service = self._log(car_id, {"items": [job["id"]], "date": self.today})
         self.is_late, self.stop_after = False, True
         for minutes in (0, 20, 39, 1):
             assert not service["hk_completions"]
@@ -877,29 +847,32 @@ class ReconcileMachine(RuleBasedStateMachine):
         service_id = self._draw(data, self.state["services"])
         day = self.now.date() - dt.timedelta(days=data.draw(st.integers(1, 9)))
         self._change_service(service_id, {"date": day.isoformat(), "cost": 42.0})
-        self._refresh()
         self.refuse = {place}
         self.is_late, self.stop_after = is_late, True
         self.sync()
         if is_deleted:
-            for done in (
-                self.state["services"].pop(service_id)["hk_completions"].values()
-            ):
-                self._queue_undo(done)
-            self._refresh()
+            document.delete_service(self.state, service_id)
         self.sync()
 
     def _want(self, item: dict) -> dict | None:
         return tp.desired_task(
             item,
-            self.car,
-            entity_id=ENTITY,
-            device_id=DEVICE,
+            self.state["cars"][item["car_id"]],
+            entity_id=ENTITIES[item["car_id"]],
+            device_id=DEVICES[item["car_id"]],
             date_limit=self._evaluate(item)["date_limit"],
         )
 
     def _evaluate(self, item: dict) -> dict:
         return projections.evaluate_item(self.state, item, self.today, None)
+
+    def plan_assets(self) -> dict:
+        return tp.plan_assets(
+            self.state["cars"],
+            self.hk.asset_listing(),
+            device_ids=DEVICES,
+            entry_id=ENTRY,
+        )
 
     def plan(self) -> dict:
         items = self.state["items"]
@@ -907,10 +880,10 @@ class ReconcileMachine(RuleBasedStateMachine):
         return tp.plan_tasks(
             self.state,
             self.hk.listing(),
-            entity_ids={CAR: ENTITY},
-            device_ids={CAR: DEVICE},
+            entity_ids=ENTITIES,
+            device_ids=DEVICES,
             date_limits={i: row["date_limit"] for i, row in rows.items()},
-            shown={CAR: self.odometer},
+            shown={c: self.odometer(c) for c in self.state["cars"]},
             overdue={i for i, r in rows.items() if r["status"] == schedule.OVERDUE},
             entry_id=ENTRY,
             tz=TZ,
@@ -928,7 +901,7 @@ class ReconcileMachine(RuleBasedStateMachine):
                 return
         self.is_half_done = False
         self._pass(set())
-        assert not self.steps.failed
+        assert not self.steps.failed and not self.state["sync"]["undo"]
         self.hk.tick()
         # The watcher can open a task. That needs no step.
         plan = self.plan()
@@ -937,19 +910,28 @@ class ReconcileMachine(RuleBasedStateMachine):
     def _pass(self, refused: set[str]) -> None:
         self.steps = sync_steps.StepLog(sync_steps.free(self.unlinked, self.now))
         self.is_in_pass = True
-        for entry in self.state["sync"]["undo"]:
+        queue = self.state["sync"]["undo"]
+        for entry in list(queue):
+            if UNDO in refused:
+                # Home Keeper is not there. The undo waits for the next pass.
+                continue
             if entry["task_id"] in self.hk.tasks:
                 self.hk.delete_completion(**entry, origin="car_keeper")
-        self.state["sync"]["undo"] = []
+            queue.remove(entry)
         for self.rounds in range(1, MAX_ROUNDS + 1):
-            plan = self.plan()
-            assert tuple(plan) == tp.TASK_STEPS
-            if self.steps.is_done(plan, self._text):
+            assets, tasks = self.plan_assets(), self.plan()
+            assert tuple(tasks) == tp.TASK_STEPS
+            groups = (
+                (assets, sync_steps.asset_actions),
+                (tasks, sync_steps.task_actions),
+            )
+            if all(self.steps.is_done(plan, self._text) for plan, _ in groups):
                 self.unlinked = sync_steps.since(self.unlinked, self.steps, self.now)
                 self.steps.stuck.clear()
                 self.is_in_pass = False
                 return
-            self._apply(plan, refused)
+            for plan, actions in groups:
+                self._apply(plan, actions, refused)
         raise AssertionError(f"the sync did not settle: {self.plan()}")
 
     @staticmethod
@@ -957,13 +939,13 @@ class ReconcileMachine(RuleBasedStateMachine):
         """As ``HomeKeeperSync``: the kind and the ids."""
         return repr((kind, {k: v for k, v in step.items() if k.endswith("_id")}))
 
-    def _apply(self, plan: dict, refused: set[str]) -> None:
+    def _apply(self, plan: dict, actions_of, refused: set[str]) -> None:
         """``HomeKeeperSync._apply`` and ``_act``."""
         for kind, step, text in self.steps.run(plan, self._text):
             self._check_step(kind, step)
             try:
                 with self.completions.own(kind, step):
-                    actions = sync_steps.task_actions(kind, copy.deepcopy(step))
+                    actions = actions_of(kind, copy.deepcopy(step))
                     reply = None
                     while True:
                         try:
@@ -995,6 +977,11 @@ class ReconcileMachine(RuleBasedStateMachine):
         elif name == "delete_task":
             self._delete_task(action.data["task_id"])
             reply = None
+        elif name == "add_asset":
+            reply = self.hk.add_asset(action.data)
+        elif name == "update_asset":
+            data = dict(action.data)
+            reply = self.hk.update_asset(data.pop("asset_id"), data)
         elif name == "update_task":
             data = dict(action.data)
             if {"interval", "recurrence_type"} & {*data}:
@@ -1038,14 +1025,13 @@ class ReconcileMachine(RuleBasedStateMachine):
         self.state["items"][item_id]["hk_task_id"] = None
 
     def _write_forget_task(self, item_id: str, origin: str) -> None:
-        self.state["items"][item_id].update(hk_task_id=None, add_task=False)
+        document.forget_task(self.state, item_id, origin=origin)
 
     def _write_set_completion(
         self, service_id: str, item_id: str, completion: dict, seen: dict
     ) -> None:
-        service = self.state["services"][service_id]
-        assert seen == history.completion_view(service)
-        service["hk_completions"][item_id] = dict(completion)
+        assert seen == history.completion_view(self.state["services"][service_id])
+        document.set_completion(self.state, service_id, item_id, completion, seen=seen)
 
     # ── Invariants ───────────────────────────────────────────────────────────
 
@@ -1113,6 +1099,22 @@ class ReconcileMachine(RuleBasedStateMachine):
             assert due == limit or (due <= self.today and limit <= self.today)
 
     @invariant()
+    def each_car_has_1_appliance(self) -> None:
+        if self.is_half_done:
+            return
+        owned = {
+            a["managed_by"]["car_id"]: a
+            for a in self.hk.assets.values()
+            if a["managed_by"]
+        }
+        assert set(owned) == set(self.state["cars"])
+        for car_id, car in self.state["cars"].items():
+            assert owned[car_id]["id"] == car["hk_asset_id"]
+            assert owned[car_id]["name"] == car["name"]
+        # The appliance of a deleted car stays, and its stock is the one of the user.
+        assert len(self.hk.assets) == len(CARS)
+
+    @invariant()
     def the_words_of_a_user_stay(self) -> None:
         for task_id, written in self.written.items():
             ts = self.seeds[task_id]
@@ -1148,8 +1150,8 @@ class ReconcileMachine(RuleBasedStateMachine):
             for c in task["completions"]
             for d in c.get("stock_drawn", [])
         )
-        stock = sum(p["stock"] for p in self.hk.assets[self.asset]["parts"])
-        assert round(stock + taken, 3) == STOCK * len(PARTS)
+        stock = sum(p["stock"] for a in self.hk.assets.values() for p in a["parts"])
+        assert round(stock + taken, 3) == STOCK * len(PARTS) * len(CARS)
 
 
 ReconcileMachine.TestCase.settings = STATEFUL

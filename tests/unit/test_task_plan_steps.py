@@ -849,6 +849,20 @@ def test_a_time_of_logging_with_no_zone_gets_the_zone_of_home_assistant() -> Non
     assert tp.completed_at(service, TZ) == "2026-02-01T09:00:00+01:00"
 
 
+def test_a_completion_that_waits_for_its_undo_is_not_free() -> None:
+    service = _service(items=["i"], date="2026-02-01")
+    task = _linked()
+    ts = tp.completed_at(service, TZ)
+    task["completions"] = [*task.get("completions", []), {"ts": ts}]
+    state = {"s": service}
+    item = _item(hk_task_id="t1")
+    assert len(_plan([item], [task], state)["records"]) == 1
+    plan = _plan([item], [task], state, undo=[{"task_id": "t1", "ts": ts}])
+    assert plan["records"] == []
+    (step,) = plan["completes"]
+    assert step["fields"]["completed_at"] != ts
+
+
 def test_an_old_reading_waits_for_a_usage_task() -> None:
     wipers, task = _floating()
     done = {"task_id": "t2", "ts": TS, "edit": True}

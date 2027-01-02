@@ -212,3 +212,10 @@ def test_the_cost_total_counts_only_the_car() -> None:
     ):
         state["services"][f"s{n}"] = {"car_id": car_id, "cost": cost}
     assert pr.car_summary(state, "c", TODAY)["cost_total"] == 30.3
+
+
+def test_the_newest_service_of_the_hour_that_comes_2_times() -> None:
+    summer = {"date": "2026-11-01", "logged": "2026-11-01T01:50:00-07:00"}
+    winter = {"date": "2026-11-01", "logged": "2026-11-01T01:10:00-08:00"}
+    older = {"date": "2026-10-31", "logged": "2026-11-02T09:00:00-08:00"}
+    assert sorted([winter, older, summer], key=pr.newest) == [older, summer, winter]

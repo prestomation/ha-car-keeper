@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import units
+from .history import moment
 from .models import CarKeeperError
 
 MANUAL = "manual"
@@ -181,12 +182,20 @@ def corrected(
 def bound(
     odometer: dict[str, Any], source: str, entity_id: str | None
 ) -> dict[str, Any]:
-    """The odometer with a new source. The value and the readings stay."""
+    """The odometer with a new source. The value and the readings stay.
+
+    The same source changes nothing, so what Car Keeper knows of its sensor stays.
+    """
     if source not in SOURCES:
         raise CarKeeperError("invalid_field", field="source")
     if source == ENTITY and not entity_id:
         raise CarKeeperError("field_required", field="entity_id")
     out = copy.deepcopy(odometer)
+    if source == ENTITY and (source, entity_id) == (
+        out.get("source"),
+        out.get("entity_id"),
+    ):
+        return out
     out.pop(GONE_SINCE, None)
     out["source"] = source
     out["entity_id"] = entity_id if source == ENTITY else None
@@ -207,7 +216,7 @@ def add(readings: list[dict[str, Any]], new: dict[str, Any]) -> list[dict[str, A
             r for r in out if not (r["source"] == ENTITY and str(r["ts"])[:10] == day)
         ]
     out.append(dict(new))
-    out.sort(key=lambda r: str(r["ts"]))
+    out.sort(key=lambda r: moment(r["ts"]))
     return out
 
 
