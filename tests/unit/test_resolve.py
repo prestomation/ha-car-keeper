@@ -94,7 +94,9 @@ def test_a_job_of_another_car_is_an_error(job) -> None:
     assert info.value.placeholders == {"id": job}
 
 
-_NAMES = st.sampled_from(["Civic", "civic", " CIVIC ", "Golf", "golf", "k0", "K1"])
+_NAMES = st.sampled_from(
+    ["Straße", "STRASSE", "Civic", "civic", " CIVIC ", "Golf", "golf", "k0", "K1"]
+)
 
 
 @given(names=st.lists(_NAMES, max_size=4), wanted=_NAMES)
@@ -102,8 +104,8 @@ def test_a_name_gives_the_only_match_or_an_error(names, wanted) -> None:
     """The result never depends on the order, and is never a guess."""
     cars = {f"k{i}": {"name": name} for i, name in enumerate(names)}
     exact = sorted(i for i, c in cars.items() if c["name"] == wanted)
-    low = wanted.strip().lower()
-    near = sorted(i for i, c in cars.items() if c["name"].strip().lower() == low)
+    folded = wanted.strip().casefold()
+    near = sorted(i for i, c in cars.items() if c["name"].strip().casefold() == folded)
     found = [wanted] if wanted in cars else exact or near
     for order in (cars, dict(reversed(cars.items()))):
         if len(found) == 1:

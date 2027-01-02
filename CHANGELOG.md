@@ -9,9 +9,10 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Names in services](https://prestomation.github.io/ha-car-keeper/docs/guide/services).**
-  Each service now takes the name of a car in place of its ID. The services for a past service
-  also take the names of its jobs.
+- **[Names in services](https://prestomation.github.io/ha-car-keeper/docs/guide/services).** An
+  automation that calls a Car Keeper service had to give the ID of the car, such as
+  `0a1b2c3d4e5f`. Now the name of the car works too. The names of its jobs also work when you log
+  or change a past service.
 
 ## [0.1.0b5]
 
