@@ -52,3 +52,6 @@ service when a user checks a job.
 The service history shows each service of the car, the newest first, with the total cost.
 Only an admin can delete a service. Car Keeper asks first. The delete also removes the
 Home Keeper completion, and the parts go back to the stock.
+
+If the reading of that service was the [odometer](odometer.md), the odometer goes back to the
+reading before it.

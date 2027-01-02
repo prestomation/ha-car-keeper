@@ -378,6 +378,32 @@ describe('Cars tab', () => {
     expect(fake.calls('update_car').slice(1).every((c) => !('first_registered' in c))).toBe(true);
   });
 
+  it('logs 1 service and adds 1 car for 2 fast presses', async () => {
+    const replies = [];
+    const wait = () => new Promise((resolve) => replies.push(resolve));
+    const { el, fake, $, click, type } = mount(
+      { state: structuredClone(GARAGE), replies: { log_service: wait, add_car: wait } },
+      '/car/civic',
+    );
+    await flush();
+    await click('[data-k="done-civic-engine_oil"]');
+    $('[data-k="log-save"]').click();
+    $('[data-k="log-save"]').click();
+    await flush();
+    await click('[data-k="log-save"]');
+    expect(fake.calls('log_service')).toHaveLength(1);
+    replies.pop()({});
+    await flush();
+    el.route = { path: '/add' };
+    await flush();
+    type('add-name', 'Once');
+    await click('[data-k="add-next"]');
+    await click('[data-k="add-next"]');
+    await click('[data-k="add-next"]');
+    await click('[data-k="add-next"]');
+    expect(fake.calls('add_car')).toHaveLength(1);
+  });
+
   it('logs and adds no date that the user typed and then deleted', async () => {
     const { el, fake, $, click, type } = mount({ state: structuredClone(GARAGE) }, '/car/civic');
     await flush();

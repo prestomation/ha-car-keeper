@@ -5,6 +5,18 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b6]
+
+### Fixed
+
+- **Odometer after correction.** If you correct or delete a service with a wrong reading, the
+  odometer of the car now goes back too.
+- **Double tap on Done.** 2 fast taps on **Done** or **Save** now log 1 service. Before, they
+  logged 2.
+- **Name in Home Keeper.** A new task or appliance from Car Keeper now shows "Managed by Car
+  Keeper" in Home Keeper. Before, it showed "Managed by {name}", and a record from an earlier
+  version still does.
+
 ## [0.1.0b5]
 
 ### Added

@@ -79,6 +79,8 @@ def _ours(task_id, item_id="i", **kw):
 def test_managed_by() -> None:
     assert tp.managed_by("e", car_id="c") == {
         "integration": "car_keeper",
+        "display_name": "Car Keeper",
+        "icon": "mdi:car-wrench",
         "config_entry_id": "e",
         "deletion_protected": True,
         "car_id": "c",

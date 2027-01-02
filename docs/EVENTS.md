@@ -25,7 +25,7 @@ Names follow `car_keeper_<noun>_<verb>`.
 | `car_keeper_car_added` | A car is added. |
 | `car_keeper_car_updated` | A field of a car changes. The payload has `changed_fields`. |
 | `car_keeper_car_removed` | A car is deleted with its jobs, service records and readings. |
-| `car_keeper_odometer_updated` | A reading is stored: typed, from a sensor, from a service or a correction. |
+| `car_keeper_odometer_updated` | A reading is stored: typed, from a sensor, from a service or a correction. Also when an edit or a delete of a service moves the odometer. |
 | `car_keeper_item_added` | A job is added. |
 | `car_keeper_item_updated` | A field of a job changes. The payload has `changed_fields`. |
 | `car_keeper_item_removed` | A job is deleted, also with its car. |
@@ -51,6 +51,9 @@ Each payload except the due events has `origin`: the origin marker of the caller
 | Service record | `car_id`, `service_id`, `date`, `reading`, `items`, `shop`, `cost` |
 | Settings | `changed_fields` |
 | Import | `counts` |
+
+After an edit or a delete of a service, `value` and `source` of the odometer are the ones of
+the last reading that is left. With no reading left, they are `null`.
 
 `first` is `distance` or `date`: the limit that comes first. A distance is in the unit of the
 car, and `unit` is `km` or `mi`.

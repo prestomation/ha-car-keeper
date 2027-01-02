@@ -5,6 +5,7 @@
 // `min_height` (pixels) keeps the card at least that tall.
 import { call, type Hass, type State } from './api';
 import { Press, renderKeepFocus } from './dom';
+import { InFlight } from './inflight';
 import { LiveState } from './live';
 import { setLanguage, t } from './i18n';
 import { carRows, distance, itemRows, nextItem, type Rec } from './model';
@@ -171,6 +172,9 @@ export class CarKeeperGarageCard extends BaseCard {
 }
 
 export class CarKeeperCarCard extends BaseCard {
+  /** A second tap on a button waits for the reply and the new state of the first. */
+  private _flights = new InFlight();
+
   setConfig(config: CardConfig): void {
     this._config = cleanConfig(config, true);
     this._render();
@@ -198,20 +202,26 @@ export class CarKeeperCarCard extends BaseCard {
     const target = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
     const car = this._car();
     if (!target || !car || !this._hass) return;
+    const { act, id } = target.dataset;
+    await this._flights.run(`${act}:${id}`, () => this._act(act, id, car));
+  }
+
+  private async _act(act: string | undefined, id: string | undefined, car: Rec): Promise<void> {
+    const hass = this._hass!;
     try {
-      if (target.dataset.act === 'odometer') {
+      if (act === 'odometer') {
         const raw = this.shadowRoot?.querySelector<HTMLInputElement>('[data-k="odometer"]')?.value ?? '';
         const value = Number(raw);
         if (!raw.trim() || !Number.isFinite(value) || value < 0) {
           this._message = t('car.bad_reading');
         } else {
-          await call(this._hass, 'set_odometer', { car_id: car.id, value });
+          await call(hass, 'set_odometer', { car_id: car.id, value });
           const input = this.shadowRoot?.querySelector<HTMLInputElement>('[data-k="odometer"]');
           if (input) input.value = '';
           this._message = t('toast.reading_saved');
         }
-      } else if (target.dataset.act === 'done') {
-        await call(this._hass, 'log_service', { car_id: car.id, items: [target.dataset.id] });
+      } else if (act === 'done') {
+        await call(hass, 'log_service', { car_id: car.id, items: [id] });
         this._message = t('toast.logged');
       }
     } catch (err) {

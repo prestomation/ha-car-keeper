@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 0550f126f8ff
+source_hash: b3dfcf5f7b49
 ---
 
 # Cars tab and cards
@@ -76,6 +76,10 @@ lost connection, but the server sends no message for the changes in between. So 
 hears the `ready` event of the connection and reads again. fast-check model tests run random
 commands against the machine and against `LiveState` with a fake connection, and check these
 rules after each step.
+
+`inflight.InFlight` runs 1 service call of each button at a time, until the read after it. So 2
+fast taps on Done make 1 record. The service itself takes each call, because an automation can log
+2 services.
 
 - `views.ts` makes the HTML of each view from the state. It is pure.
 - `model.ts` holds the rows of each view, the service data of each form and the 2 form state

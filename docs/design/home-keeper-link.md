@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/sync_steps.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 0b611bf696f5
+source_hash: 2399c778797e
 ---
 
 # Home Keeper link
@@ -145,6 +145,6 @@ the real store and events. The Docker tier uses the real Home Keeper.
 
 - The tab id `cars`, the element `home-keeper-cars-tab` and the host API version 1.
 - The repair issue ids, which match the abort reasons.
-- `managed_by` with `integration`, `config_entry_id`, `deletion_protected`, `locked_fields` and
-  `car_id`. The task source `car_keeper` with `car_id`, `item_id` and `device_id`.
+- `managed_by` with `integration`, `display_name`, `icon`, `config_entry_id`, `car_id`,
+  `deletion_protected`, `locked_fields`. `source.car_keeper`: `car_id`, `item_id`, `device_id`.
 - The origin `car_keeper` of a completion and a snooze, and the service origin `home_keeper`.

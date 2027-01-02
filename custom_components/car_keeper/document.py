@@ -9,6 +9,7 @@ document in place and returns the events of the change, in order.
 - A delete of a car deletes its jobs, service records and readings. A delete of a job
   takes it off its service records, which stay.
 - Each change of a service record or a reading computes ``last_done`` again.
+- The reading of a service follows its service, and the odometer is the last reading.
 - A change of a service that Home Keeper must follow goes in the ``sync`` queues, or
   gets ``edit: true`` on its completions. A change from Home Keeper queues no undo.
 - An import that changes a service changes its Home Keeper completions too.
@@ -256,6 +257,29 @@ def write_reading(
     ]
 
 
+def _follow_service(
+    state: dict[str, Any], old: Mapping[str, Any], *, origin: str | None
+) -> list[Event]:
+    """Change the readings and the odometer after a change of the service *old*.
+
+    The services of *state* are the ones after the change. Without this, a wrong reading
+    of a service stays the odometer after its correction. The caller computes
+    ``last_done``.
+    """
+    car_id = old["car_id"]
+    car = state["cars"][car_id]
+    before = state["readings"].get(car_id) or []
+    after = readings.follow_service(before, old, _rows(state, "services", car_id))
+    state["readings"][car_id] = after
+    odometer = readings.last_reading(car["odometer"], before, after)
+    if odometer is None:
+        return []
+    car = {**car, "odometer": odometer}
+    state["cars"][car_id] = car
+    last = after[-1] if after else {"value": None, "source": None}
+    return [(EVENT_ODOMETER_UPDATED, events.odometer_event_data(car, last, origin))]
+
+
 def correct_odometer(
     state: dict[str, Any],
     car_id: str,
@@ -500,23 +524,28 @@ def update_service(
         _queue_undo(state, service, gone)
     _queue_stock(state, service.get("parts_used", []), new.get("parts_used", []))
     state["services"][service_id] = new
+    moved = []
+    if "reading" in changed:
+        moved = _follow_service(state, service, origin=origin)
     refresh_last_done(state, service["car_id"])
     if not changed:
         return []
     event = events.changed_data(events.service_event_data(new, origin), sorted(changed))
-    return [(EVENT_SERVICE_UPDATED, event)]
+    return [(EVENT_SERVICE_UPDATED, event), *moved]
 
 
 def delete_service(
     state: dict[str, Any], service_id: str, *, origin: str | None = None
 ) -> list[Event]:
-    """Delete a service record. Its parts go back in stock."""
+    """Delete a service record. Its parts go back in stock. Its reading goes away."""
     service = state["services"].pop(service_id)
     if origin != HOME_KEEPER_ORIGIN:
         _queue_undo(state, service, service["items"])
     _queue_stock(state, service.get("parts_used", []), [])
+    moved = _follow_service(state, service, origin=origin)
     refresh_last_done(state, service["car_id"])
-    return [(EVENT_SERVICE_REMOVED, events.service_event_data(service, origin))]
+    removed = (EVENT_SERVICE_REMOVED, events.service_event_data(service, origin))
+    return [removed, *moved]
 
 
 # ── The Home Keeper sync ─────────────────────────────────────────────────────
@@ -734,12 +763,18 @@ def import_plan(
         _queue_undo(state, old, gone)
         for item_id in gone:
             (service.get("hk_completions") or {}).pop(item_id, None)
-        if any(service[key] != old[key] for key in ("date", "reading")):
-            # The import gave the reading, so a new date does not take it away.
+        is_moved = any(service[key] != old[key] for key in ("date", "reading"))
+        if is_moved and old.get(models.FILLED):
+            # The import gave the reading, so a new date does not take it away. A mark
+            # that only the import has belongs to its reading.
             service.pop(models.FILLED, None)
         seen = history.completion_view(old)
         if seen != history.completion_view(service):
             mark_edited(service, seen)
+        if service["reading"] != old["reading"]:
+            # The import has 1 event, also for an odometer that moves.
+            _follow_service(state, old, origin=origin)
+            refresh_last_done(state, service["car_id"])
     counts = plan["report"]["counts"]
     return [(EVENT_DATA_IMPORTED, events.data_imported_event_data(counts, origin))]
 

@@ -209,6 +209,7 @@ async def test_events(hass, setup_entry, call) -> None:
         "service_logged",
         "odometer_updated",
         "service_removed",
+        "odometer_updated",
         "car_updated",
         "item_removed",
         "car_removed",

@@ -172,6 +172,47 @@ describe('car card', () => {
     expect($('[role="status"]').textContent).toBe('Service logged');
   });
 
+  it('logs 1 service for 2 fast taps on Done', async () => {
+    const replies = [];
+    const { $, fake } = mount('car-keeper-car-card', config, {
+      state: structuredClone(GARAGE),
+      replies: { log_service: () => new Promise((resolve) => replies.push(resolve)) },
+    });
+    await flush();
+    const oil = () => $('[data-k="done-civic-engine_oil"]');
+    oil().click();
+    oil().click();
+    await flush();
+    oil().click();
+    // Another job does not wait.
+    $('[data-k="done-civic-registration"]').click();
+    await flush();
+    expect(fake.calls('log_service').map((c) => c.items)).toEqual([
+      ['civic-engine_oil'],
+      ['civic-registration'],
+    ]);
+    for (const reply of replies) reply({});
+    await flush();
+    oil().click();
+    await flush();
+    expect(fake.calls('log_service').length).toBe(3);
+  });
+
+  it('takes Done again after an error', async () => {
+    let calls = 0;
+    const { $ } = mount('car-keeper-car-card', config, {
+      state: structuredClone(GARAGE),
+      replies: { log_service: () => (calls++ ? {} : Promise.reject(new Error('Not now.'))) },
+    });
+    await flush();
+    $('[data-k="done-civic-engine_oil"]').click();
+    await flush();
+    expect($('[role="status"]').textContent).toBe('Not now.');
+    $('[data-k="done-civic-engine_oil"]').click();
+    await flush();
+    expect($('[role="status"]').textContent).toBe('Service logged');
+  });
+
   it('shows the error of the server', async () => {
     const { $ } = mount('car-keeper-car-card', config, {
       state: structuredClone(GARAGE),
