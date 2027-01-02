@@ -968,6 +968,22 @@ def test_a_new_date_of_a_start_drops_the_time_of_its_completion() -> None:
     assert changed == ["items.i.start"] and "ts" not in repaired["items"]["i"]["start"]
 
 
+def test_a_load_corrects_a_starter_job_with_no_interval() -> None:
+    state = _garage()
+    bad = {"km": None, "months": None}
+    state["settings"]["templates"] = {
+        "engine_oil": {**bad, "enabled": False},
+        "coolant": bad,
+        "wipers": {"months": 6},
+    }
+    repaired, changed = rec.repair(state, TODAY)
+    assert changed == ["settings.templates"]
+    assert repaired["settings"]["templates"] == {
+        "engine_oil": {"enabled": False},
+        "wipers": {"months": 6},
+    }
+
+
 def test_a_document_of_an_older_version_needs_no_repair() -> None:
     state = _garage()
     state["items"]["i"]["start"] = {"date": "2026-02-01", "reading": 500.0}

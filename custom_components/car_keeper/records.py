@@ -274,7 +274,9 @@ def _good_overrides(overrides: Mapping[str, Any]) -> dict[str, Any]:
     for template_id, override in overrides.items():
         try:
             templates.clean_overrides({template_id: override})
-        except CarKeeperError:
+        except CarKeeperError as err:
+            if err.key == "interval_required" and "enabled" in override:
+                out[template_id] = {"enabled": override["enabled"]}
             continue
         out[template_id] = override
     return out

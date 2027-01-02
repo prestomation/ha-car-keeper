@@ -48,6 +48,8 @@ is the single source of truth (see `RELEASE.md`).
   change only the offset. The save no longer takes a newer reading back.
 - **Settings of 2 admins.** A save in Settings now sends only your changes, so it no longer
   takes back a change that another admin made before it.
+- **Starter job with no interval.** Settings now refuses a starter job with no distance and
+  no time. Before, **Add car** failed with such a job.
 - **Dates near year 9999.** A service or a due date with such a date no longer stops Car
   Keeper or its Home Keeper tasks.
 - **Card with no data.** A card now shows that it loads, or the error, in place of "No cars

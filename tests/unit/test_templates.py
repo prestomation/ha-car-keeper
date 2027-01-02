@@ -119,7 +119,12 @@ def test_effective_and_clean_overrides() -> None:
     assert t.clean_overrides({"wipers": {"months": 6.0, "enabled": 0, "x": 1}}) == {
         "wipers": {"months": 6, "enabled": False}
     }
-    assert t.clean_overrides({"adblue": {"km": None}}) == {"adblue": {"km": None}}
+    for good in (
+        {"engine_oil": {"km": None}},
+        {"adblue": {"km": None, "months": 12}},
+        {"registration": {"months": None}},
+    ):
+        assert t.clean_overrides(good) == good
     for bad, key in (
         ([], "invalid_field"),
         ({"nope": {}}, "template_not_found"),
@@ -127,6 +132,8 @@ def test_effective_and_clean_overrides() -> None:
         ({"wipers": {"months": 0}}, "out_of_range"),
         ({"wipers": {"km": 1_000_001}}, "out_of_range"),
         ({"wipers": {"months": "6"}}, "out_of_range"),
+        ({"adblue": {"km": None}}, "interval_required"),
+        ({"wipers": {"months": None, "enabled": False}}, "interval_required"),
     ):
         with pytest.raises(CarKeeperError) as info:
             t.clean_overrides(bad)
@@ -146,6 +153,16 @@ def test_merge_overrides_keeps_what_the_changes_leave_out() -> None:
     }
     assert t.merge_overrides({}, {"adblue": {"months": 3}}) == {"adblue": {"months": 3}}
     assert stored == before
+
+
+def test_a_change_leaves_a_starter_job_with_an_interval() -> None:
+    """The change has only 1 of the 2 intervals, so the stored value counts too."""
+    stored = {"engine_oil": {"km": None}, "adblue": {"months": 6}}
+    with pytest.raises(CarKeeperError) as info:
+        t.merge_overrides(stored, {"engine_oil": {"months": None}})
+    assert info.value.key == "interval_required"
+    out = t.merge_overrides(stored, {"adblue": {"km": None}})
+    assert out["adblue"] == {"months": 6, "km": None}
 
 
 @pytest.mark.parametrize(

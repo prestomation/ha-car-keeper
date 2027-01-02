@@ -91,7 +91,22 @@ def effective(overrides: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def clean_overrides(value: Any) -> dict[str, dict[str, Any]]:
-    """The ``templates`` setting, checked."""
+    """The ``templates`` setting, checked. Each starter job must keep an interval."""
+    out = _clean_fields(value)
+    _check_intervals(out, out)
+    return out
+
+
+def _check_intervals(overrides: Mapping[str, Any], ids: Iterable[str]) -> None:
+    """Refuse an override of *ids* that no car can use, because it has no interval."""
+    for row in effective(overrides):
+        has_none = row["km"] is None and row["months"] is None
+        if row["id"] in ids and row["kind"] == "job" and has_none:
+            raise CarKeeperError("interval_required")
+
+
+def _clean_fields(value: Any) -> dict[str, dict[str, Any]]:
+    """The fields of each override, checked."""
     if not isinstance(value, Mapping):
         raise CarKeeperError("invalid_field", field="templates")
     out: dict[str, dict[str, Any]] = {}
@@ -121,13 +136,14 @@ def merge_overrides(stored: Mapping[str, Any], changes: Any) -> dict[str, Any]:
     """
     if not isinstance(changes, Mapping):
         raise CarKeeperError("invalid_field", field="templates")
-    clean = clean_overrides({k: {} if v is None else v for k, v in changes.items()})
+    clean = _clean_fields({k: {} if v is None else v for k, v in changes.items()})
     out = dict(stored)
     for template_id, override in clean.items():
         if changes[template_id] is None:
             out.pop(template_id, None)
         elif override:
             out[template_id] = {**(stored.get(template_id) or {}), **override}
+    _check_intervals(out, clean)
     return out
 
 

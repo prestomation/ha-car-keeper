@@ -140,6 +140,10 @@ class DocumentMachine(RuleBasedStateMachine):
     def today(self) -> str:
         return self.now.date().isoformat()
 
+    def _tick(self) -> None:
+        """2 readings never have the same time."""
+        self.at += dt.timedelta(seconds=1)
+
     def _id(self, prefix: str) -> str:
         return f"{prefix}{next(self.ids)}"
 
@@ -358,6 +362,7 @@ class DocumentMachine(RuleBasedStateMachine):
 
     @rule(data=st.data(), drive=st.integers(0, 4000))
     def type_a_reading(self, data, drive) -> None:
+        self._tick()
         car_id = self._draw(data, "cars")
         odometer = self.state["cars"][car_id]["odometer"]
         outcome = readings.typed(
@@ -373,6 +378,7 @@ class DocumentMachine(RuleBasedStateMachine):
         offset=st.none() | st.integers(0, 500),
     )
     def correct_the_odometer(self, data, value, offset) -> None:
+        self._tick()
         car_id = self._draw(data, "cars")
         old = copy.deepcopy(self.state)
         before = old["cars"][car_id]["odometer"]
@@ -503,6 +509,7 @@ class DocumentMachine(RuleBasedStateMachine):
         is_synced=st.booleans(),
     )
     def log_service(self, data, parts, back, drive, is_synced) -> None:
+        self._tick()
         car_id = self.state["items"][self._draw(data, "items")]["car_id"]
         mine = st.sampled_from(self._items_of(car_id))
         value = self.state["cars"][car_id]["odometer"]["value"]
@@ -706,6 +713,17 @@ class DocumentMachine(RuleBasedStateMachine):
     def set_settings(self, changes, unit) -> None:
         old = copy.deepcopy(self.state)
         data = {"templates": changes, **({"unit": unit} if unit else {})}
+        # A starter job must have an interval, or no car can get it.
+        built_in = {"engine_oil": (15000, 12), "wipers": (None, 12)}
+        for job, override in changes.items():
+            given = {k: v for (j, k), v in self.overrides.items() if j == job}
+            row = dict(zip(("km", "months"), built_in[job], strict=True))
+            row |= given | override if override else {}
+            if row["km"] is None and row["months"] is None:
+                with pytest.raises(models.CarKeeperError, match="interval_required"):
+                    document.set_settings(self.state, data)
+                assert self.state == old
+                return
         fired = document.set_settings(self.state, data, origin="x")
         for job, override in changes.items():
             if override is None:
