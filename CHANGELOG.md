@@ -9,9 +9,9 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Car card history](https://prestomation.github.io/ha-car-keeper/docs/guide/cards).**
-  The car card now has **Service history**. Every user can see the past services of the car
-  there, with the total cost.
+- **[Car card history](https://prestomation.github.io/ha-car-keeper/docs/guide/cards).** The past
+  services of a car were only in the Cars tab, which is for admins. Now every user can open
+  **Service history** in the car card.
 
 ## [0.1.0b5]
 
