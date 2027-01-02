@@ -727,6 +727,10 @@ def test_each_damaged_document_is_readable_after_the_repair(state: dict) -> None
         pr.project_car(fixed, car_id, TODAY)
     # The repair is stable: a second load changes nothing.
     assert rec.repair(fixed, TODAY) == (fixed, [])
+    # ``last_done`` is a computed value. A new one is no repair.
+    for item in [*fixed["items"].values(), *state["items"].values()]:
+        if isinstance(item, dict):
+            item.pop("last_done", None)
     assert bool(changed) or fixed == state
 
 
