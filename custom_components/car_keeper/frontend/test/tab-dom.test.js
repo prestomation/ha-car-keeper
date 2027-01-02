@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import '../src/tab-index.ts';
 import { fakeHass, fixture, flush } from './fake-hass.js';
 import GARAGE from './fixtures/garage.json';
@@ -354,6 +354,25 @@ describe('Cars tab', () => {
     const dialog = $('[role="alertdialog"]');
     expect(dialog.getAttribute('aria-describedby')).toBe('ck-confirm-text ck-confirm-detail');
     for (const id of dialog.getAttribute('aria-describedby').split(' ')) expect($(`#${id}`)).not.toBeNull();
+  });
+
+  it('never saves a half-edited date', async () => {
+    const { fake, $, click, type } = mount({ state: structuredClone(GARAGE) }, '/car/civic');
+    await flush();
+    await click('[data-k="edit-car"]');
+    type('car-name', 'New name');
+    const date = $('[data-k="car-registered"]');
+    let badInput = true;
+    Object.defineProperty(date, 'validity', { value: { get badInput() { return badInput; } } });
+    date.reportValidity = vi.fn();
+    type('car-registered', '');
+    await click('[data-k="car-save"]');
+    expect(date.reportValidity).toHaveBeenCalledTimes(1);
+    expect(fake.calls('update_car')).toEqual([]);
+    badInput = false;
+    await click('[data-k="car-save"]');
+    expect(fake.calls('update_car')).toEqual([expect.objectContaining({ name: 'New name' })]);
+    expect(fake.calls('update_car')[0]).not.toHaveProperty('first_registered');
   });
 
   it('keeps the focus on the 2 buttons of a question', async () => {

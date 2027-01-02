@@ -95,6 +95,17 @@ function swapAround(parent: Node, source: Node, stay: Node, its: Node, keep?: El
   for (const child of children.slice(at + 1)) parent.insertBefore(child, after);
 }
 
+/**
+ * Whether each field of the form around *button* has a complete value. The browser shows
+ * its own message on a half-edited date or number, which has no value to save.
+ */
+export function inputComplete(button: Element): boolean {
+  const form = button.closest('[data-form], [data-log], [data-view]');
+  const bad = [...(form?.querySelectorAll('input') ?? [])].find((el) => el.validity.badInput);
+  bad?.reportValidity();
+  return !bad;
+}
+
 /** The time for the click after a release. A touch screen sends it a moment later. */
 const CLICK_MS = 100;
 

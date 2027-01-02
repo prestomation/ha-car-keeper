@@ -3,7 +3,7 @@
 // only place that changes the view.
 import { call, type Hass, type State } from './api';
 import { LiveState } from './live';
-import { Press, renderKeepFocus } from './dom';
+import { inputComplete, Press, renderKeepFocus } from './dom';
 import { closeQuestion, confirmDestructive, dialogControls, dialogKey, questionOpen } from './dialog';
 import { draftsStart, draftsStep, textLost, type DraftEvent, type DraftValue } from './drafts';
 import { formatDate, setLanguage, t, tn } from './i18n';
@@ -31,6 +31,9 @@ import {
 import { TAB_STYLES } from './styles';
 import { addView, detailView, garageView, logDialog, settingsView } from './views';
 import { buildPath, escapeHTML, parseRoute, routeTo, type Route } from './utils';
+
+/** The actions that send or check the typed values. */
+const SAVES = /^odometer$|-save$|^add-next$/;
 
 interface Host {
   apiVersion: number;
@@ -202,6 +205,8 @@ export class HomeKeeperCarsTab extends HTMLElement {
 
   private _onInput(ev: Event): void {
     const el = ev.target as HTMLInputElement;
+    // A half-edited date reads as "", which would clear the stored date.
+    if (el.validity?.badInput) return;
     const key = el.dataset?.k ?? '';
     const form = el.closest<HTMLElement>('[data-form]')?.dataset.form;
     if (form && key) {
@@ -233,6 +238,7 @@ export class HomeKeeperCarsTab extends HTMLElement {
     const target = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!target || !this._state) return;
     const act = target.dataset.act ?? '';
+    if (SAVES.test(act) && !inputComplete(target)) return;
     const id = target.dataset.id ?? '';
     const car = this._state.cars[this._route.id];
     const form = target.closest<HTMLElement>('[data-form]')?.dataset.form ?? '';

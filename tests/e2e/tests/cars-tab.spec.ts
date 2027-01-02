@@ -86,6 +86,33 @@ test.describe('Cars tab', () => {
     await tab.locator('[data-k="car-cancel"]').click();
   });
 
+  test('a half-edited date never clears the stored date', async ({ page }) => {
+    const stored = async () => (await carKeeper('get_state')).cars.civic.first_registered;
+    const before = await stored();
+    await carKeeper('update_car', { car_id: 'civic', first_registered: '2021-03-14' });
+    try {
+      const tab = await openTab(page, '/car/civic');
+      await tab.locator('[data-k="edit-car"]').click();
+      const date = tab.locator('[data-k="car-registered"]');
+      const save = tab.locator('[data-k="car-save"]');
+      await expect(date).toHaveValue('2021-03-14');
+      await date.focus();
+      await page.keyboard.press('Backspace');
+      await carKeeper('set_odometer', { car_id: 'civic', value: (await odometer('civic')) + 1 });
+      await save.click();
+      await expect(date).toBeFocused();
+      await expect(save).toBeVisible();
+      expect(await stored()).toBe('2021-03-14');
+      for (const key of '04') await page.keyboard.press(key);
+      await expect(date).toHaveValue('2021-04-14');
+      await save.click();
+      await expect(save).toBeHidden();
+      expect(await stored()).toBe('2021-04-14');
+    } finally {
+      await carKeeper('update_car', { car_id: 'civic', first_registered: before });
+    }
+  });
+
   for (const how of ['mouse', 'keyboard']) {
     test(`a refresh during a press does not take the click away: ${how}`, async ({ page }) => {
       const before = await odometer('civic');

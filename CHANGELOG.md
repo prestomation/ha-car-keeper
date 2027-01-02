@@ -50,15 +50,15 @@ is the single source of truth (see `RELEASE.md`).
   takes back a change that another admin made before it.
 - **Starter job with no interval.** Settings now refuses a starter job with no distance and
   no time. Before, **Add car** failed with such a job.
-- **Dates of other centuries.** Car Keeper now takes only dates from the year 1900 to 2999.
-  Other dates stopped Car Keeper or its Home Keeper tasks. A stored one is corrected at the
-  next start.
+- **Dates of other centuries.** Car Keeper now takes only dates from the year 1900 to 2999,
+  because other dates stopped the Home Keeper tasks. It corrects a stored one at the next start.
 - **Too large readings.** A typing error or a broken sensor can no longer give an odometer
   value above 10,000,000. After a restart, such a value was gone.
 - **Import of settings.** An import now keeps the starter job settings that the file does not
   have. It also takes a job with no limit, with a warning.
-- **Refresh during your work.** A refresh of the page no longer clears a half-typed date, and
-  no longer stops a click. A new distance unit now clears the typed reading on the car card.
+- **Refresh during your work.** A refresh no longer clears a half-typed date or stops a click.
+- **Half-typed dates.** A save no longer clears a saved date when the date field is not complete.
+- **Unit change on the card.** A new distance unit now clears the typed reading on the car card.
 - **Card with no data.** A card now shows that it loads, or the error, in place of "No cars
   yet".
 - **Keyboard in Log service.** Escape closes the dialog, and the Tab key stays in it. The

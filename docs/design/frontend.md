@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 2cf30b9271c3
+source_hash: b7e7bfb5db10
 ---
 
 # Cars tab and cards
@@ -92,6 +92,8 @@ rules after each step.
 - Each control has a `data-k`. `dom.renderKeepFocus` never takes the control with the focus out
   of the document, so a half-typed date stays. A render waits while a button is down
   (`dom.Press`), because a click needs the same button for the press and the release.
+- A half-edited date has the value "". So the draft does not take it, and a save stops at it
+  (`dom.inputComplete`).
 
 ### Open forms
 
