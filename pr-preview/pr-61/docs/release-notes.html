@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Release Notes | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/docs/release-notes"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Release Notes | Car Keeper"><meta data-rh="true" name="description" content="All changes to this project that a user can see are in this file. The format is based on"><meta data-rh="true" property="og:description" content="All changes to this project that a user can see are in this file. The format is based on"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-61/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/docs/release-notes"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/docs/release-notes" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/docs/release-notes" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Release Notes","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-61/docs/release-notes"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-61/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-61/assets/js/runtime~main.b500a26b.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-61/assets/js/runtime~main.492b677a.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-61/assets/js/main.390d9bd1.js" defer="defer"></script>
 </head>
 <body>
@@ -18,11 +18,12 @@ is the single source of truth (see <code>RELEASE.md</code>).</p>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="010b8">[0.1.0b8]<a href="#010b8" class="hash-link" aria-label="Direct link to [0.1.0b8]" title="Direct link to [0.1.0b8]" translate="no">​</a></h2>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="added">Added<a href="#added" class="hash-link" aria-label="Direct link to Added" title="Direct link to Added" translate="no">​</a></h3>
 <ul>
-<li class=""><strong><a class="" href="/ha-car-keeper/pr-preview/pr-61/docs/guide/jobs">Service record editor</a>.</strong>
-An admin can now correct each past service in the Cars tab.</li>
-<li class=""><strong><a class="" href="/ha-car-keeper/pr-preview/pr-61/docs/guide/jobs">Job parts list</a>.</strong>
-Select the parts that a job uses, such as an oil filter. Each <strong>Done</strong> then takes them from
-the stock in Home Keeper.</li>
+<li class=""><strong><a class="" href="/ha-car-keeper/pr-preview/pr-61/docs/guide/jobs">Service record editor</a>.</strong> To
+correct a past service, such as a wrong cost or date, you had to call
+<code>car_keeper.update_service</code>. Now an admin can edit each past service in the Cars tab.</li>
+<li class=""><strong><a class="" href="/ha-car-keeper/pr-preview/pr-61/docs/guide/jobs">Job parts list</a>.</strong> To take
+parts from the Home Keeper stock when a job is done, you had to add them with a service call.
+Now you select them in the form of the job, and each <strong>Done</strong> takes them from the stock.</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="010b5">[0.1.0b5]<a href="#010b5" class="hash-link" aria-label="Direct link to [0.1.0b5]" title="Direct link to [0.1.0b5]" translate="no">​</a></h2>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="added-1">Added<a href="#added-1" class="hash-link" aria-label="Direct link to Added" title="Direct link to Added" translate="no">​</a></h3>
