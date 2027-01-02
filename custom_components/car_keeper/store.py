@@ -407,8 +407,10 @@ class CarStore:
         seen: dict[str, Any] | None = None,
     ) -> None:
         """Write the Home Keeper completion of 1 job of a service. No event."""
-        document.set_completion(self.state, service_id, item_id, completion, seen=seen)
-        await self._commit([])
+        if document.set_completion(
+            self.state, service_id, item_id, completion, seen=seen
+        ):
+            await self._commit([])
 
     async def unlink_task(self, item_id: str) -> None:
         """Forget a Home Keeper task that is gone. The job wants none, so no event."""

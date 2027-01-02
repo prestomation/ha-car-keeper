@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/document.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: f0b2066dffbf
+source_hash: dbec36a1b82b
 ---
 
 # Data model
@@ -70,8 +70,9 @@ value of the wrong type with the empty value. Storage minor version 2 runs
   and of the due check. `hk_completions` maps a job to its Home Keeper completion
   `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `guess`
   is a reading that Car Keeper chose. `open` and `was` are there while a call to Home Keeper
-  runs, or after its reply was lost. `stale` is an old reading on a task that is no usage task
-  now. `reading_filled` in a service marks a reading that Car Keeper chose.
+  runs, or after its reply was lost. A mark `open` makes no save of its own. `stale` is an old
+  reading on a task that is no usage task now. `reading_filled` in a service marks a reading
+  that Car Keeper chose.
 
 ### The store
 

@@ -538,21 +538,24 @@ def set_completion(
     completion: Mapping[str, Any],
     *,
     seen: Mapping[str, Any] | None = None,
-) -> None:
-    """Write the Home Keeper completion of 1 job of a service.
+) -> bool:
+    """Write the Home Keeper completion of 1 job of a service. Return if it needs a save.
 
     *seen* is the service that the completion has (``history.completion_view``). A
     change of the service after that is sent in the next pass. If the service or its job
-    is gone by now, the completion is undone.
+    is gone by now, the completion is undone. A completion with ``open`` waits for the
+    reply of its call, so it needs no save: after a restart, the plan finds a lost
+    completion by its time.
     """
     service = state["services"].get(service_id)
     if service is None or item_id not in service["items"]:
         _undo(state, completion)
-        return
+        return True
     out = dict(completion)
     if seen is not None and seen != history.completion_view(service):
         out["edit"] = True
     service.setdefault("hk_completions", {})[item_id] = out
+    return not completion.get("open")
 
 
 def log_completion(

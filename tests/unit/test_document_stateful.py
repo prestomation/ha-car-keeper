@@ -986,3 +986,16 @@ def test_a_new_job_takes_the_reading_of_its_last_date() -> None:
         data = {"name": "New", "interval_distance": 5000, "last_date": date}
         document.add_item(state, car["id"], data, item_id=f"n{n}", today="2026-03-01")
         assert state["items"][f"n{n}"]["start"]["reading"] == reading
+
+
+def test_a_completion_that_waits_needs_no_save() -> None:
+    state = _state()
+    common = {"today": "2026-10-05", "now": "2026-10-05T09:00:00+02:00"}
+    document.log_service(state, "c", {"items": ["i"]}, service_id="s", **common)
+    done = {"task_id": "t", "ts": common["now"]}
+    assert not document.set_completion(state, "s", "i", {**done, "open": True})
+    assert state["services"]["s"]["hk_completions"]["i"]["open"] is True
+    assert document.set_completion(state, "s", "i", done) is True
+    # A job that is gone gets an undo, which needs a save.
+    assert document.set_completion(state, "s", "j", {**done, "open": True}) is True
+    assert state["sync"]["undo"] == [done]
