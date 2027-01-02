@@ -88,3 +88,25 @@ export function buildPath(route: Route): string {
 export function routeTo(view: View, id = '', log = false): Route {
   return { view, id, log, params: {} };
 }
+
+/** A button in a message of Home Assistant. */
+export interface NoticeAction {
+  text: string;
+  action: () => void;
+}
+
+/**
+ * Show a message of Home Assistant for `duration` ms, with an optional button. The user
+ * can open another page before a reply, and an element that is out of the page reaches no
+ * listener. So the message then goes to the page itself.
+ */
+export function notify(el: Element, message: string, duration: number, action?: NoticeAction): void {
+  const from = el.isConnected ? el : (document.querySelector('home-assistant') ?? el);
+  from.dispatchEvent(
+    new CustomEvent('hass-notification', {
+      detail: { message, duration, ...(action ? { action } : {}) },
+      bubbles: true,
+      composed: true,
+    }),
+  );
+}

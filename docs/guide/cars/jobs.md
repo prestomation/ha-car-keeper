@@ -50,5 +50,7 @@ service when a user checks a job.
 ## Service history
 
 The service history shows each service of the car, the newest first, with the total cost.
-Only an admin can delete a service. Car Keeper asks first. The delete also removes the
+An admin can delete a service there. Car Keeper asks first. The delete also removes the
 Home Keeper completion, and the parts go back to the stock.
+
+Every user can take back a tap on **Done** on the [car card](../views/cards.md#car-card).

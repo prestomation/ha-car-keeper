@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Ta bort servicepost",
-      "description": "Tar bort en servicepost. Endast administratörer.",
+      "description": "Tar bort en servicepost.",
       "fields": {
         "service_id": {
           "name": "Servicepost",

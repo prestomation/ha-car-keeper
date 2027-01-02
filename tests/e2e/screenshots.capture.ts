@@ -69,6 +69,12 @@ async function surfaces(page: Page, suffix: string): Promise<void> {
   await shot(page, `presets-${suffix}`);
   await openCarCard(page);
   await shot(page, `cards-${suffix}`);
+  // The message with Undo after a tap on Done. The tap on Undo takes the record away.
+  await page.locator('car-keeper-car-card [data-act="done"]').first().click();
+  const undo = page.locator('ha-toast').getByText('Undo', { exact: true });
+  await undo.waitFor();
+  await shot(page, `undo-done-${suffix}`);
+  await undo.click();
 }
 
 test('capture the screenshots', async ({ browser }) => {

@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Excluir registro de serviço",
-      "description": "Exclui um registro de serviço. Apenas administradores.",
+      "description": "Exclui um registro de serviço.",
       "fields": {
         "service_id": {
           "name": "Registro de serviço",

@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Elimina tagliando",
-      "description": "Elimina un tagliando. Solo amministratori.",
+      "description": "Elimina un tagliando.",
       "fields": {
         "service_id": {
           "name": "Tagliando",

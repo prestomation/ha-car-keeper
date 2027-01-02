@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Poista huoltokirjaus",
-      "description": "Poistaa huoltokirjauksen. Vain ylläpitäjille.",
+      "description": "Poistaa huoltokirjauksen.",
       "fields": {
         "service_id": {
           "name": "Huoltokirjaus",

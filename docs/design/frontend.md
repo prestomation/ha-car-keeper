@@ -8,7 +8,7 @@ implements:
   - custom_components/car_keeper/frontend/src/*.ts
   - custom_components/car_keeper/frontend/src/locales/*.ts
 related: [architecture, home-keeper-link]
-source_hash: 0550f126f8ff
+source_hash: 100ee74e8c73
 ---
 
 # Cars tab and cards
@@ -117,11 +117,13 @@ saves, failures and late replies in random order.
 ### The cards
 
 The garage card shows each car with its odometer, its status and its next job. The car card
-(`car_id`) shows 1 car and its jobs. It types a reading and marks a job done, and has no
-other control. `max_height` is a number of pixels: above it, the list scrolls inside the
-card. `min_height` is a number of pixels too, and keeps the card at least that tall. It is
-not above `max_height`. `cleanConfig` in `card.ts` checks the config. With no state yet, a
-card shows the loading text or the error of the read. A later error shows above the content.
+(`car_id`) shows 1 car and its jobs. It types a reading and marks a job done, and has no other
+control. After Done, the message of Home Assistant has Undo for 10 seconds. It deletes the
+record with the ID from the reply of that tap. `max_height` is a number of pixels: above it, the
+list scrolls inside the card. `min_height` is a number of pixels too, and keeps the card at
+least that tall. It is not above `max_height`. `cleanConfig` in `card.ts` checks the config.
+With no state yet, a card shows the loading text or the error of the read. A later error shows
+above the content.
 
 ### Text and style
 

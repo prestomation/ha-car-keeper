@@ -14,7 +14,10 @@ import { blank, commandStrings, scan } from './destructive-scan-lib.js';
 // A call that is allowed to run without a question. The key is
 // `file::function that holds the call::callee`. Each entry says why, and an entry
 // that no call needs any more fails the test, so this list cannot collect dead names.
-const ALLOW = {};
+const ALLOW = {
+  "card.ts::_undo::delete_service":
+    'Undo of the record that the same tap on Done made some seconds ago. A question would ask 2 times.',
+};
 
 const SRC = resolve(__dirname, '../src');
 const files = readdirSync(SRC)

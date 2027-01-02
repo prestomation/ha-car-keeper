@@ -526,7 +526,7 @@
     },
     "delete_service": {
       "name": "Supprimer l'entretien",
-      "description": "Supprime un entretien. Administrateurs uniquement.",
+      "description": "Supprime un entretien.",
       "fields": {
         "service_id": {
           "name": "Entretien",

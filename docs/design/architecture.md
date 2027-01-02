@@ -10,7 +10,7 @@ implements:
   - custom_components/car_keeper/coordinator.py
   - custom_components/car_keeper/manifest.json
 related: [data-model, home-keeper-link, services-events, frontend]
-source_hash: 6192f3991641
+source_hash: 1a1bc13a15eb
 ---
 
 # Architecture
@@ -53,7 +53,7 @@ borrows the parts and stock framework.
 |---|---|---|
 | Who | Admin users | Every user |
 | Where | The Cars tab in the Home Keeper panel | Dashboard cards, entities, open services |
-| What | Add, edit and delete cars, jobs and settings. | Read all data. Type an odometer reading. Log a service. |
+| What | Add, edit and delete cars, jobs and settings. | Read all data. Type an odometer reading. Log or delete a service. |
 
 Do not mix the 2. A card never edits a car. Each data action of the tab is also a service.
 

@@ -278,6 +278,22 @@ def test_the_real_home_keeper_follows_each_change(api):
         service = _log(oil, reading=30500, cost=20, shop="Garage")
         _wait(lambda: _stock() == 9)
 
+        # Done on a card, then Undo: the task is late again, and the part is back.
+        late = _add(
+            "Undo belt", interval_months=1, last_date="2026-01-01", parts=[link]
+        )
+
+        def _belt() -> tuple[str, int]:
+            task = _task("Undo belt")
+            return str(task.get("next_due"))[:10], len(task.get("completions") or [])
+
+        _wait(lambda: (_task("Undo belt").get("source") or {}).get("parts"))
+        before = _belt()
+        done = _log(late)
+        _wait(lambda: _belt()[1] == before[1] + 1 and _stock() == 8)
+        _call(api, CK, "delete_service", {"service_id": done})
+        _wait(lambda: _belt() == before and _stock() == 9)
+
         # A corrected service changes its completion.
         day = (today - dt.timedelta(days=3)).isoformat()
         fields = {"service_id": service, "date": day, "cost": 25, "reading": 30400}

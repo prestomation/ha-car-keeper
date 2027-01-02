@@ -5,6 +5,19 @@ All changes to this project that a user can see are in this file. The format is 
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.1.0b7]
+
+### Added
+
+- **[Undo after Done](https://prestomation.github.io/ha-car-keeper/docs/guide/cards).** A tap on
+  the wrong **Done** in the car card logged a service that only an admin could remove. Now the
+  card shows **Undo** for 10 seconds after each **Done**, and every user can use it.
+
+### Changed
+
+- **Service record deletion.** A user who is not an admin could not delete a service record with
+  `car_keeper.delete_service`. Now every user can, the same as for a completion in Home Keeper.
+
 ## [0.1.0b5]
 
 ### Added

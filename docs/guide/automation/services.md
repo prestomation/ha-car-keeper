@@ -19,7 +19,7 @@ service by voice, call it from a script and expose the script to the assistant.
 | `car_keeper.apply_templates` | Admins | Adds starter jobs to a car. |
 | `car_keeper.log_service` | Every user | Adds a service record and marks its jobs done. |
 | `car_keeper.update_service` | Admins | Changes a service record. |
-| `car_keeper.delete_service` | Admins | Deletes a service record. |
+| `car_keeper.delete_service` | Every user | Deletes a service record. |
 | `car_keeper.set_settings` | Admins | Changes the unit of a new car and the starter jobs. |
 | `car_keeper.export_data` | Admins | Returns all data for the Home Keeper export. |
 | `car_keeper.import_data` | Admins | Adds and updates data from an export. |
