@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Release Notes | Car Keeper</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Release Notes | Car Keeper"><meta data-rh="true" name="description" content="All changes to this project that a user can see are in this file. The format is based on"><meta data-rh="true" property="og:description" content="All changes to this project that a user can see are in this file. The format is based on"><link data-rh="true" rel="icon" href="/ha-car-keeper/pr-preview/pr-55/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Release Notes","item":"https://prestomation.github.io/ha-car-keeper/pr-preview/pr-55/docs/release-notes"}]}</script><link rel="stylesheet" href="/ha-car-keeper/pr-preview/pr-55/assets/css/styles.eef33b07.css">
-<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.c09d7234.js" defer="defer"></script>
+<script src="/ha-car-keeper/pr-preview/pr-55/assets/js/runtime~main.6f001e72.js" defer="defer"></script>
 <script src="/ha-car-keeper/pr-preview/pr-55/assets/js/main.3f320903.js" defer="defer"></script>
 </head>
 <body>
@@ -43,7 +43,8 @@ that you selected before stays.</li>
 with no change to your data. If an import broke Car Keeper before, this version starts
 again and corrects the stored record.</li>
 <li class=""><strong>Import over a car.</strong> An import keeps each field that the file does not have, such as
-the VIN. It also converts the distances to the unit of your car.</li>
+the VIN. It also converts the distances to the unit of your car. An old export no longer
+takes the odometer back.</li>
 <li class=""><strong>Typed text in forms.</strong> A new odometer value or a Home Keeper change no longer clears the
 text in an open form. The text also stays when a save fails.</li>
 <li class=""><strong>Card with no data.</strong> A card now shows that it loads, or the error, in place of &quot;No cars
@@ -51,6 +52,8 @@ yet&quot;.</li>
 <li class=""><strong>Keyboard in Log service.</strong> Escape closes the dialog, and the Tab key stays in it. The
 question <strong>Delete car</strong> now closes when you open another page.</li>
 <li class=""><strong>Next job of a car.</strong> The card and the page of a car now show the same job first.</li>
+<li class=""><strong>Data after a reconnect.</strong> The Cars tab and the cards now read the data again when the
+connection to Home Assistant comes back.</li>
 <li class=""><strong>Event example.</strong> The example in the guide no longer prints &quot;None km left&quot;.</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="010b2">[0.1.0b2]<a href="#010b2" class="hash-link" aria-label="Direct link to [0.1.0b2]" title="Direct link to [0.1.0b2]" translate="no">​</a></h2>
