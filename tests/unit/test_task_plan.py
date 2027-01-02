@@ -43,8 +43,9 @@ def _item(**kw):
     return {**base, **kw}
 
 
-def _plan(items, tasks, services=None, **kw):
+def _plan(items, tasks, services=None, undo=(), **kw):
     state = {
+        "sync": {"undo": list(undo), "stock": []},
         "cars": {"c": CAR},
         "items": {i["id"]: i for i in items},
         "services": {k: {"id": k, **v} for k, v in (services or {}).items()},

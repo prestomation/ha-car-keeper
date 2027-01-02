@@ -22,6 +22,7 @@ from typing import Any
 
 from . import history
 from .const import UNITS
+from .readings import moment
 
 FORMAT = 1
 
@@ -287,7 +288,7 @@ def plan_import(
             and (r.get("ts"), r.get("value"), r.get("source")) not in have
         ]
         if new or target not in state["readings"]:
-            merged = sorted([*stored, *new], key=lambda r: str(r["ts"]))
+            merged = sorted([*stored, *new], key=lambda r: moment(r["ts"]))
             readings[target] = merged
             counts["readings"]["created"] += len(new)
         counts["readings"]["unchanged"] += len(rows) - len(new)

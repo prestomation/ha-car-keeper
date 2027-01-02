@@ -6,6 +6,7 @@ Each test has 1 rule that a user can see. ``test_a_random_walk`` mixes them and 
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import random
 from typing import Any
@@ -322,6 +323,53 @@ async def test_a_reload_of_home_keeper_is_no_error(
     await world.settle()
     assert "New name" in world.task(job)["name"]
     assert world.store.state["sync"]["undo"] == []
+
+
+async def test_a_new_service_never_gets_a_completion_that_goes(world) -> None:
+    """The undo of a service fails, and the user logs the service again."""
+    job = await world.job(interval_months=6)
+    first = await world.log(job, date=_day(-20), notes="Wrong")
+    world.fake["fail_ours"] = {"delete_completion"}
+    await world.change("delete_service", service_id=first)
+    again = await world.log(job, date=_day(-20), notes="Right")
+    assert world.calls("update_completion") == []
+    world.fake["fail_ours"].clear()
+    await world.sync.async_pass()
+    assert world.entry_of(again, job)["note"] == "Right"
+    notes = [c.get("note") for c in world.task(job)["completions"]]
+    assert notes.count("Right") == 1 and "Wrong" not in notes
+
+
+async def test_a_change_during_a_pass_sends_its_undo_first(world, hass) -> None:
+    """The pass plans again only after Home Keeper got the undo of the change."""
+    job = await world.job(interval_months=6)
+    first = await world.log(job)
+    ts = world.entry_of(first, job)["ts"]
+    heard: list[str] = []
+
+    @callback
+    def _heard(event: Event[Any]) -> None:
+        name = event.data["service"]
+        if event.data["domain"] != HK:
+            return
+        heard.append(name)
+        if name == "complete_task" and heard.count(name) == 1:
+            hass.async_create_task(world.call("delete_service", {"service_id": first}))
+
+    hass.bus.async_listen("call_service", _heard)
+    await world.log(job, date=_day(-9))
+    assert ts not in [c["ts"] for c in world.task(job)["completions"]]
+    after = heard[heard.index("complete_task") + 1 :]
+    assert after.index("delete_completion") < after.index("list_tasks")
+
+
+async def test_a_sync_passes_again_after_a_change_during_a_pass(world) -> None:
+    job = await world.job(interval_months=6)
+    world.sync.schedule()
+    # The pass holds the lock. The change comes in the middle of it.
+    await asyncio.sleep(0)
+    await world.change("update_item", item_id=job, name="New name")
+    assert "New name" in world.task(job)["name"]
 
 
 # ── 5. Old services and the stock ────────────────────────────────────────────
@@ -644,6 +692,56 @@ async def test_a_sensor_that_is_gone_shows_an_issue(world, hass, freezer) -> Non
     assert _issues(hass) == set()
 
 
+async def test_the_issue_of_a_lower_value_goes_with_its_cause(world, hass) -> None:
+    """A delete, a typed odometer and a higher value end it, not only a correction."""
+    car, entity_id = await _sensor_car(world, hass)
+    unit = {"unit_of_measurement": "km"}
+
+    async def _lower() -> None:
+        for value in ("100", "90"):
+            hass.states.async_set(entity_id, value, unit)
+            await world.settle()
+        assert _issues(hass) == {f"odometer_decreased_{car}"}
+
+    await _lower()
+    # The form of a car sends its source each time.
+    same = {"odometer_source": "entity", "odometer_entity_id": entity_id}
+    await world.change("update_car", car_id=car, name="Renamed", **same)
+    assert _issues(hass) == {f"odometer_decreased_{car}"}
+    hass.states.async_set(entity_id, "30200", unit)
+    await world.settle()
+    assert _issues(hass) == set()
+    await _lower()
+    await world.change("update_car", car_id=car, odometer_source="manual")
+    assert _issues(hass) == set()
+    await world.change(
+        "update_car",
+        car_id=car,
+        odometer_source="entity",
+        odometer_entity_id=entity_id,
+    )
+    await _lower()
+    await world.change("delete_car", car_id=car)
+    assert _issues(hass) == set()
+
+
+async def test_a_service_that_goes_during_the_save_is_no_error(
+    world, monkeypatch
+) -> None:
+    job = await world.job(interval_months=6)
+    service = await world.log(job)
+    commit = world.store._commit
+
+    async def _slow(fired: list[Any]) -> None:
+        await commit(fired)
+        world.store.state["services"].clear()
+
+    monkeypatch.setattr(world.store, "_commit", _slow)
+    assert (await world.store.update_service(service, {"cost": 5}))["cost"] == 5
+    data = {"items": [job], "cost": 7}
+    assert (await world.store.log_service(world.car_id, data))["cost"] == 7
+
+
 # ── 13. The events of a deleted car ──────────────────────────────────────────
 
 
@@ -778,7 +876,7 @@ async def test_a_random_walk(world, seed) -> None:
             )
             for item_id, item in world.store.state["items"].items()
         }
-        assert sync._failed == {}
+        assert sync._steps.failed == {}
         sync_invariants.check(
             task_plan, world.store.state, world.model, wants, tz, is_strict=False
         )

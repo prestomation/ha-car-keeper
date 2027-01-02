@@ -611,3 +611,36 @@ def test_a_change_that_waits_wins() -> None:
 def test_a_time_of_logging_with_no_zone_gets_the_zone_of_home_assistant() -> None:
     service = _service(date="2026-02-01", logged="2026-02-01T09:00:00")
     assert tp.completed_at(service, TZ) == "2026-02-01T09:00:00+01:00"
+
+
+def test_a_completion_that_waits_for_its_undo_is_not_free() -> None:
+    service = _service(items=["i"], date="2026-02-01")
+    task = _linked()
+    ts = tp.completed_at(service, TZ)
+    task["completions"] = [*task.get("completions", []), {"ts": ts}]
+    state = {"s": service}
+    item = _item(hk_task_id="t1")
+    assert len(_plan([item], [task], state)["records"]) == 1
+    plan = _plan([item], [task], state, undo=[{"task_id": "t1", "ts": ts}])
+    assert plan["records"] == []
+    (step,) = plan["completes"]
+    assert step["fields"]["completed_at"] != ts
+
+
+def test_a_failed_step_holds_only_the_steps_that_need_it() -> None:
+    log = tp.StepLog()
+    one, two = {"task_id": "t1"}, {"task_id": "t2"}
+    assert not log.skips("clears", one, "c1")
+    log.failed["c1"] = "no"
+    log.broke("clears", one)
+    assert log.stuck == {"t1"}
+    assert log.skips("replays", one, "r1")
+    assert not log.skips("replays", two, "r2")
+    assert not log.skips("completes", one, "d1")
+    log.start_plan()
+    assert not log.skips("replays", one, "r1")
+    # In the next plan, the step that failed waits, and so does the one that needs it.
+    assert log.skips("clears", one, "c1")
+    assert log.skips("replays", one, "r1")
+    log.broke("arms", two)
+    assert log.stuck == {"t1"}

@@ -14,6 +14,7 @@ the unit. After each step it checks the invariants:
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import ex.readings as r
 import ex.units as u
@@ -28,7 +29,9 @@ from hypothesis.stateful import (
 )
 from stateful import STATEFUL
 
-START = dt.datetime(2026, 1, 1, 8, tzinfo=dt.UTC)
+#: The local offset changes at the end of summer time, a short time after the start.
+TZ = ZoneInfo("America/Los_Angeles")
+START = dt.datetime(2026, 11, 1, 7, 30, tzinfo=dt.UTC)
 VALUES = st.floats(min_value=0, max_value=500_000, allow_nan=False).map(u.round_reading)
 
 
@@ -46,7 +49,7 @@ class OdometerMachine(RuleBasedStateMachine):
 
     def _now(self, hours: int) -> str:
         self.clock += dt.timedelta(hours=hours)
-        return self.clock.isoformat()
+        return self.clock.astimezone(TZ).isoformat()
 
     def _store(self, outcome: r.Outcome) -> None:
         self.odometer = outcome.odometer
@@ -122,8 +125,9 @@ class OdometerMachine(RuleBasedStateMachine):
         out = r.bound(self.odometer, source, entity)
         assert out["value"] == self.odometer["value"]
         assert out["entity_id"] == entity
+        if source == "manual" or self.odometer["source"] == "manual":
+            self.model_lower = None
         self.odometer = out
-        self.model_lower = None
 
     @precondition(lambda self: self.readings)
     @rule(unit=st.sampled_from(["km", "mi"]))
@@ -144,7 +148,7 @@ class OdometerMachine(RuleBasedStateMachine):
 
     @invariant()
     def readings_are_in_order_with_one_sensor_reading_a_day(self) -> None:
-        stamps = [row["ts"] for row in self.readings]
+        stamps = [dt.datetime.fromisoformat(row["ts"]) for row in self.readings]
         assert stamps == sorted(stamps)
         days = [row["ts"][:10] for row in self.readings if row["source"] == "entity"]
         assert len(days) == len(set(days))

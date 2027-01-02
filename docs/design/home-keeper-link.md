@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/task_plan.py
   - custom_components/car_keeper/hk_sync.py
 related: [architecture, data-model, frontend]
-source_hash: 3c3cd7c39487
+source_hash: 4f7322009f9b
 ---
 
 # Home Keeper link
@@ -100,7 +100,7 @@ the queue of the store (`sync.undo`, `sync.stock`), then plans and runs the step
 plans again until a plan is empty. 1 pass runs at a time. A change during a pass makes 1
 more pass. The pass yields to the event loop after each call and each store write.
 
-A step that fails stops only a step that needs it (`task_plan.NEEDS`). The log has each
+A step that fails stops only a step that needs it (`task_plan.StepLog`). The log has each
 failure 1 time, but not the one of a reload (`HomeKeeperAway`). The next pass comes after 1
 minute, and each failed pass doubles that time, up to 1 hour. Each call has `CALL_TIMEOUT_S`.
 A refused entry of the queue is dropped, because its task or its part is gone. A stock move

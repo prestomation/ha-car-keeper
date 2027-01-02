@@ -178,21 +178,21 @@ def test_last_done_and_refresh() -> None:
             "date": "2026-01-01",
             "reading": 100,
             "items": ["x"],
-            "logged": "a",
+            "logged": "2026-06-01T00:00:01",
         },
         {
             "id": "2",
             "date": "2026-01-01",
             "reading": None,
             "items": ["x"],
-            "logged": "b",
+            "logged": "2026-06-01T00:00:02",
         },
         {
             "id": "3",
             "date": "2025-12-01",
             "reading": 900,
             "items": ["x"],
-            "logged": "c",
+            "logged": "2026-06-01T00:00:03",
         },
     ]
     assert h.last_done("x", services) == {

@@ -7,7 +7,7 @@ import * as fc from 'fast-check';
  *
  * - `ci` (default): a fixed seed, so each run checks the same cases. A red run is the
  *   same red on a rerun.
- * - `long`: a new random seed and many runs. Run it by hand to search for a new defect:
+ * - `long`: a new random seed and many runs. `ha-beta.yml` runs it each night. By hand:
  *   `CK_FC_PROFILE=long npx vitest run <file>`. A failure prints its seed and path.
  * - `stryker`: a fixed seed and few runs, so each mutant stays below the Stryker timeout.
  *   `ci/test-mutation-frontend.sh` exports it.

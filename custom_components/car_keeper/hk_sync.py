@@ -140,12 +140,10 @@ class HomeKeeperSync:
         # True while the sync writes its own bookkeeping to the store.
         self._writing = False
         self._unsubs: list[Any] = []
-        #: The steps that failed in this pass, by their text, with the error.
-        self._failed: dict[str, str] = {}
+        #: The steps that failed in this pass.
+        self._steps = task_plan.StepLog()
         # The failed steps that the log has.
         self._told: dict[str, str] = {}
-        #: The tasks with a failed step of ``task_plan.REPLAY_STEPS`` in this pass.
-        self._stuck: set[str] = set()
         self._retry: CALLBACK_TYPE | None = None
         self._retry_s = RETRY_S
         # The completions ``(task_id, instant)`` that the sync moves or edits now.
@@ -241,13 +239,12 @@ class HomeKeeperSync:
         """Make Home Keeper the same as Car Keeper."""
         async with self._lock:
             self._cancel_retry()
-            self._failed = {}
-            self._stuck = set()
+            self._steps = task_plan.StepLog()
             try:
                 await self._passes()
             finally:
-                self._told = self._failed
-            if self._failed:
+                self._told = self._steps.failed
+            if self._steps.failed:
                 self._try_later()
             else:
                 self._retry_s = RETRY_S
@@ -273,7 +270,7 @@ class HomeKeeperSync:
         # An older Home Keeper reloads its entry after some changes. That is no error.
         is_known = isinstance(err, HomeKeeperAway) or self._told.get(step) == text
         level = logging.DEBUG if is_known else logging.WARNING
-        if step not in self._failed:
+        if step not in self._steps.failed:
             _LOGGER.log(
                 level,
                 "The Home Keeper sync cannot do this step: %s. The other steps go on, "
@@ -282,7 +279,7 @@ class HomeKeeperSync:
                 self._retry_s,
                 text,
             )
-        self._failed[step] = text
+        self._steps.failed[step] = text
 
     async def _call(
         self, service: str, data: dict[str, Any], *, response: bool = False
@@ -327,7 +324,7 @@ class HomeKeeperSync:
                 entry_id=self._entry.entry_id,
                 tz=dt_util.get_default_time_zone(),
                 parts=parts,
-                stuck=self._stuck,
+                stuck=self._steps.stuck,
             )
             steps = [
                 (kind, step)
@@ -335,7 +332,7 @@ class HomeKeeperSync:
                 for kind, rows in group.items()
                 for step in rows
                 # A step that failed in this pass waits for the next pass.
-                if self._text(group is asset_plan, kind, step) not in self._failed
+                if self._text(group is asset_plan, kind, step) not in self._steps.failed
             ]
             if not steps:
                 return
@@ -443,22 +440,17 @@ class HomeKeeperSync:
         is_asset: bool,
     ) -> None:
         """Run each step of *plan*. A step that fails does not stop the others."""
-        broken: set[tuple[str, str]] = set()
+        self._steps.start_plan()
         for kind, steps in plan.items():
             for step in steps:
-                task_id = str(step.get("task_id"))
                 text = self._text(is_asset, kind, step)
-                needs = task_plan.NEEDS.get(kind)
-                if text in self._failed or (needs and (needs, task_id) in broken):
-                    broken.add((kind, task_id))
+                if self._steps.skips(kind, step, text):
                     continue
                 try:
                     await do(kind, step)
                 except FAILURES as err:
-                    broken.add((kind, task_id))
                     self._fail(text, err)
-                    if kind in task_plan.REPLAY_STEPS:
-                        self._stuck.add(task_id)
+                    self._steps.broke(kind, step)
 
     async def _asset_step(self, kind: str, step: dict[str, Any]) -> None:
         match kind:
@@ -629,69 +621,27 @@ class HomeKeeperSync:
         data = dict(event.data)
         if self._is_own(event, data.get("completed_at")):
             return
-        item = self._store.state["items"].get(_item_id(data))
-        if item is None:
-            return
         task_id = str(data.get("task_id"))
-        completion = {"task_id": task_id, "ts": str(data.get("completed_at"))}
         undone = self._undone.get(task_id)
         if undone:
             # A move sends its undo immediately before this event.
             held = task_plan.holder(self._store.state, task_id, undone.pop())
             if held is not None:
                 service, item_id = held
-                self._background(
-                    self._change_service(service["id"], item_id, data), "move"
-                )
+                write = self._store.change_completion(service["id"], item_id, data)
+                self._background(self._follow(write), "move")
                 return
         self._background(
-            self._log_from_home_keeper(item, data, completion), "completion"
+            self._follow(self._store.log_completion(str(_item_id(data)), data)),
+            "completion",
         )
 
-    async def _change_service(
-        self,
-        service_id: str,
-        item_id: str,
-        data: dict[str, Any],
-    ) -> None:
-        """Give a service the changes of its completion in Home Keeper."""
-        state = self._store.state
-        service = state["services"].get(service_id)
-        if service is None or item_id not in state["items"]:
-            return
-        changes = task_plan.service_changes(
-            state, service, item_id, data, dt_util.get_default_time_zone()
-        )
+    async def _follow(self, write: Coroutine[Any, Any, None]) -> None:
+        """Run a store write for a change that a user made in Home Keeper."""
         try:
-            await self._store.update_service(
-                service_id,
-                changes,
-                origin=HOME_KEEPER_ORIGIN,
-                hk_completions={
-                    item_id: task_plan.changed_completion(
-                        service, state["items"][item_id], data
-                    )
-                },
-            )
+            await write
         except (HomeAssistantError, CarKeeperError) as err:
-            _LOGGER.warning("Car Keeper did not change a service: %r", err)
-
-    async def _log_from_home_keeper(
-        self, item: dict[str, Any], data: dict[str, Any], completion: dict[str, str]
-    ) -> None:
-        if task_plan.holder(self._store.state, completion["task_id"], completion["ts"]):
-            return
-        try:
-            await self._store.log_service(
-                item["car_id"],
-                task_plan.service_from_completion(
-                    data, item, dt_util.get_default_time_zone()
-                ),
-                origin=HOME_KEEPER_ORIGIN,
-                hk_completions={item["id"]: completion},
-            )
-        except (HomeAssistantError, CarKeeperError) as err:
-            _LOGGER.warning("Car Keeper did not log a Home Keeper completion: %r", err)
+            _LOGGER.warning("Car Keeper did not follow a completion: %r", err)
 
     @callback
     def _task_uncompleted(self, event: Event[Any]) -> None:
@@ -745,10 +695,12 @@ class HomeKeeperSync:
         )
         if entry is not None:
             service, item_id = held
-            await self._change_service(
-                service["id"],
-                item_id,
-                {**entry, "task_id": task_id, "completed_at": ts},
+            await self._follow(
+                self._store.change_completion(
+                    service["id"],
+                    item_id,
+                    {**entry, "task_id": task_id, "completed_at": ts},
+                )
             )
 
     @callback

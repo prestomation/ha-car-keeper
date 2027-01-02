@@ -26,13 +26,15 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from .readings import moment
 
-def _order(service: Mapping[str, Any]) -> tuple[str, float, str]:
+
+def _order(service: Mapping[str, Any]) -> tuple[str, float, float]:
     reading = service.get("reading")
     return (
         str(service["date"]),
         float(reading) if reading is not None else -1.0,
-        str(service.get("logged") or ""),
+        moment(service.get("logged")),
     )
 
 
@@ -47,23 +49,29 @@ def reading_at(
     *readings* are the readings of the car and *services* its service records. *start*
     is the ``start`` of a job, which the user can type. The module text gives the rule.
     """
-    # The text after the date puts the points of 1 day in order. A service and a start
-    # have no time, so a stored reading of the same day wins.
-    points: list[tuple[str, float, bool]] = [
-        (str(r["ts"]), float(r["value"]), r.get("source") == "correction")
+    # The time puts the points of 1 day in order. A service and a start have no time, so
+    # a stored reading of the same day wins.
+    never = float("-inf")
+    points: list[tuple[str, float, float, bool]] = [
+        (
+            str(r["ts"])[:10],
+            moment(r["ts"]),
+            float(r["value"]),
+            r.get("source") == "correction",
+        )
         for r in readings
     ]
     dated = [*services, *([start] if start else [])]
     points += [
-        (str(s["date"]), float(s["reading"]), False)
+        (str(s["date"]), never, float(s["reading"]), False)
         for s in dated
         if s.get("date") and s.get("reading") is not None
     ]
     known: list[tuple[str, float]] = []
-    for when, value, correction in sorted(points):
+    for date, _, value, correction in sorted(points):
         if correction:
             known = [p for p in known if p[1] <= value]
-        known.append((when[:10], value))
+        known.append((date, value))
     before = [value for date, value in known if date <= day]
     if before:
         return before[-1]

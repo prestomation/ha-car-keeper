@@ -23,39 +23,27 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import (
+    document,
     events,
-    history,
     import_export,
     models,
-    projections,
     readings,
-    task_plan,
     templates,
-    units,
 )
 from .const import (
     EVENT_CAR_ADDED,
-    EVENT_CAR_REMOVED,
     EVENT_CAR_UPDATED,
     EVENT_DATA_IMPORTED,
     EVENT_ITEM_ADDED,
-    EVENT_ITEM_DUE_SOON,
-    EVENT_ITEM_OVERDUE,
-    EVENT_ITEM_REMOVED,
     EVENT_ITEM_UPDATED,
     EVENT_ODOMETER_UPDATED,
-    EVENT_SERVICE_LOGGED,
-    EVENT_SERVICE_REMOVED,
-    EVENT_SERVICE_UPDATED,
     EVENT_SETTINGS_UPDATED,
-    HOME_KEEPER_ORIGIN,
     STORAGE_KEY,
     STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
     UNITS,
 )
 from .models import CarKeeperError
-from .schedule import OK, OVERDUE, SOON
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -119,7 +107,7 @@ class CarStore:
         """
         self.state = models.normalize_state(await self._storage.async_load())
         for car_id in self.state["cars"]:
-            self._refresh_last_done(car_id)
+            document.refresh_last_done(self.state, car_id)
 
     @callback
     def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
@@ -147,6 +135,11 @@ class CarStore:
             self.hass.bus.async_fire(name, data)
         self._notify_listeners()
 
+    async def _commit_change(self, fired: list[Event] | None) -> None:
+        """Commit a change of ``document.py``. None is no change."""
+        if fired is not None:
+            await self._commit(fired)
+
     # ── Lookups ──────────────────────────────────────────────────────────────
 
     def _get(self, section: str, key: str, record_id: str) -> dict[str, Any]:
@@ -166,14 +159,6 @@ class CarStore:
     def service(self, service_id: str) -> dict[str, Any]:
         """The service record, or ``service_not_found``."""
         return self._get("services", "service", service_id)
-
-    def items_of(self, car_id: str) -> list[dict[str, Any]]:
-        """The items of a car."""
-        return [
-            copy.deepcopy(i)
-            for i in self.state["items"].values()
-            if i["car_id"] == car_id
-        ]
 
     # ── Cars ─────────────────────────────────────────────────────────────────
 
@@ -254,7 +239,7 @@ class CarStore:
         if unit is not None and unit != car["unit"]:
             if unit not in UNITS:
                 raise CarKeeperError("invalid_field", field="unit")
-            self._change_unit(new, unit)
+            document.change_unit(self.state, new, unit)
             changed.append("unit")
         if not changed:
             return car
@@ -271,40 +256,6 @@ class CarStore:
         )
         return copy.deepcopy(new)
 
-    def _change_unit(self, car: dict[str, Any], unit: str) -> None:
-        """Convert each value of *car* to *unit*, 1 time."""
-        old = car["unit"]
-        car["unit"] = unit
-        car["odometer"] = readings.convert_odometer(car["odometer"], old, unit)
-        car["lead_distance"] = units.round_interval(
-            units.convert(car["lead_distance"], old, unit)
-        )
-        self.state["readings"][car["id"]] = readings.convert_readings(
-            self.state["readings"].get(car["id"]) or [], old, unit
-        )
-        for item in self.state["items"].values():
-            if item["car_id"] != car["id"]:
-                continue
-            for key in ("interval_distance", "lead_distance"):
-                if item.get(key) is not None:
-                    item[key] = units.round_interval(
-                        units.convert(item[key], old, unit)
-                    )
-            start = item.get("start") or {}
-            if start.get("reading") is not None:
-                start["reading"] = units.round_reading(
-                    units.convert(start["reading"], old, unit)
-                )
-        for service in self.state["services"].values():
-            if service["car_id"] != car["id"]:
-                continue
-            if service.get("reading") is not None:
-                service["reading"] = units.round_reading(
-                    units.convert(service["reading"], old, unit)
-                )
-            self._mark_edited(service)
-        self._refresh_last_done(car["id"])
-
     async def delete_car(
         self, car_id: str, *, origin: str | None = None
     ) -> dict[str, Any]:
@@ -314,21 +265,7 @@ class CarStore:
         in stock, because the car did use them.
         """
         car = self.car(car_id)
-        fired: list[Event] = []
-        for item in self.items_of(car_id):
-            del self.state["items"][item["id"]]
-            fired.append((EVENT_ITEM_REMOVED, events.item_event_data(item, origin)))
-        for service_id in [
-            s for s, rec in self.state["services"].items() if rec["car_id"] == car_id
-        ]:
-            service = self.state["services"].pop(service_id)
-            fired.append(
-                (EVENT_SERVICE_REMOVED, events.service_event_data(service, origin))
-            )
-        self.state["readings"].pop(car_id, None)
-        del self.state["cars"][car_id]
-        fired.append((EVENT_CAR_REMOVED, events.car_event_data(car, origin)))
-        await self._commit(fired)
+        await self._commit(document.delete_car(self.state, car_id, origin=origin))
         return car
 
     async def set_bookkeeping(
@@ -344,23 +281,11 @@ class CarStore:
     # ── The odometer ─────────────────────────────────────────────────────────
 
     async def _write_reading(
-        self, car: dict[str, Any], outcome: readings.Outcome, origin: str | None
+        self, car_id: str, outcome: readings.Outcome, origin: str | None
     ) -> None:
-        car["odometer"] = outcome.odometer
-        self.state["cars"][car["id"]] = car
-        fired: list[Event] = []
-        if outcome.reading is not None:
-            self.state["readings"][car["id"]] = readings.add(
-                self.state["readings"].get(car["id"]) or [], outcome.reading
-            )
-            self._refresh_last_done(car["id"])
-            fired.append(
-                (
-                    EVENT_ODOMETER_UPDATED,
-                    events.odometer_event_data(car, outcome.reading, origin),
-                )
-            )
-        await self._commit(fired)
+        await self._commit(
+            document.write_reading(self.state, car_id, outcome, origin=origin)
+        )
 
     async def set_odometer(
         self,
@@ -373,7 +298,7 @@ class CarStore:
         """Store a typed reading. A value below the last one fails."""
         car = self.car(car_id)
         outcome = readings.typed(car["odometer"], value, now(), by=by)
-        await self._write_reading(car, outcome, origin)
+        await self._write_reading(car_id, outcome, origin)
         return copy.deepcopy(self.state["cars"][car_id])
 
     async def correct_odometer(
@@ -390,7 +315,7 @@ class CarStore:
         outcome = readings.corrected(
             car["odometer"], value, now(), offset=offset, by=by
         )
-        await self._write_reading(car, outcome, origin)
+        await self._write_reading(car_id, outcome, origin)
         return copy.deepcopy(self.state["cars"][car_id])
 
     async def entity_reading(
@@ -406,7 +331,7 @@ class CarStore:
         )
         if outcome.reading is None and outcome.odometer == car["odometer"]:
             return outcome
-        await self._write_reading(car, outcome, None)
+        await self._write_reading(car_id, outcome, None)
         return outcome
 
     async def sensor_silent(self, car_id: str) -> bool:
@@ -478,7 +403,7 @@ class CarStore:
         if not changed:
             return item
         self.state["items"][item_id] = new
-        self._refresh_last_done(new["car_id"])
+        document.refresh_last_done(self.state, new["car_id"])
         await self._commit(
             [
                 (
@@ -494,31 +419,10 @@ class CarStore:
     ) -> dict[str, Any]:
         """Delete an item. The service records keep their history."""
         item = self.item(item_id)
-        del self.state["items"][item_id]
-        for service in self.state["services"].values():
-            if item_id in service["items"]:
-                service["items"] = [i for i in service["items"] if i != item_id]
-        await self._commit([(EVENT_ITEM_REMOVED, events.item_event_data(item, origin))])
+        await self._commit(document.delete_item(self.state, item_id, origin=origin))
         return item
 
     # ── Service records ──────────────────────────────────────────────────────
-
-    def _refresh_last_done(self, car_id: str) -> None:
-        """Compute ``last_done`` of each job of a car again.
-
-        A service or a reading can give another job the reading that it counts from
-        (``history.reading_at``), so this never computes only 1 job.
-        """
-        ids = [
-            item_id
-            for item_id, item in self.state["items"].items()
-            if item.get("car_id") == car_id
-        ]
-        self.state["items"].update(
-            history.refresh(
-                self.state["items"], self.state["services"], ids, self.state["readings"]
-            )
-        )
 
     async def log_service(
         self,
@@ -527,162 +431,48 @@ class CarStore:
         *,
         by: str | None = None,
         origin: str | None = None,
-        hk_completions: dict[str, dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        """Add a service record and mark its jobs done.
-
-        A reading above the odometer moves the odometer to it. A service that
-        comes from a Home Keeper completion gives *hk_completions*, so the sync
-        does not complete the task again.
-        """
-        car = self.car(car_id)
-        stamp = now()
-        service = models.build_service(
+        """Add a service record and mark its jobs done."""
+        self.car(car_id)
+        service_id = new_id()
+        fired = document.log_service(
+            self.state,
+            car_id,
             data,
-            service_id=new_id(),
-            car=car,
-            items=self.state["items"],
+            service_id=service_id,
             today=today(),
-            now=stamp,
+            now=now(),
+            by=by,
             origin=origin,
         )
-        fired: list[Event] = []
-        value = car["odometer"].get("value")
-        if service["reading"] is not None and (
-            value is None or service["reading"] > value
-        ):
-            outcome = readings.typed(
-                car["odometer"],
-                service["reading"],
-                stamp,
-                by=by,
-                source=readings.SERVICE,
-            )
-            car["odometer"] = outcome.odometer
-            self.state["cars"][car_id] = car
-            assert outcome.reading is not None
-            self.state["readings"][car_id] = readings.add(
-                self.state["readings"].get(car_id) or [], outcome.reading
-            )
-            fired.append(
-                (
-                    EVENT_ODOMETER_UPDATED,
-                    events.odometer_event_data(car, outcome.reading, origin),
-                )
-            )
-        if hk_completions:
-            service["hk_completions"] = dict(hk_completions)
-        self.state["services"][service["id"]] = service
-        self._queue_stock([], service["parts_used"])
-        self._refresh_last_done(service["car_id"])
-        fired.insert(
-            0, (EVENT_SERVICE_LOGGED, events.service_event_data(service, origin))
-        )
+        # The record can go while the save waits.
+        service = self.service(service_id)
         await self._commit(fired)
-        return copy.deepcopy(service)
+        return service
 
     async def update_service(
-        self,
-        service_id: str,
-        data: dict[str, Any],
-        *,
-        origin: str | None = None,
-        hk_completions: dict[str, dict[str, Any]] | None = None,
+        self, service_id: str, data: dict[str, Any], *, origin: str | None = None
     ) -> dict[str, Any]:
-        """Change a service record. ``last_done`` follows the history.
-
-        The sync sends the change to the Home Keeper completions of the service. A
-        change that comes from a Home Keeper completion gives it in *hk_completions*, so
-        the sync sends it only to the completions of the other jobs.
-        """
-        service = self.service(service_id)
-        car = self.car(service["car_id"])
-        new, changed = models.update_service(
-            service, data, car, self.state["items"], today()
+        """Change a service record. ``last_done`` follows the history."""
+        self.service(service_id)
+        fired = document.update_service(
+            self.state, service_id, data, today=today(), origin=origin
         )
-        if "parts_used" in data:
-            parts = models.clean_parts(data["parts_used"])
-            if parts != service.get("parts_used"):
-                new["parts_used"] = parts
-                changed.append("parts_used")
-        if not changed and not hk_completions:
-            return service
-        gone = [i for i in service["items"] if i not in new["items"]]
-        new["hk_completions"] = {
-            k: dict(v)
-            for k, v in (service.get("hk_completions") or {}).items()
-            if k not in gone
-        }
-        if history.completion_view(new) != history.completion_view(service):
-            self._mark_edited(new)
-        for item_id, completion in (hk_completions or {}).items():
-            mine = (service.get("hk_completions") or {}).get(item_id) or {}
-            # A change of the user that is not in Home Keeper yet still goes there.
-            # So does the reading that goes when the date of a service changes.
-            is_open = mine.get("edit") or ("reading" in changed) > ("reading" in data)
-            edit = {"edit": True} if is_open else {}
-            new["hk_completions"][item_id] = {**completion, **edit}
-        if origin != HOME_KEEPER_ORIGIN:
-            self._queue_undo(service, gone)
-        self._queue_stock(service.get("parts_used", []), new.get("parts_used", []))
-        self.state["services"][service_id] = new
-        self._refresh_last_done(service["car_id"])
-        fired: list[Event] = []
-        if changed:
-            fired.append(
-                (
-                    EVENT_SERVICE_UPDATED,
-                    events.changed_data(
-                        events.service_event_data(new, origin), sorted(changed)
-                    ),
-                )
-            )
-        await self._commit(fired)
-        return copy.deepcopy(new)
+        service = self.service(service_id)
+        await self._commit_change(fired)
+        return service
 
     async def delete_service(
         self, service_id: str, *, origin: str | None = None
     ) -> dict[str, Any]:
         """Delete a service record. ``last_done`` follows the history."""
         service = self.service(service_id)
-        del self.state["services"][service_id]
-        if origin != HOME_KEEPER_ORIGIN:
-            self._queue_undo(service, service["items"])
-        self._queue_stock(service.get("parts_used", []), [])
-        self._refresh_last_done(service["car_id"])
         await self._commit(
-            [(EVENT_SERVICE_REMOVED, events.service_event_data(service, origin))]
+            document.delete_service(self.state, service_id, origin=origin)
         )
         return service
 
     # ── The Home Keeper sync ─────────────────────────────────────────────────
-
-    def _queue_undo(self, service: dict[str, Any], item_ids: Iterable[str]) -> None:
-        """Ask the sync to delete the Home Keeper completions of *item_ids*."""
-        done = service.get("hk_completions") or {}
-        for item_id in item_ids:
-            if item_id in done:
-                self._queue_undo_of(done[item_id])
-
-    def _queue_undo_of(self, completion: dict[str, Any]) -> None:
-        self.state["sync"]["undo"].append(
-            {"task_id": completion["task_id"], "ts": completion["ts"]}
-        )
-
-    @staticmethod
-    def _mark_edited(service: dict[str, Any]) -> None:
-        """Ask the sync to write the Home Keeper completions of *service* again."""
-        for completion in (service.get("hk_completions") or {}).values():
-            completion["edit"] = True
-
-    def _queue_stock(
-        self, before: list[dict[str, Any]], after: list[dict[str, Any]]
-    ) -> None:
-        """Ask the sync to move the part counts from *before* to *after*."""
-        for (asset_id, part_id), delta in history.stock_moves(before, after).items():
-            self.state["sync"]["stock"].append(
-                {"asset_id": asset_id, "part_id": part_id, "delta": delta}
-            )
 
     async def sync_done(self, kind: str, entry: dict[str, Any]) -> None:
         """Remove 1 entry that Home Keeper accepted from the sync queue."""
@@ -699,20 +489,8 @@ class CarStore:
         *,
         seen: dict[str, Any] | None = None,
     ) -> None:
-        """Write the Home Keeper completion of 1 job of a service. No event.
-
-        *seen* is the service that the completion has (``history.completion_view``). A
-        change of the service after that is sent in the next pass. If the service or its
-        job is gone by now, the completion is undone.
-        """
-        service = self.state["services"].get(service_id)
-        if service is None or item_id not in service["items"]:
-            self._queue_undo_of(completion)
-        else:
-            out = dict(completion)
-            if seen is not None and seen != history.completion_view(service):
-                out["edit"] = True
-            service.setdefault("hk_completions", {})[item_id] = out
+        """Write the Home Keeper completion of 1 job of a service. No event."""
+        document.set_completion(self.state, service_id, item_id, completion, seen=seen)
         await self._commit([])
 
     async def unlink_task(self, item_id: str) -> None:
@@ -721,39 +499,43 @@ class CarStore:
 
     async def forget_task(self, item_id: str, *, origin: str | None = None) -> None:
         """The user deleted the Home Keeper task of a job: stop the task."""
-        item = self.state["items"].get(item_id)
-        if item is None:
-            return
-        changed = ["add_task"] if item["add_task"] else []
-        item["hk_task_id"] = None
-        item["add_task"] = False
-        fired: list[Event] = []
-        if changed:
-            fired.append(
-                (
-                    EVENT_ITEM_UPDATED,
-                    events.changed_data(events.item_event_data(item, origin), changed),
-                )
+        if item_id in self.state["items"]:
+            await self._commit(document.forget_task(self.state, item_id, origin=origin))
+
+    async def log_completion(self, item_id: str, data: dict[str, Any]) -> None:
+        """A user completed a task in Home Keeper: log a service."""
+        await self._commit_change(
+            document.log_completion(
+                self.state,
+                item_id,
+                data,
+                tz=dt_util.get_default_time_zone(),
+                service_id=new_id(),
+                today=today(),
+                now=now(),
             )
-        await self._commit(fired)
+        )
+
+    async def change_completion(
+        self, service_id: str, item_id: str, data: dict[str, Any]
+    ) -> None:
+        """A user moved or edited a completion in Home Keeper: change its service."""
+        await self._commit_change(
+            document.change_completion(
+                self.state,
+                service_id,
+                item_id,
+                data,
+                tz=dt_util.get_default_time_zone(),
+                today=today(),
+            )
+        )
 
     async def remove_completion(self, task_id: str, ts: str) -> None:
-        """A completion was undone in Home Keeper: take its job off the service.
-
-        A service with no job left is deleted.
-        """
-        for service_id, service in list(self.state["services"].items()):
-            for item_id, done in (service.get("hk_completions") or {}).items():
-                same = task_plan.instant(done.get("ts")) == task_plan.instant(ts)
-                if done.get("task_id") == task_id and same:
-                    items = [i for i in service["items"] if i != item_id]
-                    if items:
-                        await self.update_service(
-                            service_id, {"items": items}, origin=HOME_KEEPER_ORIGIN
-                        )
-                    else:
-                        await self.delete_service(service_id, origin=HOME_KEEPER_ORIGIN)
-                    return
+        """A completion was undone in Home Keeper: take its job off the service."""
+        await self._commit_change(
+            document.remove_completion(self.state, task_id, ts, today=today())
+        )
 
     # ── Settings ─────────────────────────────────────────────────────────────
 
@@ -775,26 +557,7 @@ class CarStore:
 
     async def check_due(self, day: str) -> None:
         """Fire ``item_due_soon`` or ``item_overdue`` 1 time for each due point."""
-        fired: list[Event] = []
-        dirty = False
-        for car_id, car in self.state["cars"].items():
-            summary = projections.car_summary(self.state, car_id, day)
-            for item_id, evaluation in summary["items"].items():
-                item = self.state["items"][item_id]
-                status = evaluation["status"]
-                key = f"{evaluation['distance_limit']}|{evaluation['date_limit']}"
-                mark = None if status == OK else {"status": status, "key": key}
-                if item.get("notified") == mark:
-                    continue
-                item["notified"] = mark
-                dirty = True
-                if status in (SOON, OVERDUE):
-                    name = (
-                        EVENT_ITEM_OVERDUE if status == OVERDUE else EVENT_ITEM_DUE_SOON
-                    )
-                    fired.append((name, events.due_event_data(car, item, evaluation)))
-        if dirty:
-            await self._commit(fired)
+        await self._commit_change(document.check_due(self.state, day))
 
     # ── Import ───────────────────────────────────────────────────────────────
 
@@ -804,7 +567,7 @@ class CarStore:
         """Write a checked import plan (``import_export.plan_import``)."""
         self.state = import_export.apply_plan(self.state, plan)
         for car_id in self.state["cars"]:
-            self._refresh_last_done(car_id)
+            document.refresh_last_done(self.state, car_id)
         await self._commit(
             [
                 (

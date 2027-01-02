@@ -18,7 +18,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
@@ -52,6 +52,8 @@ class OdometerFollower:
         self._unsub_states: Callable[[], None] | None = None
         self._unsub_store: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
+        #: The cars with the issue of a sensor that reports lower values.
+        self._lower: set[str] = set()
 
     def _wanted(self) -> dict[str, str]:
         """The bound sensor of each car, by car id."""
@@ -91,6 +93,7 @@ class OdometerFollower:
         self._unsubs.clear()
         for car_id in self._bound:
             self._coordinator.clear_odometer_gone_issue(car_id)
+        self._clear_lower(self._lower)
         if self._unsub_store is not None:
             self._unsub_store()
             self._unsub_store = None
@@ -99,7 +102,20 @@ class OdometerFollower:
             self._unsub_states = None
 
     @callback
+    def _clear_lower(self, car_ids: Iterable[str]) -> None:
+        for car_id in list(car_ids):
+            self._coordinator.clear_odometer_issue(car_id)
+            self._lower.discard(car_id)
+
+    @callback
     def _rebind(self) -> None:
+        cars = self._coordinator.store.state["cars"]
+        # A correction, a new source, a higher reading and a delete end the problem.
+        self._clear_lower(
+            c
+            for c in self._lower
+            if c not in cars or cars[c]["odometer"].get("lower") is None
+        )
         wanted = self._wanted()
         if wanted == self._bound:
             return
@@ -173,6 +189,7 @@ class OdometerFollower:
             return
         outcome = await self._coordinator.store.entity_reading(car_id, raw, unit)
         if outcome.issue:
+            self._lower.add(car_id)
             self._coordinator.raise_odometer_issue(
                 car_id, float(outcome.odometer["lower"])
             )

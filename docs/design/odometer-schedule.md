@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/templates.py
   - custom_components/car_keeper/odometer.py
 related: [data-model, entities, frontend]
-source_hash: 49a8d97ebbaf
+source_hash: 7030624be8e2
 ---
 
 # Odometer and due rule

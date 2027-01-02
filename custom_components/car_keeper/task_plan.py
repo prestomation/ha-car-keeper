@@ -98,6 +98,36 @@ REPLAY_STEPS = ("clears", "replays")
 _ENTRY_FIELDS = ("cost", "note", "who", "reading", "photo")
 
 
+class StepLog:
+    """The failed steps of 1 pass, and the steps that must wait for them."""
+
+    def __init__(self) -> None:
+        #: The text of each failed step, with its error. It waits for the next pass.
+        self.failed: dict[str, str] = {}
+        #: The tasks with a failed step of :data:`REPLAY_STEPS`.
+        self.stuck: set[str] = set()
+        self._broken: set[tuple[str, str]] = set()
+
+    def start_plan(self) -> None:
+        """Forget the order of the last plan. The failed steps stay."""
+        self._broken.clear()
+
+    def skips(self, kind: str, step: Mapping[str, Any], text: str) -> bool:
+        """Whether a step waits: it failed before, or the step that it needs did."""
+        task_id = str(step.get("task_id"))
+        if text not in self.failed and (NEEDS.get(kind), task_id) not in self._broken:
+            return False
+        self._broken.add((kind, task_id))
+        return True
+
+    def broke(self, kind: str, step: Mapping[str, Any]) -> None:
+        """A step failed."""
+        task_id = str(step.get("task_id"))
+        self._broken.add((kind, task_id))
+        if kind in REPLAY_STEPS:
+            self.stuck.add(task_id)
+
+
 def managed_by(entry_id: str, **extra: Any) -> dict[str, Any]:
     """The ownership block of a Car Keeper record in Home Keeper."""
     return {
@@ -462,6 +492,10 @@ class _Plan:
             for done in (service.get("hk_completions") or {}).values():
                 if isinstance(done, Mapping) and done.get("task_id"):
                     self.taken(str(done["task_id"])).add(instant(done.get("ts")))
+        # Home Keeper did not take these undos yet. Without this, a new service could
+        # get a completion that the next pass deletes.
+        for undo in (state.get("sync") or {}).get("undo") or []:
+            self.taken(str(undo["task_id"])).add(instant(undo["ts"]))
 
     def _link(self, tasks: list[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
         """The task of each job. A Car Keeper task of no job, or a second one, goes."""

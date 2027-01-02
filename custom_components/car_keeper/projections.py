@@ -18,6 +18,7 @@ import copy
 from typing import Any
 
 from . import schedule, templates
+from .readings import moment
 
 #: The part of an interval that the default warning window covers at most.
 LEAD_SHARE = 4
@@ -64,6 +65,11 @@ def evaluate_item(
         if item.get("lead_days") is not None
         else int(car.get("lead_days") or 0),
     )
+
+
+def newest(service: dict[str, Any]) -> tuple[str, float]:
+    """The sort key of the service records: the date, then the time of logging."""
+    return (service["date"], moment(service.get("logged")))
 
 
 def car_summary(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any]:
@@ -144,7 +150,7 @@ def project_car(state: dict[str, Any], car_id: str, today: str) -> dict[str, Any
     services = [
         copy.deepcopy(s) for s in state["services"].values() if s["car_id"] == car_id
     ]
-    services.sort(key=lambda s: (s["date"], s.get("logged") or ""), reverse=True)
+    services.sort(key=newest, reverse=True)
     return {
         "car": car,
         "items": sorted(items, key=lambda i: schedule.sort_key(i["name"], i["due"])),
