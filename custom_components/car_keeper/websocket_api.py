@@ -3,7 +3,8 @@
 * ``car_keeper/get_state`` returns the whole document with the computed values
   (see ``projections.project_state``). Every user can read it.
 * ``car_keeper/subscribe`` sends ``{"type": "changed", "revision": n}``
-  after each store change. The client then calls ``get_state`` again.
+  after each store change and at each new day. The client then calls ``get_state``
+  again.
 * Each other command is the twin of a service, with the same name, the same
   fields and the same gate. It calls the same handler in ``services.py``. The
   table of twins is ``api_surface.WEBSOCKET_COMMANDS``.
@@ -128,7 +129,10 @@ def ws_subscribe(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Send ``{"type": "changed", "revision": n}`` after each store change."""
+    """Send ``{"type": "changed", "revision": n}`` after each change.
+
+    A change is a store change, a new status of the presets or a new day.
+    """
     coordinator = find_coordinator(hass)
     if coordinator is None:
         _error(connection, msg["id"], hass, "not_loaded")
@@ -142,7 +146,7 @@ def ws_subscribe(
             )
         )
 
-    # A store listener that async_setup_entry adds sends the signal.
+    # async_setup_entry sends the signal.
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, SIGNAL_STORE_CHANGED, _changed
     )

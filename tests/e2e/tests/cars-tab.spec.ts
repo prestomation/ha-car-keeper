@@ -174,9 +174,14 @@ test.describe('Cars tab', () => {
     await expect(tab.locator('.ck-car')).toHaveCount(2);
   });
 
-  test('shows the settings with the starter jobs', async ({ page }) => {
+  test('shows the settings with the starter jobs @responsive', async ({ page }) => {
     const tab = await openTab(page, '/settings');
     await expect(tab.locator('[data-job="timing_belt"]')).toBeVisible();
+    // No column and no value is cut, also on a phone.
+    const cut = await tab.locator('.ck-table-wrap').evaluate((wrap) =>
+      [wrap, ...wrap.querySelectorAll('input')].filter((el) => el.scrollWidth > el.clientWidth + 2).length,
+    );
+    expect(cut).toBe(0);
   });
 
   test('lists the car presets and their status in Home Keeper', async ({ page }) => {

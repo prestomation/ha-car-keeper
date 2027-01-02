@@ -10,7 +10,7 @@ implements:
   - custom_components/car_keeper/coordinator.py
   - custom_components/car_keeper/manifest.json
 related: [data-model, home-keeper-link, services-events, frontend]
-source_hash: 10b32a810fed
+source_hash: 2ac1f9b7e00a
 ---
 
 # Architecture
@@ -76,8 +76,9 @@ Do not mix the 2. A card never edits a car. Each data action of the tab is also 
 2. Make the coordinator and store it as `entry.runtime_data`.
 3. Register the static path, the card resource and the websocket commands.
 4. Forward the platforms and register the services.
-5. Start the odometer follower and the due check, which runs after each change and each
-   hour.
+5. Start the odometer follower and the due check. It runs after each change, each hour, at
+   local midnight and after a change of the time zone. With a new date, the entities and the
+   open views show the new days left, without a store write.
 6. Start the Home Keeper sync and the preset sync (`hk_presets.PresetSync`), then
    `home_keeper.HomeKeeperLink`. The link adds the tab and the companion row, or shows a
    repair issue.

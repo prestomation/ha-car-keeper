@@ -53,7 +53,8 @@ TAB_ELEMENT = "home-keeper-cars-tab"
 TAB_ORDER = 60
 TAB_HOST_API = 1
 
-# The dispatcher signal of a store change. Its argument is the store revision.
+# The dispatcher signal of a store change, a new preset status or a new day. Its
+# argument is the store revision.
 SIGNAL_STORE_CHANGED = f"{DOMAIN}_store_changed"
 
 # The storage document, ``.storage/car_keeper``.

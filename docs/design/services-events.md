@@ -9,7 +9,7 @@ implements:
   - custom_components/car_keeper/events.py
   - custom_components/car_keeper/projections.py
 related: [architecture, data-model, entities]
-source_hash: 053e5f8c6f3b
+source_hash: 5f440dd6da6c
 ---
 
 # Services, events and the API surface
@@ -63,8 +63,9 @@ service with its schema from `SERVICE_FIELDS` and its handler from `SERVICE_HAND
 
 - `car_keeper/get_state` returns `projections.project_state`, with the state of the car
   presets in Home Keeper under `presets` ([presets](presets.md)). `car_keeper/subscribe`
-  sends `changed` with the revision after each store change and each change of the preset
-  status. Both are open.
+  sends `changed` with the revision after each store change, each change of the preset
+  status and at each new local day, when the days left change with no store write. Both are
+  open.
 - Each service that is not a read has a twin `car_keeper/<service>` with the same fields.
   The twin calls `async_run` with the admin flag of the connection user.
 

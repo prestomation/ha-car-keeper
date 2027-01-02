@@ -17,11 +17,15 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_time_change,
+    async_track_time_interval,
+)
 from homeassistant.helpers.typing import ConfigType
 
 from . import (
@@ -108,23 +112,42 @@ async def async_setup_entry(hass: HomeAssistant, entry: CarKeeperConfigEntry) ->
     follower.async_start()
     entry.async_on_unload(follower.async_stop)
 
-    # The due check fires each due event 1 time. It runs after each change, and
-    # each hour, so a date limit changes status on the day.
+    # The due check fires each due event 1 time. It runs after each change, each hour
+    # and at midnight, so a date limit changes status on the day.
     @callback
     def _check_due(*_args: Any) -> None:
         entry.async_create_background_task(
             hass, store.check_due(today()), "car_keeper due check"
         )
 
+    shown = today()
+
+    @callback
+    def _check_time(*_args: Any) -> None:
+        # The days left change with the date, also when no job changes its status and
+        # so nothing writes the store.
+        nonlocal shown
+        _check_due()
+        if (day := today()) != shown:
+            shown = day
+            coordinator.async_store_changed()
+            _send_changed()
+
     entry.async_on_unload(store.async_add_listener(_check_due))
     entry.async_on_unload(
         async_track_time_interval(
             hass,
-            _check_due,
+            _check_time,
             timedelta(seconds=DUE_CHECK_INTERVAL_S),
             cancel_on_shutdown=True,
         )
     )
+    entry.async_on_unload(
+        async_track_time_change(hass, _check_time, hour=0, minute=0, second=0)
+    )
+    # A new time zone can have a different date. The timer above keeps the old midnight
+    # until it fires.
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, _check_time))
     _check_due()
 
     # The link checks Home Keeper now and when it changes. It adds the tab only

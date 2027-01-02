@@ -45,6 +45,9 @@ is the single source of truth (see `RELEASE.md`).
 - **Next job of a car.** The card and the page of a car now show the same job first.
 - **Data after a reconnect.** The Cars tab and the cards now read the data again when the
   connection to Home Assistant comes back.
+- **Days left after midnight.** An open card, the Cars tab and the date sensor now show the
+  correct days left each day.
+- **Starter jobs on a phone.** The table in Settings now shows its full right column.
 - **Event example.** The example in the guide no longer prints "None km left".
 
 ## [0.1.0b2]

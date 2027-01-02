@@ -107,6 +107,9 @@ export const TAB_STYLES = `${TOKENS}${SHARED}
     .ck-columns { grid-template-columns: minmax(0, 1fr); }
     .ck-head h1 { font-size: 20px; }
     .ck-presets li { grid-template-columns: minmax(0, 1fr); }
+    .ck-table th, .ck-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+    .ck-table input[type='number'] { width: 72px; padding-inline: 8px; appearance: textfield; }
+    .ck-table input::-webkit-inner-spin-button { appearance: none; }
   }
 `;
 
