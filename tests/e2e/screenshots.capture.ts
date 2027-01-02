@@ -22,11 +22,13 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: resolve(SHOT_DIR, `${name}.png`) });
 }
 
-/** Open the advanced fields of a form, and put the form in the middle of the page. */
-async function openAdvanced(page: Page, form: string): Promise<void> {
+/** Open the advanced fields of a form, and put the form in the middle or at the end of the page. */
+async function openAdvanced(page: Page, form: string, block: 'center' | 'end' = 'center'): Promise<void> {
   const box = carsTab(page).locator(`[data-form="${form}"]`);
   await box.locator('[data-act="advanced"]').click();
-  await box.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await box.evaluate((el, where) => el.scrollIntoView({ block: where }), block);
+  // The bottom bar of a phone covers the last rows of the page.
+  if (block === 'end') await page.mouse.wheel(0, 120);
 }
 
 /** Each surface, in the same order for the desktop and the phone. */
@@ -39,7 +41,7 @@ async function surfaces(page: Page, suffix: string): Promise<void> {
   await shot(page, `correct-odometer-${suffix}`);
   await carsTab(page).locator('[data-k="correct-cancel"]').click();
   await carsTab(page).locator('[data-k="edit-car"]').click();
-  await openAdvanced(page, 'car');
+  await openAdvanced(page, 'car', 'end');
   await shot(page, `edit-car-${suffix}`);
   await carsTab(page).locator('[data-k="car-cancel"]').click();
   await carsTab(page).locator('[data-k="edit-civic-registration"]').click();

@@ -9,13 +9,15 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Odometer correction form](https://prestomation.github.io/ha-car-keeper/docs/guide/odometer).** An admin can set the true
-  reading of a car on its page, also a lower one. The form also takes an offset for a new
-  instrument cluster.
-- **[Warning window fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** The forms of a car and a job now have
-  the distance and the days before a limit, under **Advanced**.
-- **[Due date fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).** Add car asks for the dates of the registration,
-  the insurance and the inspection. The form of a date job has its date, so you can correct it.
+- **[Odometer correction form](https://prestomation.github.io/ha-car-keeper/docs/guide/odometer).**
+  An admin can set the true reading of a car on its page, also a lower one. The form also
+  takes an offset for a new instrument cluster.
+- **[Warning window fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
+  The forms of a car and a job now have the distance and the days before a limit, under
+  **Advanced**.
+- **[Due date fields](https://prestomation.github.io/ha-car-keeper/docs/guide/jobs).**
+  Add car asks for the dates of the registration, the insurance and the inspection. The form
+  of a date job has its date, so you can correct it.
 
 ### Changed
 

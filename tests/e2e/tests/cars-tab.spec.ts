@@ -72,9 +72,9 @@ test.describe('Cars tab', () => {
     const tab = await openTab(page, '/car/civic');
     await tab.locator(`[data-k="edit-${id}"]`).click();
     const form = tab.locator(`[data-form="item-${id}"]`);
-    await expect(form.locator('[data-k$="-lead_days"]')).toHaveCount(0);
+    await expect(form.locator('[data-k$="-lead-days"]')).toHaveCount(0);
     await form.locator('[data-act="advanced"]').click();
-    await form.locator('[data-k$="-lead_days"]').fill('45');
+    await form.locator('[data-k$="-lead-days"]').fill('45');
     await form.locator('[data-k$="-due"]').fill('2031-02-03');
     await form.locator('[data-act="item-save"]').click();
     await expect(form.locator('[data-act="item-save"]')).toHaveCount(0);
