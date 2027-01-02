@@ -75,7 +75,7 @@
   "item.due_date": "Förfallodatum",
   "item.lead_help": "Ett tomt fält använder bilens varningsmarginal.",
   "item.parts": "Delar",
-  "item.parts_help": "Home Keeper drar dessa delar från lagret varje gång jobbet är klart.",
+  "item.parts_help": "Varje gång jobbet är klart dras dessa delar från lagret, om det har en Home Keeper-uppgift.",
   "item.part_amount": "Antal",
   "item.part_stock": "{stock} i lager",
   "item.part_gone": "Borttagen del",

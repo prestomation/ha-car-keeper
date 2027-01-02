@@ -75,7 +75,7 @@
   "item.due_date": "Fälligkeitsdatum",
   "item.lead_help": "Ein leeres Feld verwendet den Warnbereich des Autos.",
   "item.parts": "Teile",
-  "item.parts_help": "Home Keeper nimmt diese Teile bei jeder Erledigung aus dem Bestand.",
+  "item.parts_help": "Jede Erledigung nimmt diese Teile aus dem Bestand, wenn die Arbeit eine Home-Keeper-Aufgabe hat.",
   "item.part_amount": "Menge",
   "item.part_stock": "{stock} auf Lager",
   "item.part_gone": "Gelöschtes Teil",

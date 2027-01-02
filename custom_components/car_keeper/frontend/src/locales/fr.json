@@ -75,7 +75,7 @@
   "item.due_date": "Date d'échéance",
   "item.lead_help": "Un champ vide utilise la marge d'alerte de la voiture.",
   "item.parts": "Pièces",
-  "item.parts_help": "Home Keeper retire ces pièces du stock à chaque fois que le travail est fait.",
+  "item.parts_help": "Chaque fois que le travail est fait, ces pièces sont retirées du stock, s'il a une tâche Home Keeper.",
   "item.part_amount": "Quantité",
   "item.part_stock": "{stock} en stock",
   "item.part_gone": "Pièce supprimée",

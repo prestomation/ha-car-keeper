@@ -19,13 +19,17 @@ export interface PartRow {
   unit: string;
   /** The job has this part in the stored record. */
   isLinked: boolean;
-  /** The amount in the stored record, else what 1 completion uses in Home Keeper. */
+  /**
+   * The amount in the stored record, else what 1 completion uses in Home Keeper. A service
+   * call can link a part 2 times, and Home Keeper takes the sum.
+   */
   amount: number;
 }
 
 const keyOf = (link: Rec): string => `${link.asset_id}/${link.part_id}`;
 
-function partRow(asset: Rec | undefined, part: Rec | undefined, ids: Rec, appliance: string, link?: Rec): PartRow {
+function partRow(asset: Rec | undefined, part: Rec | undefined, ids: Rec, appliance: string, links: Rec[]): PartRow {
+  const mine = links.filter((link) => keyOf(link) === keyOf(ids));
   return {
     key: keyOf(ids),
     asset_id: ids.asset_id,
@@ -34,8 +38,10 @@ function partRow(asset: Rec | undefined, part: Rec | undefined, ids: Rec, applia
     appliance,
     stock: typeof part?.stock === 'number' ? part.stock : null,
     unit: String(part?.stock_unit ?? ''),
-    isLinked: Boolean(link),
-    amount: Number(link?.quantity ?? part?.consume_quantity ?? 1),
+    isLinked: mine.length > 0,
+    amount: mine.length
+      ? mine.reduce((sum, link) => sum + Number(link.quantity), 0)
+      : Number(part?.consume_quantity ?? 1),
   };
 }
 
@@ -51,7 +57,7 @@ export function partRows(assets: Rec[] | undefined, assetId: unknown, links: Rec
     .filter((part) => part.type === 'consumable')
     .map((part) => {
       const ids = { asset_id: own!.id, part_id: part.id };
-      return partRow(own, part, ids, '', links.find((link) => keyOf(link) === keyOf(ids)));
+      return partRow(own, part, ids, '', links);
     });
   const known = new Set(rows.map((row) => row.key));
   for (const link of links) {
@@ -59,7 +65,7 @@ export function partRows(assets: Rec[] | undefined, assetId: unknown, links: Rec
     known.add(keyOf(link));
     const asset = assets.find((a) => a.id === link.asset_id);
     const part = ((asset?.parts ?? []) as Rec[]).find((p) => p.id === link.part_id);
-    rows.push(partRow(asset, part, link, asset && asset !== own ? String(asset.name ?? '') : '', link));
+    rows.push(partRow(asset, part, link, asset && asset !== own ? String(asset.name ?? '') : '', links));
   }
   return rows;
 }
@@ -79,28 +85,31 @@ export function partsData(
   links: Rec[],
   values: Record<string, DraftValue>,
 ): Rec[] | undefined | 'bad_amount' {
-  const out = links.map((link) => ({ ...link }));
+  let out = links.map((link) => ({ ...link }));
   let isChanged = false;
   for (const row of rows) {
     const mark = values[`${form}-part-${row.key}`];
     const typed = values[`${form}-amount-${row.key}`];
     const isOn = mark === undefined ? row.isLinked : Boolean(mark);
-    const at = out.findIndex((link) => keyOf(link) === row.key);
     if (!isOn) {
-      if (at < 0) continue;
-      out.splice(0, out.length, ...out.filter((link) => keyOf(link) !== row.key));
+      if (!row.isLinked) continue;
+      out = out.filter((link) => keyOf(link) !== row.key);
       isChanged = true;
       continue;
     }
     const amount = typed === undefined ? row.amount : Number(String(typed).trim());
     if (!Number.isFinite(amount) || amount <= 0) {
       // A stored amount that the user did not touch is not an error of this form.
-      if (typed === undefined && at >= 0) continue;
+      if (typed === undefined && row.isLinked) continue;
       return 'bad_amount';
     }
-    if (at < 0) out.push({ asset_id: row.asset_id, part_id: row.part_id, quantity: amount });
-    else if (amount !== row.amount) out[at].quantity = amount;
-    else continue;
+    if (row.isLinked && amount === row.amount) continue;
+    const at = out.findIndex((link) => keyOf(link) === row.key);
+    const link = { asset_id: row.asset_id, part_id: row.part_id, quantity: amount };
+    // The changed part keeps its place in the list.
+    out = out.filter((other, i) => i === at || keyOf(other) !== row.key);
+    if (at < 0) out.push(link);
+    else out[at] = link;
     isChanged = true;
   }
   return isChanged ? out : undefined;

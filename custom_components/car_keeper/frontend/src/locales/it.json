@@ -75,7 +75,7 @@
   "item.due_date": "Data di scadenza",
   "item.lead_help": "Un campo vuoto usa il margine di avviso dell'auto.",
   "item.parts": "Ricambi",
-  "item.parts_help": "Home Keeper toglie questi ricambi dalle scorte ogni volta che l'intervento è fatto.",
+  "item.parts_help": "Ogni volta che l'intervento è fatto, questi ricambi vengono tolti dalle scorte, se ha un'attività di Home Keeper.",
   "item.part_amount": "Quantità",
   "item.part_stock": "{stock} in magazzino",
   "item.part_gone": "Ricambio eliminato",

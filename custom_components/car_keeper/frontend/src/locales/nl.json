@@ -75,7 +75,7 @@
   "item.due_date": "Vervaldatum",
   "item.lead_help": "Een leeg veld gebruikt de waarschuwingsmarge van de auto.",
   "item.parts": "Onderdelen",
-  "item.parts_help": "Home Keeper haalt deze onderdelen uit de voorraad telkens als de taak klaar is.",
+  "item.parts_help": "Telkens als de taak klaar is, gaan deze onderdelen uit de voorraad, als er een Home Keeper-taak is.",
   "item.part_amount": "Aantal",
   "item.part_stock": "{stock} op voorraad",
   "item.part_gone": "Verwijderd onderdeel",

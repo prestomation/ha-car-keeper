@@ -243,8 +243,10 @@ export class HomeKeeperCarsTab extends HTMLElement {
     const form = el.closest<HTMLElement>('[data-form]')?.dataset.form;
     if (form && key) {
       this._draft({ type: 'set', form, key, value: el.type === 'checkbox' ? el.checked : el.value });
-      // The kind of a new job, or the check mark of a part, decides which fields show.
-      if (isChange && (key === 'item-new-kind' || key.startsWith(`${form}-part-`))) this._render();
+      // The kind of a new job and the check mark of a part decide which fields show. The
+      // date of a service decides if its filled reading shows.
+      const isShown = key === 'item-new-kind' || key.startsWith(`${form}-part-`) || /^service-.*-date$/.test(key);
+      if (isChange && isShown) this._render();
       return;
     }
     if (key.startsWith('log-') && this._log && el.type !== 'checkbox') {

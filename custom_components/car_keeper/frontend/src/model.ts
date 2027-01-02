@@ -310,6 +310,18 @@ const SERVICE_FIELDS: Fields = {
   notes: ['notes', 'text'],
 };
 
+/**
+ * What the form of a service record shows in a field. A reading that Car Keeper filled in
+ * belongs to its date (`models.update_service` removes it with the date), so a new date
+ * shows an empty reading.
+ */
+export function serviceValue(service: Rec, name: string, values: Values): unknown {
+  const typed = values[`service-${service.id}-${name}`];
+  if (typed !== undefined) return typed;
+  const date = values[`service-${service.id}-date`] ?? service.date;
+  return name === 'reading' && service.reading_filled && date !== service.date ? '' : service[name];
+}
+
 /** Whether the form of a service record has the check mark at a job. */
 export function serviceHas(service: Rec, itemId: string, values: Values): boolean {
   return Boolean(values[`service-${service.id}-job-${itemId}`] ?? service.items.includes(itemId));

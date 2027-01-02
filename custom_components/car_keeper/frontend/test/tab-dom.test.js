@@ -1159,6 +1159,16 @@ describe('the editor of a service record', () => {
     expect(fake.calls('update_service')).toEqual([]);
   });
 
+  it('empties a filled reading when the date changes', async () => {
+    const state = garage();
+    state.services.s1.reading_filled = true;
+    const { $, type } = await open({ state });
+    type('service-s1-date', '2026-04-01');
+    $('[data-k="service-s1-date"]').dispatchEvent(new Event('change', { bubbles: true }));
+    expect($('[data-k="service-s1-reading"]').value).toBe('');
+    expect($('[data-k="service-s1-date"]').value).toBe('2026-04-01');
+  });
+
   it('refuses a record with no job', async () => {
     const { $, fake, click } = await open();
     await click('[data-k="service-s1-job-civic-engine_oil"]');

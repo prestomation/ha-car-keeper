@@ -75,7 +75,7 @@
   "item.due_date": "Forfaldsdato",
   "item.lead_help": "Et tomt felt bruger bilens varsel.",
   "item.parts": "Dele",
-  "item.parts_help": "Home Keeper trækker disse dele fra lageret, hver gang opgaven er udført.",
+  "item.parts_help": "Hver gang opgaven er udført, trækkes disse dele fra lageret, hvis den har en Home Keeper-opgave.",
   "item.part_amount": "Antal",
   "item.part_stock": "{stock} på lager",
   "item.part_gone": "Slettet del",

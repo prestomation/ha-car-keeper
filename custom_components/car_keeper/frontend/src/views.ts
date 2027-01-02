@@ -3,7 +3,7 @@
 // Each control has a `data-k`, so a render keeps the focus and the typed text.
 import type { Presets, State } from './api';
 import { shown, type Draft, type Drafts } from './drafts';
-import { formatDate, t, tn } from './i18n';
+import { formatDate, formatNumber, t, tn } from './i18n';
 import {
   ADD_STEPS,
   carRows,
@@ -12,6 +12,7 @@ import {
   money,
   nextItem,
   serviceHas,
+  serviceValue,
   serviceRows,
   starterJobs,
   type AddForm,
@@ -192,7 +193,7 @@ function partsList(form: string, draft: Draft, car: Rec, links: Rec[], assets?: 
     const amountKey = `${form}-amount-${row.key}`;
     const facts = [
       row.appliance,
-      row.stock === null ? '' : t('item.part_stock', { stock: [row.stock, row.unit].filter((v) => v !== '').join(' ') }),
+      row.stock === null ? '' : t('item.part_stock', { stock: [formatNumber(row.stock), row.unit].filter(Boolean).join(' ') }),
     ].filter(Boolean);
     const label = t('item.part_amount') + (row.unit ? ` (${row.unit})` : '');
     return `<div class="ck-part" data-part="${e(row.key)}">
@@ -275,7 +276,7 @@ function serviceForm(state: State, car: Rec, service: Rec, draft: Draft): string
     .join('');
   return `<div class="ck-form" data-form="${e(key)}">
     <fieldset class="ck-jobs"><legend>${e(t('log.jobs'))}</legend>${jobs || e(t('car.no_jobs'))}</fieldset>
-    ${serviceFields(key, car, (name) => shown(draft, `${key}-${name}`, service[name]))}
+    ${serviceFields(key, car, (name) => serviceValue(service, name, draft.values))}
     ${errorLine(draft)}
     <div class="ck-actions">
       <button class="ck-btn" data-act="cancel" data-k="${e(key)}-cancel">${e(t('action.cancel'))}</button>

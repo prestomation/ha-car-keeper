@@ -26,6 +26,7 @@ import {
   readingData,
   serviceData,
   serviceHas,
+  serviceValue,
   serviceRows,
   settingsData,
   starterJobs,
@@ -431,6 +432,18 @@ describe('serviceData', () => {
       notes: '',
     });
     expect(save({ reading: '', cost: '' })).toEqual({ service_id: 's1', reading: null, cost: null });
+  });
+
+  it('shows no filled reading for a new date', () => {
+    const show = (name, values, more = {}) => serviceValue({ ...service, reading_filled: true, ...more }, name, values);
+    const day = { 'service-s1-date': '2026-04-01' };
+    expect(show('reading', {})).toBe(100);
+    expect(show('reading', { 'service-s1-date': '2026-04-02' })).toBe(100);
+    expect(show('reading', day)).toBe('');
+    expect(show('reading', { ...day, 'service-s1-reading': '90' })).toBe('90');
+    expect(show('reading', day, { reading_filled: undefined })).toBe(100);
+    expect(show('cost', day)).toBe(5);
+    expect(show('date', day)).toBe('2026-04-01');
   });
 
   it('sends the jobs only when they change', () => {

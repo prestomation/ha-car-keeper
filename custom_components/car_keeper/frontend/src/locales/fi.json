@@ -75,7 +75,7 @@
   "item.due_date": "Eräpäivä",
   "item.lead_help": "Tyhjä kenttä käyttää auton varoitusaikaa.",
   "item.parts": "Osat",
-  "item.parts_help": "Home Keeper vähentää nämä osat varastosta aina, kun työ on tehty.",
+  "item.parts_help": "Kun työ on tehty, nämä osat vähennetään varastosta, jos työllä on Home Keeper -tehtävä.",
   "item.part_amount": "Määrä",
   "item.part_stock": "{stock} varastossa",
   "item.part_gone": "Poistettu osa",

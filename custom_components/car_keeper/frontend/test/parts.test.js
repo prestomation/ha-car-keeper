@@ -44,8 +44,9 @@ describe('partRows', () => {
     expect(partRows([{ id: 'car' }], 'car', [])).toEqual([]);
   });
 
-  it('shows a part that is in the list 2 times as 1 row', () => {
-    expect(partRows([], 'car', [link('a', 'b', 1), link('a', 'b', 2)])).toHaveLength(1);
+  it('shows a part that is in the list 2 times as 1 row with the sum', () => {
+    const rows = partRows([], 'car', [link('a', 'b', 1), link('a', 'b', 2)]);
+    expect(rows.map((row) => row.amount)).toEqual([3]);
   });
 });
 
@@ -73,6 +74,13 @@ describe('partsData', () => {
     expect(save(links, { [mark('shed/rag')]: false })).toEqual([links[0]]);
     expect(save([links[0]], { [mark('car/oil')]: false })).toEqual([]);
     expect(links[0].quantity).toBe(5);
+  });
+
+  it('makes 1 link of a part that is in the list 2 times, only on a change', () => {
+    const links = [link('car', 'oil', 1), link('shed', 'rag', 1), link('car', 'oil', 2)];
+    expect(save(links, { [amount('car/oil')]: '3' })).toBeUndefined();
+    expect(save(links, { [amount('car/oil')]: '4' })).toEqual([link('car', 'oil', 4), links[1]]);
+    expect(save(links, { [mark('car/oil')]: false })).toEqual([links[1]]);
   });
 
   it('refuses an amount that is not above 0, only for a selected part', () => {

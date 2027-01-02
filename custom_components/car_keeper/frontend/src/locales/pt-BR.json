@@ -75,7 +75,7 @@
   "item.due_date": "Data de vencimento",
   "item.lead_help": "Um campo vazio usa a margem de aviso do carro.",
   "item.parts": "Peças",
-  "item.parts_help": "O Home Keeper retira estas peças do estoque cada vez que o trabalho é feito.",
+  "item.parts_help": "Cada vez que o trabalho é feito, estas peças saem do estoque, se ele tiver uma tarefa do Home Keeper.",
   "item.part_amount": "Quantidade",
   "item.part_stock": "{stock} em estoque",
   "item.part_gone": "Peça excluída",

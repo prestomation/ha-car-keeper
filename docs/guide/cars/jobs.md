@@ -37,7 +37,7 @@ Clear **On** to keep a job with no reminders.
 
 **Parts** shows the consumables of the car in Home Keeper, with their stock. Select a part, such
 as an oil filter, and give the amount for 1 service. Home Keeper then takes it from the stock
-each time the job is done.
+each time the job is done. This needs **Make a Home Keeper task**.
 
 The list shows only when the appliance of the car has consumables. To add one, open the
 appliance with **Open in Home Keeper**. Read
@@ -67,7 +67,11 @@ To correct a service, select **Edit** on it. Change the jobs, the date, the read
 the shop or the notes, then select **Save**. Car Keeper changes only what you typed. The
 completion in Home Keeper gets the same change.
 
+A service with no typed reading has the odometer of its day. A new date empties that field.
+Type the reading of the new date there.
+
 ![The form of a past service](../../images/edit-service-desktop.png)
 
-Only an admin can change or delete a service. Car Keeper asks first. The delete also removes the
-Home Keeper completion, and the parts go back to the stock.
+Only an admin can change or delete a service. Before a delete, there is a question.
+
+A delete also removes the Home Keeper completion. The parts go back to the stock.

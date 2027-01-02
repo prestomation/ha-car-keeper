@@ -75,7 +75,7 @@
   "item.due_date": "到期日期",
   "item.lead_help": "留空则使用车辆的提醒范围。",
   "item.parts": "零件",
-  "item.parts_help": "每次完成项目时，Home Keeper 会从库存中扣除这些零件。",
+  "item.parts_help": "如果项目有 Home Keeper 任务，每次完成时会从库存中扣除这些零件。",
   "item.part_amount": "数量",
   "item.part_stock": "库存 {stock}",
   "item.part_gone": "已删除的零件",
