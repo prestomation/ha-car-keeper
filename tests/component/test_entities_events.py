@@ -279,8 +279,9 @@ async def test_the_odometer_follows_a_sensor(hass, setup_entry, call) -> None:
     assert store.state["cars"][car["id"]]["odometer"]["value"] == 144.8
 
 
+@pytest.mark.parametrize("is_edit", [False, True])
 async def test_a_corrected_service_reads_the_sensor_again(
-    hass, setup_entry, call
+    hass, setup_entry, call, is_edit
 ) -> None:
     """The sensor was below the wrong reading, and its state does not change now."""
     unit = {"unit_of_measurement": "km"}
@@ -296,7 +297,11 @@ async def test_a_corrected_service_reads_the_sensor_again(
     await hass.async_block_till_done(wait_background_tasks=True)
     odometer = setup_entry.runtime_data.store.state["cars"][car["id"]]
     assert odometer["odometer"]["value"] == 418000
-    await call("delete_service", {"service_id": service["id"]})
+    record = {"service_id": service["id"]}
+    if is_edit:
+        await call("update_service", {**record, "reading": 41800})
+    else:
+        await call("delete_service", record)
     await hass.async_block_till_done(wait_background_tasks=True)
     odometer = setup_entry.runtime_data.store.state["cars"][car["id"]]
     assert odometer["odometer"]["value"] == 41850

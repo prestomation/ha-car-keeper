@@ -430,6 +430,20 @@ def last_reading(
     }
 
 
+def went_back(old: Mapping[str, Any], new: Mapping[str, Any]) -> bool:
+    """Whether the odometer went from *old* back to an older or a corrected reading.
+
+    A corrected reading of a service keeps its time. A correction of the odometer by an
+    admin is a newer reading, also when its value is lower.
+    """
+    if old["value"] is None or not old.get("updated"):
+        return False
+    if new["value"] is None or not new.get("updated"):
+        return True
+    was, now = moment(old["updated"]), moment(new["updated"])
+    return now < was or (now == was and new["value"] < old["value"])
+
+
 def convert_odometer(odometer: dict[str, Any], old: str, new: str) -> dict[str, Any]:
     """The odometer in the unit *new*."""
     out = copy.deepcopy(odometer)

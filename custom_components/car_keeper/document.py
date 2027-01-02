@@ -296,7 +296,9 @@ def _follow_odometer(
 
     The readings of the car went from *before* to *after*. A service with no typed
     reading has the odometer of its time (``models.FILLED``), and a new job counts from
-    the odometer of its day. With a wrong value there, a job is due much too late.
+    the odometer of its day. With a wrong value there, a job is due much too late. A
+    start that the user typed with the same value looks the same, so it changes too. Its
+    job is then due earlier, never later.
     """
     fired: list[Event] = []
     for service in _rows(state, "services", car_id):
