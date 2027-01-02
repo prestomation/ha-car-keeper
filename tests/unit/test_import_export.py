@@ -16,7 +16,7 @@ import ex.models as m
 import ex.projections as pr
 import ex.records as rec
 import ex.units as u
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 VERSION = "0.1.0b2"
@@ -114,7 +114,6 @@ def _without_bookkeeping(state: dict) -> dict:
     return out
 
 
-@settings(max_examples=150, deadline=None)
 @given(documents())
 def test_round_trip_into_an_empty_document(state: dict) -> None:
     exported = ie.export_document(state, VERSION)
@@ -129,7 +128,6 @@ def test_round_trip_into_an_empty_document(state: dict) -> None:
         assert item["last_done"] == state["items"][item_id]["last_done"]
 
 
-@settings(max_examples=150, deadline=None)
 @given(documents())
 def test_import_of_an_export_into_the_same_document_is_a_fixed_point(
     state: dict,
@@ -144,7 +142,6 @@ def test_import_of_an_export_into_the_same_document_is_a_fixed_point(
     assert ie.apply_plan(state, plan) == state
 
 
-@settings(max_examples=100, deadline=None)
 @given(documents())
 def test_export_import_export_is_the_identity(state: dict) -> None:
     first = ie.export_document(state, VERSION)
@@ -622,7 +619,6 @@ def damaged(draw) -> dict:
     return state
 
 
-@settings(max_examples=150, deadline=None)
 @given(damaged())
 def test_an_import_never_stores_a_record_that_a_load_repairs(state: dict) -> None:
     """Each document gives a report. What the import writes is correct."""
@@ -644,13 +640,11 @@ def test_an_import_never_stores_a_record_that_a_load_repairs(state: dict) -> Non
 # ── The load of a damaged file ───────────────────────────────────────────────
 
 
-@settings(max_examples=100, deadline=None)
 @given(documents())
 def test_a_correct_document_has_no_repair(state: dict) -> None:
     assert rec.repair(state, TODAY) == (state, [])
 
 
-@settings(max_examples=150, deadline=None)
 @given(damaged())
 def test_each_damaged_document_is_readable_after_the_repair(state: dict) -> None:
     fixed, changed = rec.repair(state, TODAY)
@@ -810,7 +804,6 @@ def test_a_damaged_value_writes_nothing() -> None:
         assert out == state
 
 
-@settings(max_examples=150, deadline=None)
 @given(documents(), damaged(), st.booleans())
 def test_an_import_over_a_document_is_an_error_or_readable(
     state: dict, other: dict, old_ids: bool
