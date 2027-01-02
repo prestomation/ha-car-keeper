@@ -59,6 +59,8 @@ TZ = ZoneInfo("America/Los_Angeles")
 STOCK = 1000
 MAX_ROUNDS = 8
 PARTS = ("filter", "oil")
+#: 1.1 and 2.2 of 1 part have no exact sum, and Home Keeper rounds 0.0004 to 0.
+QUANTITIES = (0, 0.0004, 1.1, 2.2, 2)
 ITEM_KINDS = st.sampled_from(
     [
         {"interval_distance": 5000},
@@ -205,7 +207,7 @@ class ReconcileMachine(RuleBasedStateMachine):
         kind=ITEM_KINDS,
         add_task=st.booleans(),
         parts=st.lists(
-            st.tuples(st.sampled_from(PARTS), st.sampled_from([0, 2, 2])), max_size=3
+            st.tuples(st.sampled_from(PARTS), st.sampled_from(QUANTITIES)), max_size=3
         ),
         start=st.sampled_from([None, "2025-11-20"]),
         known=st.booleans(),
@@ -1149,7 +1151,7 @@ class ReconcileMachine(RuleBasedStateMachine):
             for d in c.get("stock_drawn", [])
         )
         stock = sum(p["stock"] for a in self.hk.assets.values() for p in a["parts"])
-        assert stock + taken == STOCK * len(PARTS) * len(CARS)
+        assert round(stock + taken, 3) == STOCK * len(PARTS) * len(CARS)
 
 
 ReconcileMachine.TestCase.settings = STATEFUL

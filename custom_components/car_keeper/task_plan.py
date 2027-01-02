@@ -79,6 +79,8 @@ READING_ATTRIBUTE = "reading"
 SOURCE_PARTS = "parts"
 #: The most part links that Home Keeper takes for 1 task.
 MAX_LINKS = 20
+#: The decimals of a quantity in Home Keeper.
+QUANTITY_DECIMALS = 3
 #: The fields of a task that the plan compares. Home Keeper adds more.
 _TASK_COMPARED = (
     "name",
@@ -1092,7 +1094,11 @@ def plan_tasks(
 def _merged_parts(
     item: Mapping[str, Any], parts: Collection[tuple[str, str]] | None
 ) -> list[dict[str, Any]]:
-    """The *parts* of *item*, each 1 time with the sum of its quantities."""
+    """The *parts* of *item*, each 1 time with the sum of its quantities.
+
+    Home Keeper stores a quantity with :data:`QUANTITY_DECIMALS`. An exact sum such as
+    3.3000000000000003 would never be equal to the 3.3 that the task has.
+    """
     found: dict[tuple[str, str], float] = {}
     for part in item.get("parts") or []:
         key = (str(part["asset_id"]), str(part["part_id"]))
@@ -1101,8 +1107,8 @@ def _merged_parts(
             found[key] = found.get(key, 0) + (1 if quantity is None else quantity)
     return [
         {"asset_id": asset_id, "part_id": part_id, "quantity": quantity}
-        for (asset_id, part_id), quantity in found.items()
-        if quantity > 0
+        for (asset_id, part_id), total in found.items()
+        if (quantity := round(total, QUANTITY_DECIMALS)) > 0
     ]
 
 
