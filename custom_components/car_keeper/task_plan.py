@@ -12,9 +12,22 @@ A Home Keeper record is Car Keeper's when its ``managed_by`` names Car Keeper. T
 link to the record of Car Keeper is ``managed_by.car_id`` for an appliance, and
 ``source.car_keeper.item_id`` for a task.
 
+**The order.** :data:`TASK_STEPS` is the order of the steps of 1 plan, and
+:data:`NEEDS` names the step that must work first. A step that needs the result of
+another one comes in the next plan, so each plan is safe to stop at each step.
+
+**The link.** ``hk_task_id`` of a job is the Home Keeper task that Car Keeper made for
+it. A job that is off keeps its task and its link, and the task is off too. A link to a
+task that is gone means that the user deleted the task, but only while the job wants
+one. For a job that wants none, the plan clears the link.
+
+**Stock.** A completion takes the linked parts of the task from the stock. A service
+that is older than the task did not use parts of that task again, so its completion is
+sent while the task has no links (:func:`_is_replay`).
+
 This module is pure. It imports no Home Assistant code. The caller gives the entity
 id and the state of each odometer sensor, the device id of each car, the jobs that are
-due and the time zone offset.
+due and the time zone.
 """
 
 from __future__ import annotations
@@ -23,8 +36,9 @@ import datetime as dt
 from collections.abc import Collection, Mapping
 from typing import Any
 
+from . import history
 from .const import DOMAIN
-from .units import round_reading
+from .units import convert, known, round_reading
 
 INTEGRATION = DOMAIN
 
@@ -48,7 +62,40 @@ READING_ATTRIBUTE = "reading"
 #: The key of the part links in the ``source`` of a Home Keeper task.
 SOURCE_PARTS = "parts"
 #: The fields of a task that the plan compares. Home Keeper adds more.
-_TASK_COMPARED = ("name", "recurrence_type", "interval", "unit", "device_id")
+_TASK_COMPARED = (
+    "name",
+    "recurrence_type",
+    "interval",
+    "unit",
+    "device_id",
+    "enabled",
+)
+#: The kinds of task steps, in the order that the sync runs them. ``plan_tasks`` says
+#: what each one does.
+TASK_STEPS = (
+    "deletes",
+    "unlinks",
+    "forgets",
+    "adds",
+    "binds",
+    "updates",
+    "records",
+    "edits",
+    "unseeds",
+    "clears",
+    "replays",
+    "consumables",
+    "completes",
+    "arms",
+    "meters",
+)
+#: A step of the key does not run after a failed step of the value on the same task. A
+#: replay on a task that still has its part links takes parts from the stock.
+NEEDS = {"replays": "clears"}
+#: A task with a failed step of these goes in ``stuck`` for the next plans of the pass.
+REPLAY_STEPS = ("clears", "replays")
+#: The fields of a Home Keeper completion that Car Keeper writes or keeps.
+_ENTRY_FIELDS = ("cost", "note", "who", "reading", "photo")
 
 
 def managed_by(entry_id: str, **extra: Any) -> dict[str, Any]:
@@ -165,6 +212,11 @@ def base(item: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def wants_task(item: Mapping[str, Any]) -> bool:
+    """Whether *item* is on and its user wants a Home Keeper task."""
+    return bool(item.get("add_task")) and bool(item.get("enabled", True))
+
+
 def desired_task(
     item: Mapping[str, Any],
     car: Mapping[str, Any],
@@ -178,14 +230,19 @@ def desired_task(
     - A job with a distance interval is a usage task on the odometer sensor of
       the car. A time interval is the ``also_every`` backstop of the same task.
     - A job with only a time interval is a floating task.
-    - A date job is a one-off task, due at *date_limit*.
+    - A date job is a one-off task, due at *date_limit*. With no next due date, the
+      job has no fields, and the task that it has stays as it is.
 
     A job with a distance interval and no odometer sensor gets no task until the
     sensor is there.
     """
-    if not item.get("add_task") or not item.get("enabled", True):
+    if not wants_task(item):
         return None
-    fields: dict[str, Any] = {"name": item["name"], "device_id": device_id}
+    fields: dict[str, Any] = {
+        "name": item["name"],
+        "device_id": device_id,
+        "enabled": True,
+    }
     months = item.get("interval_months")
     if item.get("kind") == "date":
         if date_limit is None:
@@ -231,8 +288,9 @@ def _sensor_differs(have: Any, want: Mapping[str, Any]) -> bool:
 
 
 def _task_changes(task: Mapping[str, Any], want: Mapping[str, Any]) -> dict[str, Any]:
+    have = {"enabled": True, **task}
     changed = {
-        k: want[k] for k in _TASK_COMPARED if k in want and task.get(k) != want[k]
+        k: want[k] for k in _TASK_COMPARED if k in want and have.get(k) != want[k]
     }
     # Home Keeper keeps ``due`` as a time. Car Keeper gives a date.
     if "due" in want and str(task.get("due") or "")[:10] != want["due"]:
@@ -244,54 +302,575 @@ def _task_changes(task: Mapping[str, Any], want: Mapping[str, Any]) -> dict[str,
     return changed
 
 
-def due_by_mistake(task: Mapping[str, Any], shown: float | None) -> bool:
-    """True when Home Keeper opened *task* from the converted state of the odometer.
+def due_by_mistake(
+    task: Mapping[str, Any],
+    shown: float | None,
+    *,
+    unit: str | None = None,
+    odometer: float | None = None,
+) -> bool:
+    """True when Home Keeper opened *task* from an odometer in another unit.
 
-    Version 0.1.0b1 bound a usage task to the state of the odometer sensor, not to its
-    attribute. *shown* is that state. Call this only for a job with a start reading that
-    is not due: with no start reading, Car Keeper cannot tell.
+    - Version 0.1.0b1 bound a usage task to the state of the odometer sensor, not to its
+      attribute. *shown* is that state.
+    - The user changed the unit of the car to *unit*. Home Keeper then reads *odometer*
+      in the new unit, and compares it with a baseline in the old unit until the plan
+      converts it.
+
+    Call this only for a job that is not due. For a task of 0.1.0b1 the job must have a
+    start reading too: with none, Car Keeper cannot tell.
     """
     sensor = task.get("sensor") or {}
     baseline = sensor.get("baseline")
     target = sensor.get("target")
+    if sensor.get("attribute"):
+        read = odometer if sensor.get("unit") != unit else None
+    else:
+        read = shown
     return (
         task.get("recurrence_type") == SENSOR
-        and not sensor.get("attribute")
         and task.get("next_due") is not None
-        and shown is not None
+        and read is not None
         and baseline is not None
         and target is not None
-        and shown - baseline >= target
+        and read - baseline >= target
     )
 
 
 def old_baseline(
-    task: Mapping[str, Any], odometer: float | None, shown: float | None
+    task: Mapping[str, Any],
+    odometer: float | None,
+    shown: float | None,
+    unit: str | None,
 ) -> float | None:
-    """The baseline of a task of 0.1.0b1, in the unit of the car.
+    """The baseline of *task* in *unit*, the unit of the car, or None to leave it.
 
-    For a job with no start reading, Home Keeper took the baseline from the state. Home
-    Keeper drops it when the binding changes, so the meter would start again from 0.
+    This is for a job with no start reading, where Home Keeper took the baseline itself.
+    A task of 0.1.0b1 took it from the state, and Home Keeper drops it when the binding
+    changes, so the meter would start again from 0. After a change of the unit of the
+    car, Home Keeper keeps the number of the old unit.
     """
     sensor = task.get("sensor") or {}
     baseline = sensor.get("baseline")
-    if sensor.get("attribute") or baseline is None or odometer is None or not shown:
+    if baseline is None:
         return None
-    return round_reading(baseline * odometer / shown)
+    if not sensor.get("attribute"):
+        if odometer is None or not shown:
+            return None
+        return round_reading(baseline * odometer / shown)
+    old = sensor.get("unit")
+    if old == unit or not known(old) or not known(unit):
+        return None
+    return round_reading(convert(baseline, str(old), str(unit)))
 
 
-def completed_at(service: Mapping[str, Any], offset: str) -> str:
+def completed_at(service: Mapping[str, Any], tz: dt.tzinfo) -> str:
     """The time of the Home Keeper completion of *service*, as ISO text.
 
     The time of logging when it is on the date of the service, else noon of that
-    date. *offset* is the UTC offset of Home Assistant, such as ``+02:00``.
+    date. *tz* is the time zone of Home Assistant.
     """
     logged = str(service.get("logged") or "")
     if logged[:10] == service["date"]:
-        when = dt.datetime.fromisoformat(logged)
-    else:
-        when = dt.datetime.fromisoformat(f"{service['date']}T12:00:00{offset}")
-    return when.isoformat()
+        return dt.datetime.fromisoformat(logged).isoformat()
+    return _noon(service["date"], tz)
+
+
+def _noon(day: str, tz: dt.tzinfo) -> str:
+    return dt.datetime.combine(dt.date.fromisoformat(day), dt.time(12), tz).isoformat()
+
+
+def local_date(ts: Any, tz: dt.tzinfo) -> str | None:
+    """The date of a Home Keeper time in *tz*. Home Keeper can send a time in UTC."""
+    try:
+        when = dt.datetime.fromisoformat(str(ts))
+    except ValueError:
+        return None
+    if when.tzinfo is not None:
+        when = when.astimezone(tz)
+    return when.date().isoformat()
+
+
+def _start_seed(item: Mapping[str, Any], tz: dt.tzinfo) -> str | None:
+    """The time of the completion that stands for the start of *item*.
+
+    Home Keeper counts a time interval from the last completion, or from the day that
+    the task was made. So a job that was never done needs a completion at its start.
+    """
+    day = (item.get("start") or {}).get("date")
+    return _noon(day, tz) if day else None
+
+
+def _is_timed(want: Mapping[str, Any]) -> bool:
+    """Whether Home Keeper counts a time interval from the last completion."""
+    return want["recurrence_type"] == FLOATING or bool(
+        (want.get("sensor") or {}).get("also_every")
+    )
+
+
+def _person(service: Mapping[str, Any]) -> str | None:
+    """The person of *service*. Home Keeper takes only a ``person`` entity."""
+    who = str(service.get("who") or "")
+    return who if who.startswith("person.") else None
+
+
+def _is_replay(service: Mapping[str, Any], task: Mapping[str, Any]) -> bool:
+    """Whether *service* was logged before *task* was made.
+
+    Its completion is history for a new task. It must not take parts from the stock.
+    """
+    try:
+        logged = dt.datetime.fromisoformat(str(service.get("logged")))
+        created = dt.datetime.fromisoformat(str(task.get("created")))
+    except ValueError:
+        return False
+    if logged.tzinfo is None or created.tzinfo is None:
+        return False
+    return logged < created
+
+
+class _Plan:
+    """1 run of :func:`plan_tasks`: the inputs, the steps and the links."""
+
+    def __init__(
+        self,
+        state: Mapping[str, Any],
+        tasks: list[Mapping[str, Any]],
+        *,
+        entry_id: str,
+        tz: dt.tzinfo,
+        parts: Collection[tuple[str, str]] | None,
+        stuck: Collection[str],
+    ) -> None:
+        self.state = state
+        self.items: Mapping[str, Mapping[str, Any]] = state["items"]
+        self.entry_id = entry_id
+        self.tz = tz
+        self.parts = parts
+        self.stuck = stuck
+        self.steps: dict[str, list[dict[str, Any]]] = {k: [] for k in TASK_STEPS}
+        #: The task of each job.
+        self.linked = self._link(tasks)
+        #: The tasks that get a completion in this plan.
+        self.pending: set[str] = set()
+        # The completions that the services hold, by task and instant. Each completion
+        # of a task gets its own time, so 2 services of 1 job on 1 day never share one.
+        self.held: dict[str, set[str]] = {}
+        for service in state["services"].values():
+            for done in (service.get("hk_completions") or {}).values():
+                if isinstance(done, Mapping) and done.get("task_id"):
+                    self.taken(str(done["task_id"])).add(instant(done.get("ts")))
+
+    def _link(self, tasks: list[Mapping[str, Any]]) -> dict[str, Mapping[str, Any]]:
+        """The task of each job. A Car Keeper task of no job, or a second one, goes."""
+        found: dict[str, list[Mapping[str, Any]]] = {}
+        for task in tasks:
+            if not _is_ours(task):
+                continue
+            item_id = ((task.get("source") or {}).get(DOMAIN) or {}).get("item_id")
+            if isinstance(item_id, str) and item_id in self.items:
+                found.setdefault(item_id, []).append(task)
+            else:
+                self.steps["deletes"].append({"task_id": task["id"]})
+        out = {}
+        for item_id, rows in found.items():
+            known_id = self.items[item_id].get("hk_task_id")
+            keep = next((t for t in rows if t["id"] == known_id), rows[0])
+            out[item_id] = keep
+            self.steps["deletes"] += [
+                {"task_id": t["id"]} for t in rows if t is not keep
+            ]
+        return out
+
+    def taken(self, task_id: str) -> set[str]:
+        """The instants of the completions of *task_id* that a service holds."""
+        return self.held.setdefault(task_id, set())
+
+    def reading(
+        self, item: Mapping[str, Any], service: Mapping[str, Any], step: dict[str, Any]
+    ) -> Any:
+        """The reading of *service*, or the one that *item* counts from.
+
+        *step* gets the second one in ``guess``, because the user did not type it.
+        """
+        if service.get("reading") is not None:
+            return service["reading"]
+        step["guess"] = history.reading_at(
+            service["date"],
+            (self.state.get("readings") or {}).get(item["car_id"]) or [],
+            [
+                s
+                for s in self.state["services"].values()
+                if s.get("car_id") == item["car_id"]
+            ],
+            item.get("start"),
+        )
+        return step["guess"]
+
+    # ── The task of a job ────────────────────────────────────────────────────
+
+    def add(self, item: Mapping[str, Any], want: Mapping[str, Any]) -> None:
+        """A new task, which counts from the base of its job."""
+        point = base(item)
+        fields = {
+            **want,
+            "source": {
+                DOMAIN: {
+                    "car_id": item["car_id"],
+                    "item_id": item["id"],
+                    "device_id": want["device_id"],
+                }
+            },
+            "managed_by": managed_by(
+                self.entry_id, locked_fields=list(TASK_LOCKED_FIELDS)
+            ),
+        }
+        if want["recurrence_type"] == SENSOR and point["reading"] is not None:
+            fields["sensor"] = {**want["sensor"], "baseline": point["reading"]}
+        if _is_timed(want):
+            # Home Keeper makes a completion at this time. For a job with a service, it
+            # is the time of the completion of that service, so the next plan finds it
+            # there and sends none.
+            done = item.get("last_done") or {}
+            service = self.state["services"].get(done.get("service_id"))
+            if service is not None:
+                seed: str | None = completed_at(service, self.tz)
+            elif done.get("date"):
+                seed = _noon(done["date"], self.tz)
+            else:
+                seed = _start_seed(item, self.tz)
+            if seed is not None:
+                fields["last_completed"] = seed
+        self.steps["adds"].append({"item_id": item["id"], "fields": fields})
+
+    def update(
+        self,
+        item: Mapping[str, Any],
+        task: Mapping[str, Any],
+        want: Mapping[str, Any],
+        *,
+        odometer: float | None,
+        unit: str | None,
+        shown: float | None,
+        overdue: bool,
+    ) -> None:
+        """The fields of the job that the task does not have."""
+        changed = _task_changes(task, want)
+        if "recurrence_type" not in changed:
+            # A completion of a one-off task ends it. So the new date goes after the
+            # completions, in an ``arms`` step.
+            changed.pop("due", None)
+        reading = base(item)["reading"]
+        converted = old_baseline(task, odometer, shown, unit)
+        is_bound = bool((task.get("sensor") or {}).get("attribute"))
+        if (reading is not None or (is_bound and converted is not None)) and (
+            not overdue
+            and due_by_mistake(task, shown, unit=unit, odometer=odometer)
+            and not _reached(want, odometer, reading, converted)
+        ):
+            self.steps["updates"].append(
+                {"task_id": task["id"], "fields": {"recurrence_type": USE}}
+            )
+            changed["recurrence_type"] = want["recurrence_type"]
+        if "sensor" in changed:
+            start = reading if reading is not None else converted
+            if start is not None:
+                changed["sensor"] = {**changed["sensor"], "baseline": start}
+        if changed:
+            self.steps["updates"].append({"task_id": task["id"], "fields": changed})
+
+    # ── The completions ──────────────────────────────────────────────────────
+
+    def service(self, service: Mapping[str, Any]) -> None:
+        """The completions of *service* that Home Keeper does not have, or has wrong."""
+        done = service.get("hk_completions") or {}
+        live = [i for i in service["items"] if i in self.linked]
+        for item_id in live:
+            task = self.linked[item_id]
+            # The cost is on 1 job only, so the spend total of Home Keeper counts it 1
+            # time.
+            with_cost = item_id == live[0]
+            mine = done.get(item_id) or {}
+            if mine.get("task_id") == task["id"]:
+                self._edit(service, item_id, task, mine, with_cost=with_cost)
+            else:
+                self._complete(service, item_id, task, with_cost=with_cost)
+
+    def _complete(
+        self,
+        service: Mapping[str, Any],
+        item_id: str,
+        task: Mapping[str, Any],
+        *,
+        with_cost: bool,
+    ) -> None:
+        item = self.items[item_id]
+        is_replay = _is_replay(service, task)
+        taken = self.taken(task["id"])
+        there = _completion_times(task)
+        if not is_replay and _is_timed(task):
+            # The completion for the start of the job is not the one of a new service.
+            there = {k: v for k, v in there.items() if k not in self._seeds(item, task)}
+        start_at = dt.datetime.fromisoformat(completed_at(service, self.tz))
+        step = {
+            "service_id": service["id"],
+            "item_id": item_id,
+            "task_id": task["id"],
+            "seen": history.completion_view(service),
+        }
+        lost = _lost_completion(start_at, there, taken)
+        if lost is not None:
+            # Home Keeper has a completion of this job that no service holds: the store
+            # write after the call did not happen, or it is the one that a new task
+            # starts with. Write it now with the time of Home Keeper, and do not
+            # complete the task again. The next plan compares its fields.
+            taken.add(instant(lost))
+            self.steps["records"].append(
+                {
+                    **step,
+                    "completion": {"task_id": task["id"], "ts": lost, "edit": True},
+                }
+            )
+            return
+        when = self._free(start_at, task)
+        fields: dict[str, Any] = {"task_id": task["id"], "completed_at": when}
+        if with_cost and service.get("cost") is not None:
+            fields["cost"] = service["cost"]
+        if task.get("recurrence_type") == SENSOR:
+            reading = self.reading(item, service, step)
+            if reading is not None:
+                fields["reading"] = reading
+        if _person(service):
+            fields["who"] = service["who"]
+        if service.get("notes"):
+            fields["note"] = service["notes"]
+        kind = "replays" if is_replay else "completes"
+        self._send(kind, task, {**step, "fields": fields})
+
+    def _send(self, kind: str, task: Mapping[str, Any], step: dict[str, Any]) -> None:
+        if kind == "replays" and task["id"] in self.stuck:
+            return
+        self.pending.add(task["id"])
+        self.steps[kind].append(step)
+
+    def _free(self, when: dt.datetime, task: Mapping[str, Any]) -> str:
+        """The first time from *when* that no completion of *task* has."""
+        taken = self.taken(task["id"])
+        there = _completion_times(task)
+        while instant(when.isoformat()) in taken or instant(when.isoformat()) in there:
+            when += dt.timedelta(seconds=1)
+        taken.add(instant(when.isoformat()))
+        return when.isoformat()
+
+    def _edit(
+        self,
+        service: Mapping[str, Any],
+        item_id: str,
+        task: Mapping[str, Any],
+        mine: Mapping[str, Any],
+        *,
+        with_cost: bool,
+    ) -> None:
+        """Give a completion the fields of its service after a change of the service."""
+        entry = _completions(task).get(instant(mine.get("ts")))
+        cost = service.get("cost")
+        extra = (
+            entry is not None
+            and not with_cost
+            and bool(cost)
+            and entry.get("cost") == cost
+        )
+        if not mine.get("edit") and not extra:
+            return
+        step: dict[str, Any] = {
+            "service_id": service["id"],
+            "item_id": item_id,
+            "task_id": task["id"],
+            "ts": str(mine.get("ts")),
+            "move_to": None,
+            "fields": None,
+            "seen": history.completion_view(service),
+        }
+        if entry is not None:
+            step["ts"] = str(entry["ts"])
+            if local_date(entry["ts"], self.tz) != service["date"]:
+                step["move_to"] = self._free(
+                    dt.datetime.fromisoformat(completed_at(service, self.tz)), task
+                )
+            have = {k: entry[k] for k in _ENTRY_FIELDS if entry.get(k) is not None}
+            want = self._entry(step, service, task, have, with_cost=with_cost)
+            if want != have:
+                step["fields"] = want
+        self.steps["edits"].append(step)
+
+    def _entry(
+        self,
+        step: dict[str, Any],
+        service: Mapping[str, Any],
+        task: Mapping[str, Any],
+        have: Mapping[str, Any],
+        *,
+        with_cost: bool,
+    ) -> dict[str, Any]:
+        """All fields of a completion. Home Keeper clears each field with no value."""
+        want = {k: v for k, v in have.items() if k in ("photo", "reading")}
+        if with_cost and service.get("cost") is not None:
+            want["cost"] = service["cost"]
+        note = str(service.get("notes") or "").strip()
+        if note:
+            want["note"] = note
+        if service.get("who"):
+            # A name that is no person is not in Home Keeper, so its person stays.
+            who = _person(service) or have.get("who")
+            if who:
+                want["who"] = who
+        if task.get("recurrence_type") == SENSOR:
+            reading = self.reading(self.items[step["item_id"]], service, step)
+            if reading is not None:
+                want["reading"] = reading
+        return want
+
+    # ── After the completions ────────────────────────────────────────────────
+
+    def _seeds(self, item: Mapping[str, Any], task: Mapping[str, Any]) -> list[str]:
+        """The completions of *task* for the start of *item*, which no service holds."""
+        at = _start_seed(item, self.tz)
+        if at is None:
+            return []
+        taken = self.taken(task["id"])
+        # Compare the local text. The offset of an older version can be another one.
+        return [
+            key
+            for key, entry in _completions(task).items()
+            if key not in taken and str(entry["ts"])[:19] == at[:19]
+        ]
+
+    def seed(
+        self, item: Mapping[str, Any], task: Mapping[str, Any], want: Mapping[str, Any]
+    ) -> None:
+        """Keep the completion that stands for the start of a job.
+
+        A job with no service needs it. It goes when each service of the job is older:
+        the job counts from its last service then, and not from its start. Home Keeper
+        keeps the later one of the 2.
+        """
+        start = item.get("start") or {}
+        at = _start_seed(item, self.tz)
+        if at is None or task["id"] in self.pending:
+            return
+        taken = self.taken(task["id"])
+        there = _completions(task)
+        services = [key for key in there if key in taken]
+        for key in self._seeds(item, task):
+            if services and max(services) < key:
+                self.steps["unseeds"].append(
+                    {"task_id": task["id"], "ts": str(there[key]["ts"])}
+                )
+                return
+            reading = there[key].get("reading")
+            if (
+                want["recurrence_type"] == SENSOR
+                and None not in (reading, start.get("reading"))
+                and reading != start["reading"]
+            ):
+                # The user changed the unit of the car.
+                self.steps["edits"].append(
+                    {
+                        "service_id": None,
+                        "item_id": item["id"],
+                        "task_id": task["id"],
+                        "ts": str(there[key]["ts"]),
+                        "move_to": None,
+                        "fields": {"reading": start["reading"]},
+                        "seen": None,
+                    }
+                )
+        # A completion ends a sensor task that is due, so that one waits.
+        is_idle = want["recurrence_type"] == FLOATING or task.get("next_due") is None
+        # The baseline can change in this plan. Then the next plan sends the start.
+        is_open = any(s["task_id"] == task["id"] for s in self.steps["updates"])
+        if _is_timed(want) and not there and is_idle and not is_open:
+            fields = {"task_id": task["id"], "completed_at": at}
+            if want["recurrence_type"] == SENSOR:
+                # With no reading, Home Keeper takes the odometer of now, and the
+                # distance that the car did since the start is lost.
+                reading = start.get("reading")
+                if reading is None:
+                    reading = (task.get("sensor") or {}).get("baseline")
+                if reading is not None:
+                    fields["reading"] = reading
+            self._send(
+                "replays",
+                task,
+                {
+                    "service_id": None,
+                    "item_id": item["id"],
+                    "task_id": task["id"],
+                    "fields": fields,
+                    "seen": None,
+                },
+            )
+
+    def links(self, item: Mapping[str, Any], task: Mapping[str, Any]) -> None:
+        """The part links of the task. They wait until the old services are there."""
+        have = _links(task)
+        replay = {s["task_id"] for s in self.steps["replays"]}
+        if task["id"] in replay:
+            if have:
+                self.steps["clears"].append({"task_id": task["id"], "parts": []})
+            # A new service takes parts, so it waits for the links.
+            self.steps["completes"] = [
+                s for s in self.steps["completes"] if s["task_id"] != task["id"]
+            ]
+            return
+        parts = [
+            p
+            for p in item.get("parts") or []
+            if self.parts is None
+            or (str(p["asset_id"]), str(p["part_id"])) in self.parts
+        ]
+        if have != _key(parts):
+            self.steps["consumables"].append({"task_id": task["id"], "parts": parts})
+
+    def arm(self, task: Mapping[str, Any], want: Mapping[str, Any]) -> None:
+        """Give a one-off task its next due date, after its completions.
+
+        Home Keeper ends a one-off task when it is completed, and arms it again only
+        when the value of ``due`` changes. So a task that Car Keeper completed, and that
+        already has the next date, gets another date first.
+        """
+        if task.get("recurrence_type") != want["recurrence_type"]:
+            return
+        due = want["due"]
+        step = {"task_id": task["id"], "fields": {"due": due}}
+        if str(task.get("due") or "")[:10] != due:
+            self.steps["arms"].append(step)
+            return
+        if task.get("next_due") is not None or task["id"] in self.pending:
+            return
+        taken = self.taken(task["id"])
+        there = _completion_times(task)
+        skips = [instant(s.get("ts")) for s in task.get("skips") or []]
+        latest = max(there, default="")
+        # A user ended the task in Home Keeper: with a skip, or with a completion that
+        # did not reach Car Keeper yet. Leave it.
+        if latest not in taken or latest < max(skips, default=""):
+            return
+        other = (dt.date.fromisoformat(due) + dt.timedelta(days=1)).isoformat()
+        self.steps["arms"] += [{"task_id": task["id"], "fields": {"due": other}}, step]
+
+
+def _reached(
+    want: Mapping[str, Any],
+    odometer: float | None,
+    reading: float | None,
+    converted: float | None,
+) -> bool:
+    """Whether the odometer is at the limit of the job, with its baseline converted."""
+    start = reading if reading is not None else converted
+    if start is None or odometer is None or "sensor" not in want:
+        return False
+    return bool(odometer - start >= want["sensor"]["target"])
 
 
 def plan_tasks(
@@ -304,61 +883,45 @@ def plan_tasks(
     shown: Mapping[str, float | None],
     overdue: Collection[str],
     entry_id: str,
-    offset: str,
+    tz: dt.tzinfo,
+    parts: Collection[tuple[str, str]] | None = None,
+    stuck: Collection[str] = (),
 ) -> dict[str, list[dict[str, Any]]]:
-    """The steps that give each job 1 task with its history.
+    """The steps that give each job 1 task with its history, in their order.
 
+    - ``deletes``: a Car Keeper task with no job, or a second task of a job.
+    - ``unlinks``: a link to a task that is gone, of a job that wants no task now.
+    - ``forgets``: a job whose task the user deleted in Home Keeper.
     - ``adds``: a job with ``add_task`` and no task.
     - ``binds``: a task of a job that the job does not know yet.
-    - ``forgets``: a job whose task the user deleted in Home Keeper.
-    - ``updates``: a task with a field that is not the field of its job. A task that
-      is due by mistake gets 2: Home Keeper clears the due date of a task that
-      changes its type, with no completion. *shown* is the state of the odometer
-      sensor of each car, and *overdue* the ids of the jobs that are due.
-    - ``meters``: a usage task with a baseline that is not the reading of the base.
-    - ``consumables``: a task whose parts are not the parts of its job.
-    - ``completes``: a job of a service with no Home Keeper completion yet. The
-      cost goes on the first job of the service that has a task, so the spend total
-      of Home Keeper counts it 1 time.
+    - ``updates``: a task with a field that is not the field of its job, or a task of a
+      job that is off. A task that is due by mistake gets 2: Home Keeper clears the due
+      date of a task that changes its type, with no completion. *shown* is the state of
+      the odometer sensor of each car, and *overdue* the ids of the jobs that are due.
     - ``records``: a completion that Home Keeper has and the service does not hold.
-    - ``deletes``: a Car Keeper task with no job, or of a job with no task now.
+    - ``edits``: a completion of a service that changed: its time, its fields, or none
+      of them.
+    - ``unseeds``: the completion for the start of a job that counts from a service.
+    - ``clears``: the part links of a task that gets ``replays``.
+    - ``replays``: a completion that must not take parts from the stock. A task in
+      *stuck* gets none, because Home Keeper refused one. Its links and its new
+      completions go on.
+    - ``consumables``: a task whose parts are not the parts of its job. *parts* holds
+      the parts that Home Keeper has. It refuses a list with a part that is gone.
+    - ``completes``: a job of a service with no Home Keeper completion yet. The cost
+      goes on the first job of the service that has a task.
+    - ``arms``: the next due date of a date job.
+    - ``meters``: a usage task with a baseline that is not the reading of the base.
     """
-    items = state["items"]
-    cars = state["cars"]
-    plan: dict[str, list[dict[str, Any]]] = {
-        key: []
-        for key in (
-            "adds",
-            "binds",
-            "forgets",
-            "updates",
-            "meters",
-            "consumables",
-            "completes",
-            "records",
-            "deletes",
-        )
-    }
-    by_item: dict[str, Mapping[str, Any]] = {}
-    for task in tasks:
-        if not _is_ours(task):
-            continue
-        source_id = ((task.get("source") or {}).get(DOMAIN) or {}).get("item_id")
-        if (
-            isinstance(source_id, str)
-            and source_id in items
-            and source_id not in by_item
-        ):
-            by_item[source_id] = task
-            continue
-        plan["deletes"].append({"task_id": task["id"]})
-    live: dict[str, Mapping[str, Any]] = {}
-    for item_id in sorted(items):
-        item = items[item_id]
-        car = cars.get(item["car_id"])
+    plan = _Plan(state, tasks, entry_id=entry_id, tz=tz, parts=parts, stuck=stuck)
+    steps = plan.steps
+    wants: dict[str, dict[str, Any]] = {}
+    for item_id in sorted(plan.items):
+        item = plan.items[item_id]
+        car = state["cars"].get(item["car_id"])
         if car is None:
             continue
-        linked = by_item.get(item_id)
+        task = plan.linked.get(item_id)
         want = desired_task(
             item,
             car,
@@ -366,130 +929,80 @@ def plan_tasks(
             device_id=device_ids.get(item["car_id"]),
             date_limit=date_limits.get(item_id),
         )
-        if want is None:
-            if linked is not None:
-                plan["deletes"].append({"task_id": linked["id"]})
+        if task is None:
+            if not item.get("hk_task_id"):
+                if want is not None:
+                    plan.add(item, want)
+            elif want is not None:
+                steps["forgets"].append({"item_id": item_id})
+            elif not wants_task(item) or item.get("kind") == "date":
+                steps["unlinks"].append({"item_id": item_id})
             continue
-        if linked is None:
-            if item.get("hk_task_id"):
-                plan["forgets"].append({"item_id": item_id})
-                continue
-            point = base(item)
-            add = {
-                **want,
-                "source": {
-                    DOMAIN: {
-                        "car_id": item["car_id"],
-                        "item_id": item_id,
-                        "device_id": want["device_id"],
-                    }
-                },
-                "managed_by": managed_by(
-                    entry_id, locked_fields=list(TASK_LOCKED_FIELDS)
-                ),
-            }
-            if want["recurrence_type"] == SENSOR and point["reading"] is not None:
-                add["sensor"] = {**want["sensor"], "baseline": point["reading"]}
-            if want["recurrence_type"] == FLOATING and point["date"]:
-                add["last_completed"] = f"{point['date']}T12:00:00{offset}"
-            plan["adds"].append({"item_id": item_id, "fields": add})
-            continue
-        live[item_id] = linked
-        if item.get("hk_task_id") != linked["id"]:
-            plan["binds"].append({"item_id": item_id, "task_id": linked["id"]})
-        changed = _task_changes(linked, want)
-        reading = base(item)["reading"]
-        state_now = shown.get(car["id"])
-        if (
-            reading is not None
-            and item_id not in overdue
-            and due_by_mistake(linked, state_now)
-        ):
-            plan["updates"].append(
-                {"task_id": linked["id"], "fields": {"recurrence_type": USE}}
+        if item.get("hk_task_id") != task["id"]:
+            steps["binds"].append({"item_id": item_id, "task_id": task["id"]})
+        if want is not None:
+            wants[item_id] = want
+            plan.update(
+                item,
+                task,
+                want,
+                odometer=(car.get("odometer") or {}).get("value"),
+                unit=car.get("unit"),
+                shown=shown.get(item["car_id"]),
+                overdue=item_id in overdue,
             )
-            changed["recurrence_type"] = want["recurrence_type"]
-        if "sensor" in changed:
-            start = reading
-            if start is None:
-                odometer = (car.get("odometer") or {}).get("value")
-                start = old_baseline(linked, odometer, state_now)
-            if start is not None:
-                changed["sensor"] = {**changed["sensor"], "baseline": start}
-        if changed:
-            plan["updates"].append({"task_id": linked["id"], "fields": changed})
-        sensor = linked.get("sensor") or {}
+        elif not wants_task(item) and task.get("enabled", True):
+            # The task keeps its history, its photos and its labels.
+            steps["updates"].append(
+                {"task_id": task["id"], "fields": {"enabled": False}}
+            )
+    for _, service in sorted(
+        state["services"].items(), key=lambda kv: (kv[1]["date"], kv[0])
+    ):
+        plan.service(service)
+    for item_id, task in sorted(plan.linked.items()):
+        item = plan.items[item_id]
+        want = wants.get(item_id)
+        if want is not None:
+            plan.seed(item, task, want)
+        plan.links(item, task)
+        if want is None:
+            continue
+        if "due" in want:
+            plan.arm(task, want)
+        sensor = task.get("sensor") or {}
+        reading = base(item)["reading"]
         if (
-            want["recurrence_type"] == SENSOR
-            and "sensor" not in changed
+            want["recurrence_type"] == task.get("recurrence_type") == SENSOR
+            and not _sensor_differs(sensor, want["sensor"])
+            and task["id"] not in plan.pending
             and reading is not None
             and sensor.get("baseline") != reading
         ):
-            plan["meters"].append({"task_id": linked["id"], "baseline": reading})
-        parts = item.get("parts") or []
-        if _links(linked) != _key(parts):
-            plan["consumables"].append({"task_id": linked["id"], "parts": list(parts)})
-    # The completion times that the services hold, by task, as instants. Each
-    # completion of a task gets its own time, so 2 services of 1 job on 1 day never
-    # share a completion.
-    held: dict[str, dict[str, tuple[str, str]]] = {}
-    for service_id, service in state["services"].items():
-        for item_id, done in (service.get("hk_completions") or {}).items():
-            if isinstance(done, Mapping) and done.get("task_id"):
-                held.setdefault(str(done["task_id"]), {})[instant(done.get("ts"))] = (
-                    service_id,
-                    item_id,
-                )
-    for service_id, service in sorted(
-        state["services"].items(), key=lambda kv: (kv[1]["date"], kv[0])
-    ):
-        done = service.get("hk_completions") or {}
-        first = True
-        for item_id in service["items"]:
-            target = live.get(item_id)
-            if target is None:
-                continue
-            fields: dict[str, Any] = {"task_id": target["id"]}
-            if first and service.get("cost") is not None:
-                fields["cost"] = service["cost"]
-            first = False
-            if (done.get(item_id) or {}).get("task_id") == target["id"]:
-                continue
-            taken = held.setdefault(target["id"], {})
-            in_home_keeper = _completion_times(target)
-            start_at = dt.datetime.fromisoformat(completed_at(service, offset))
-            lost = _lost_completion(start_at, in_home_keeper, taken)
-            if lost is not None:
-                # Home Keeper has a completion of this job that no service holds:
-                # the store write after the call did not happen. Write it now with
-                # the time of Home Keeper, and do not complete the task again.
-                taken[instant(lost)] = (service_id, item_id)
-                plan["records"].append(
-                    {
-                        "service_id": service_id,
-                        "item_id": item_id,
-                        "completion": {"task_id": target["id"], "ts": lost},
-                    }
-                )
-                continue
-            when = start_at
-            while (
-                instant(when.isoformat()) in taken
-                or instant(when.isoformat()) in in_home_keeper
-            ):
-                when += dt.timedelta(seconds=1)
-            fields["completed_at"] = when.isoformat()
-            taken[instant(fields["completed_at"])] = (service_id, item_id)
-            if target.get("recurrence_type") == SENSOR and service.get("reading"):
-                fields["reading"] = service["reading"]
-            if str(service.get("who") or "").startswith("person."):
-                fields["who"] = service["who"]
-            if service.get("notes"):
-                fields["note"] = service["notes"]
-            plan["completes"].append(
-                {"service_id": service_id, "item_id": item_id, "fields": fields}
-            )
-    return plan
+            steps["meters"].append({"task_id": task["id"], "baseline": reading})
+    return steps
+
+
+def missing_parts(
+    state: Mapping[str, Any], parts: Collection[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """The links ``(item_id, part_id)`` to a part that Home Keeper does not have."""
+    return [
+        (item_id, str(p["part_id"]))
+        for item_id, item in sorted(state["items"].items())
+        for p in item.get("parts") or []
+        if (str(p["asset_id"]), str(p["part_id"])) not in parts
+    ]
+
+
+def part_keys(assets: list[Mapping[str, Any]]) -> set[tuple[str, str]]:
+    """The parts of the appliances, as ``(asset_id, part_id)``."""
+    return {
+        (str(asset["id"]), str(part["id"]))
+        for asset in assets
+        for part in asset.get("parts") or []
+        if isinstance(part, Mapping) and part.get("id")
+    }
 
 
 def instant(value: Any) -> str:
@@ -512,7 +1025,7 @@ LOST_WINDOW = dt.timedelta(minutes=1)
 
 
 def _lost_completion(
-    base: dt.datetime, in_home_keeper: Mapping[str, str], taken: Mapping[str, Any]
+    base: dt.datetime, in_home_keeper: Mapping[str, str], taken: Collection[str]
 ) -> str | None:
     """The ``ts`` of a completion of Home Keeper that no service holds, from *base*.
 
@@ -533,13 +1046,18 @@ def _lost_completion(
     return None
 
 
-def _completion_times(task: Mapping[str, Any]) -> dict[str, str]:
-    """The completions of a Home Keeper task: each instant, with its own ``ts``."""
+def _completions(task: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    """The completions of a Home Keeper task by their instant."""
     return {
-        instant(c.get("ts")): str(c.get("ts"))
+        instant(c.get("ts")): c
         for c in task.get("completions") or []
         if isinstance(c, Mapping)
     }
+
+
+def _completion_times(task: Mapping[str, Any]) -> dict[str, str]:
+    """The ``ts`` of each completion of a Home Keeper task by its instant."""
+    return {key: str(entry.get("ts")) for key, entry in _completions(task).items()}
 
 
 def _key(parts: list[Mapping[str, Any]]) -> list[tuple[str, str, float]]:
@@ -559,18 +1077,98 @@ def _links(task: Mapping[str, Any]) -> list[tuple[str, str, float]]:
     return _key([p for p in links if isinstance(p, Mapping)])
 
 
-def service_from_completion(
-    data: Mapping[str, Any], item: Mapping[str, Any]
-) -> dict[str, Any]:
-    """The ``log_service`` data of a Home Keeper completion of the task of *item*."""
-    when = str(data.get("completed_at") or "")
-    out: dict[str, Any] = {"items": [item["id"]], "date": when[:10] or None}
+def _metadata(data: Mapping[str, Any], *, edit: bool) -> dict[str, Any]:
+    """The service fields of a Home Keeper completion. An *edit* also clears fields."""
+    out: dict[str, Any] = {}
     if isinstance(data.get("reading"), int | float):
         out["reading"] = data["reading"]
-    if isinstance(data.get("cost"), int | float):
-        out["cost"] = data["cost"]
-    if data.get("note"):
-        out["notes"] = str(data["note"])
-    if data.get("who"):
-        out["who"] = str(data["who"])
+    if isinstance(data.get("cost"), int | float) or edit:
+        out["cost"] = data.get("cost")
+    if data.get("note") or edit:
+        out["notes"] = str(data.get("note") or "")
+    if data.get("who") or edit:
+        out["who"] = str(data["who"]) if data.get("who") else None
+    return out
+
+
+def service_from_completion(
+    data: Mapping[str, Any], item: Mapping[str, Any], tz: dt.tzinfo
+) -> dict[str, Any]:
+    """The ``log_service`` data of a Home Keeper completion of the task of *item*."""
+    return {
+        "items": [item["id"]],
+        "date": local_date(data.get("completed_at"), tz),
+        **_metadata(data, edit=False),
+    }
+
+
+def holder(
+    state: Mapping[str, Any], task_id: str, ts: str
+) -> tuple[Mapping[str, Any], str] | None:
+    """The service and the job that hold the Home Keeper completion at *ts*."""
+    for service in state["services"].values():
+        for item_id, done in (service.get("hk_completions") or {}).items():
+            same = instant(done.get("ts")) == instant(ts)
+            if done.get("task_id") == task_id and same:
+                return service, item_id
+    return None
+
+
+def service_changes(
+    state: Mapping[str, Any],
+    service: Mapping[str, Any],
+    item_id: str,
+    data: Mapping[str, Any],
+    tz: dt.tzinfo,
+) -> dict[str, Any]:
+    """The ``update_service`` data of a completion that a Home Keeper user changed.
+
+    *data* is the completion, with its time in ``completed_at``. The service gets the
+    date, the reading, the note and the person. It gets the cost only from the job that
+    holds the cost of the service, or when the service has none. Home Keeper holds only
+    a person, so a name that is no person stays. A reading that Car Keeper chose
+    (``guess``) is not a reading of the user, so the service does not get it.
+
+    When a change of the service still waits for Home Keeper (``edit``), that change
+    wins: the other values of the completion are old.
+    """
+    mine = (service.get("hk_completions") or {}).get(item_id) or {}
+    if mine.get("edit"):
+        return {}
+    out: dict[str, Any] = {
+        "date": local_date(data.get("completed_at"), tz),
+        **_metadata(data, edit=True),
+    }
+    linked = [
+        i for i in service["items"] if (state["items"].get(i) or {}).get("hk_task_id")
+    ]
+    if linked[:1] != [item_id] and not (
+        service.get("cost") is None and out["cost"] is not None
+    ):
+        del out["cost"]
+    if out["who"] is None and service.get("who") and not _person(service):
+        del out["who"]
+    if out["date"] is None:
+        del out["date"]
+    if service.get("reading") is None and out.get("reading") == mine.get("guess"):
+        out.pop("reading", None)
+    return {k: v for k, v in out.items() if service.get(k) != v}
+
+
+def changed_completion(
+    service: Mapping[str, Any], item: Mapping[str, Any], data: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The ``hk_completions`` value of a completion that a Home Keeper user changed.
+
+    A Home Keeper service call that leaves the reading out clears it. The service keeps
+    its reading, because the distance limit needs it, and the sync writes it again.
+    """
+    out: dict[str, Any] = {"task_id": data["task_id"], "ts": data["completed_at"]}
+    mine = (service.get("hk_completions") or {}).get(item["id"]) or {}
+    reading, guess = data.get("reading"), mine.get("guess")
+    if guess is not None and reading == guess:
+        out["guess"] = guess
+    is_known = service.get("reading") is not None or guess is not None
+    if item.get("interval_distance") and is_known and reading is None:
+        out["edit"] = True
     return out

@@ -97,6 +97,10 @@
     "odometer_decreased": {
       "title": "De kilometerteller van {car} is gedaald",
       "description": "De kilometertellersensor van {car} meldde 2 keer {value} {unit}, onder de laatste stand van {current} {unit}. Car Keeper houdt de laatste stand. Als de sensor fout is, herstel dan de sensor. Als de auto een nieuw instrumentenpaneel heeft, corrigeer dan de kilometerteller van de auto en stel een verschuiving in."
+    },
+    "odometer_gone": {
+      "title": "De kilometertellersensor van {car} is weg",
+      "description": "De sensor {entity} heeft al enkele dagen geen stand. De kilometerteller van {car} verandert niet, dus de taken vervallen niet op basis van afstand. Controleer of de integratie van de sensor werkt of selecteer een andere sensor voor de auto."
     }
   },
   "services": {

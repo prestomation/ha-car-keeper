@@ -22,6 +22,9 @@ a row show a repair issue. Then check the sensor. If the car has a new instrumen
 an admin corrects the odometer with the service `car_keeper.correct_odometer`, which can
 also set an offset.
 
+If you rename the sensor in Home Assistant, the car follows it. A sensor that has no reading
+for some days shows a repair issue. Then repair its integration or select another sensor.
+
 ## The odometer sensor
 
 Each car has the entity **Odometer** with the reading. Home Keeper uses this entity for

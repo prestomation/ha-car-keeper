@@ -28,12 +28,12 @@ Names follow `car_keeper_<noun>_<verb>`.
 | `car_keeper_odometer_updated` | A reading is stored: typed, from a sensor, from a service or a correction. |
 | `car_keeper_item_added` | A job is added. |
 | `car_keeper_item_updated` | A field of a job changes. The payload has `changed_fields`. |
-| `car_keeper_item_removed` | A job is deleted. |
+| `car_keeper_item_removed` | A job is deleted, also with its car. |
 | `car_keeper_item_due_soon` | A job enters its warning window. It fires 1 time for each due point. |
 | `car_keeper_item_overdue` | A job reaches a limit. It fires 1 time for each due point. |
 | `car_keeper_service_logged` | A service record is added. |
 | `car_keeper_service_updated` | A service record changes. The payload has `changed_fields`. |
-| `car_keeper_service_removed` | A service record is deleted. |
+| `car_keeper_service_removed` | A service record is deleted, also with its car. |
 | `car_keeper_settings_updated` | A setting of Car Keeper changes. |
 | `car_keeper_data_imported` | An import is written. |
 

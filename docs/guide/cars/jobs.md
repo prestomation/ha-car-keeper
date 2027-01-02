@@ -9,7 +9,8 @@ Each job counts from the last service that did it. With no service yet, it count
 the date and the reading that you give, else from today and the odometer of today.
 
 Car Keeper warns you before a limit. The warning window is 1,000 km (600 miles) or 30
-days, and you can change it for each car or job.
+days, and you can change it for each car. For a short interval, the window is at most a
+quarter of the interval. A window that you set on the job itself stays as it is.
 
 A date job, such as the registration, is due at a date. A service near the date moves the
 job to the next year.
@@ -24,6 +25,9 @@ Clear **On** to keep a job with no reminders.
 
 Select **Done** on a job. The dialog selects that job. Select the other jobs of the same
 visit, and give the date, the reading, the cost and the shop.
+
+With no reading, a service of today takes the odometer. For an earlier date, the job counts
+from the last reading that Car Keeper knows for that date.
 
 ![The Log service dialog](../../images/log-service-desktop.png)
 

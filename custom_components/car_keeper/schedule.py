@@ -15,8 +15,7 @@ date of today. It returns the limits of the item and its status:
   it with a date. The limit with fewer days is first. With no daily distance, the
   date limit is first.
 
-``frontend/src/schedule.ts`` is the same rule in TypeScript. The golden corpus
-``tests/fixtures/shared/schedule.json`` holds the 2 copies together.
+The rule has no copy in the frontend. The server sends the result with each item.
 
 This module is pure. It imports no Home Assistant code. Each date is a string
 ``YYYY-MM-DD`` and the caller passes ``today``.
@@ -48,7 +47,6 @@ def parse_date(value: str) -> dt.date:
     return dt.date.fromisoformat(value[:10])
 
 
-# parity: schedule.add_months
 def add_months(value: str, months: int) -> str:
     """*value* plus *months*. A day past the end of the month moves to its last day."""
     day = parse_date(value)
@@ -68,7 +66,6 @@ def worst(statuses: Iterable[str]) -> str:
     return max(statuses, key=lambda s: RANK[s], default=OK)
 
 
-# parity: schedule.daily_distance
 def daily_distance(readings: Iterable[Mapping[str, Any]], today: str) -> float | None:
     """The average distance a day over the last 90 days, or None.
 
@@ -89,7 +86,7 @@ def daily_distance(readings: Iterable[Mapping[str, Any]], today: str) -> float |
     return max(0.0, (points[-1][1] - points[0][1]) / span)
 
 
-def date_due(item: Mapping[str, Any], lead_days: int) -> str | None:
+def date_due(item: Mapping[str, Any], near_days: int) -> str | None:
     """The next due date of a date item, or None when it is done for good.
 
     With no service, it is ``due_date``. A service on a day after the warning window
@@ -104,7 +101,7 @@ def date_due(item: Mapping[str, Any], lead_days: int) -> str | None:
     months = item.get("interval_months")
     step = 0
     current = str(due)
-    while days_between(str(done["date"]), current) <= lead_days:
+    while days_between(str(done["date"]), current) <= near_days:
         if not months:
             return None
         step += 1
@@ -120,7 +117,6 @@ def _limit_status(left: float, lead: float) -> str:
     return OK
 
 
-# parity: schedule.evaluate
 def evaluate(
     item: Mapping[str, Any],
     odometer: float | None,
@@ -129,12 +125,14 @@ def evaluate(
     *,
     lead_distance: float,
     lead_days: int,
+    near_days: int | None = None,
 ) -> dict[str, Any]:
     """The limits and the status of 1 item.
 
     *lead_distance* and *lead_days* are the warning window that applies: the value
-    of the item, else of the car. The reply keys are always there. A limit that the
-    item does not have is None.
+    of the item, else of the car. *near_days* is how long before a due date a service
+    counts for it (:func:`date_due`), and it is *lead_days* if the caller gives none.
+    The reply keys are always there. A limit that the item does not have is None.
     """
     base = item.get("last_done") or item.get("start") or {}
     out: dict[str, Any] = {
@@ -163,7 +161,7 @@ def evaluate(
             distance_days = 0.0
     date_limit = None
     if item.get("kind") == "date":
-        date_limit = date_due(item, lead_days)
+        date_limit = date_due(item, lead_days if near_days is None else near_days)
     elif item.get("interval_months") and base.get("date"):
         date_limit = add_months(str(base["date"]), int(item["interval_months"]))
     if date_limit:

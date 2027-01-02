@@ -7,22 +7,39 @@ unbind a sensor. Each new state goes to ``CarStore.entity_reading``, which appli
 An admin correction (``correct_odometer``) deletes the issue.
 
 A sensor that goes away or that has no number changes nothing: the car keeps its
-last reading.
+last reading. Each hour, the follower looks for such a sensor. When it is gone for a
+long time (``readings.is_gone``), the car gets a repair issue, which goes when the
+sensor has a number again. The follower also follows a sensor that gets another
+entity ID.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
+import math
 from collections.abc import Callable
 from typing import Any
 
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 
+from .const import DUE_CHECK_INTERVAL_S
 from .coordinator import CarCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _has_number(raw: str) -> bool:
+    try:
+        return math.isfinite(float(raw))
+    except ValueError:
+        return False
 
 
 class OdometerFollower:
@@ -34,6 +51,7 @@ class OdometerFollower:
         self._bound: dict[str, str] = {}
         self._unsub_states: Callable[[], None] | None = None
         self._unsub_store: Callable[[], None] | None = None
+        self._unsubs: list[Callable[[], None]] = []
 
     def _wanted(self) -> dict[str, str]:
         """The bound sensor of each car, by car id."""
@@ -48,6 +66,17 @@ class OdometerFollower:
     def async_start(self) -> None:
         """Listen, and read each bound sensor 1 time now."""
         self._unsub_store = self._coordinator.store.async_add_listener(self._rebind)
+        self._unsubs = [
+            self._hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed
+            ),
+            async_track_time_interval(
+                self._hass,
+                self._check_gone,
+                dt.timedelta(seconds=DUE_CHECK_INTERVAL_S),
+                cancel_on_shutdown=True,
+            ),
+        ]
         self._rebind()
         for car_id, entity_id in self._bound.items():
             state = self._hass.states.get(entity_id)
@@ -57,6 +86,11 @@ class OdometerFollower:
     @callback
     def async_stop(self) -> None:
         """Stop listening."""
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+        for car_id in self._bound:
+            self._coordinator.clear_odometer_gone_issue(car_id)
         if self._unsub_store is not None:
             self._unsub_store()
             self._unsub_store = None
@@ -70,6 +104,9 @@ class OdometerFollower:
         if wanted == self._bound:
             return
         new = {c: e for c, e in wanted.items() if self._bound.get(c) != e}
+        for car_id in self._bound:
+            if wanted.get(car_id) != self._bound[car_id]:
+                self._coordinator.clear_odometer_gone_issue(car_id)
         self._bound = wanted
         if self._unsub_states is not None:
             self._unsub_states()
@@ -84,12 +121,44 @@ class OdometerFollower:
                 self._schedule(car_id, state.state, state.attributes)
 
     @callback
+    def _registry_changed(
+        self, event: Event[er.EventEntityRegistryUpdatedData]
+    ) -> None:
+        """Bind a car to the new entity ID of its sensor."""
+        old = event.data.get("old_entity_id")
+        for car_id, entity_id in self._bound.items():
+            if old is not None and entity_id == old:
+                self._coordinator.config_entry.async_create_background_task(
+                    self._hass,
+                    self._follow_rename(car_id, event.data["entity_id"]),
+                    "car_keeper odometer rename",
+                )
+
+    async def _follow_rename(self, car_id: str, entity_id: str) -> None:
+        store = self._coordinator.store
+        if car_id in store.state["cars"]:
+            await store.update_car(car_id, {"odometer_entity_id": entity_id})
+
+    async def _check_gone(self, _now: dt.datetime) -> None:
+        """Show a repair issue for each sensor that is gone for a long time."""
+        for car_id, entity_id in list(self._bound.items()):
+            state = self._hass.states.get(entity_id)
+            if state is not None and _has_number(state.state):
+                self._coordinator.clear_odometer_gone_issue(car_id)
+            elif car_id in self._coordinator.store.state["cars"] and (
+                await self._coordinator.store.sensor_silent(car_id)
+            ):
+                self._coordinator.raise_odometer_gone_issue(car_id)
+
+    @callback
     def _changed(self, event: Event[EventStateChangedData]) -> None:
         state = event.data["new_state"]
         if state is None:
             return
         for car_id, entity_id in self._bound.items():
             if entity_id == state.entity_id:
+                if _has_number(state.state):
+                    self._coordinator.clear_odometer_gone_issue(car_id)
                 self._schedule(car_id, state.state, state.attributes)
 
     @callback

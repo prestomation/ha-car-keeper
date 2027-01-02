@@ -6,7 +6,7 @@ implements:
   - custom_components/car_keeper/store.py
   - custom_components/car_keeper/import_export.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: aee769eb67cf
+source_hash: e35e041740a3
 ---
 
 # Data model
@@ -60,12 +60,14 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 - A new car gets the warning window of its unit: 1,000 km or 600 miles, and 30 days.
 - A new item counts from `start`: today and the odometer of today, or the last date and
   reading that the admin gives.
-- `last_done` is not input. It follows from the history (`history.refresh`).
+- `last_done` is not input. It follows from the history (`history.refresh`), and a load
+  computes it again.
 - `parts` of an item and `parts_used` of a service are Home Keeper parts
   `{asset_id, part_id, quantity}` (`models.clean_parts`).
 - `hk_asset_id`, `hk_task_id`, `notified` and `hk_completions` are bookkeeping of the syncs
   and of the due check. `hk_completions` maps a job to its Home Keeper completion
-  `{task_id, ts}`.
+  `{task_id, ts}`. `edit: true` there asks the sync to write the completion again, and `guess`
+  is a reading that Car Keeper chose. `reading_filled` marks such a reading in a service.
 
 ### The store
 
@@ -75,7 +77,8 @@ value of the wrong type with the empty value. Storage minor version 2 runs
 - `CarStore.log_service` with a reading above the odometer moves the odometer to it.
 - `CarStore.update_car` with a new `unit` converts the odometer, the readings, the
   intervals, the warning distances and the service readings 1 time.
-- `CarStore.delete_car` deletes the items, the service records and the readings of the car.
+- `CarStore.delete_car` deletes the items, the service records and the readings of the car,
+  with 1 event for each item and each service record. The parts do not go back to the stock.
 - `CarStore.delete_service`, and an `update_service` that takes a job off, queue the Home
   Keeper completion in `sync.undo`. A change of `parts_used` queues the moves of
   `history.stock_moves` in `sync.stock`. A change with origin `home_keeper` queues no undo.
@@ -110,6 +113,6 @@ of an export is the first export.
 
 - The storage key `car_keeper`, the version `1.1`, the section names and the record fields.
 - The `sync` entries `{task_id, ts}` and `{asset_id, part_id, delta}`, and the value
-  `{task_id, ts}` of `hk_completions`.
+  `{task_id, ts, edit, guess}` of `hk_completions`. The key `gone_since` of an odometer.
 - The values of `fuel`, `kind` and the reading `source`.
 - The export `format` 1 and the keys of `data`.

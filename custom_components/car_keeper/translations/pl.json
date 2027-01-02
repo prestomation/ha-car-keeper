@@ -97,6 +97,10 @@
     "odometer_decreased": {
       "title": "Licznik przebiegu {car} spadł",
       "description": "Czujnik licznika przebiegu {car} zgłosił 2 razy {value} {unit}, poniżej ostatniego odczytu {current} {unit}. Car Keeper zachowuje ostatni odczyt. Jeśli czujnik jest błędny, napraw czujnik. Jeśli samochód ma nowe zegary, popraw licznik samochodu i ustaw przesunięcie."
+    },
+    "odometer_gone": {
+      "title": "Czujnik licznika przebiegu samochodu {car} nie działa",
+      "description": "Czujnik {entity} od kilku dni nie ma żadnego odczytu. Przebieg samochodu {car} się nie zmienia, więc termin jego prac nie nadchodzi na podstawie przebiegu. Sprawdź, czy integracja czujnika działa, albo wybierz inny czujnik dla samochodu."
     }
   },
   "services": {

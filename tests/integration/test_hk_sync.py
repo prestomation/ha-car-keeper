@@ -8,6 +8,7 @@ of this tier see no extra records.
 
 from __future__ import annotations
 
+import datetime as dt
 import time
 from typing import Any
 
@@ -134,9 +135,12 @@ def test_the_sync_with_the_real_home_keeper(api):
             {"car_id": car_id, "items": [job["id"]], "reading": 31000, "cost": 20},
         )["service"]
 
+        (seed,) = oil["completions"]
+
         def _completions() -> list[dict]:
             task = next(t for t in _ours(api, "tasks", car_id) if t["id"] == oil["id"])
-            return task.get("completions") or []
+            # 1 completion stands for the start of the job. Its time limit needs it.
+            return [c for c in task.get("completions") or [] if c["ts"] != seed["ts"]]
 
         (done,) = _wait(_completions)
         assert done.get("reading") == 31000 and done.get("cost") == 20
@@ -218,5 +222,94 @@ def test_a_task_that_an_old_version_opened_too_early(api):
         _wait(lambda: _task().get("next_due"), timeout=30)
     finally:
         (asset,) = _ours(api, "assets", car_id)
+        _call(api, CK, "delete_car", {"car_id": car_id})
+    _delete_released(api, car_id, asset["id"])
+
+
+def test_the_real_home_keeper_follows_each_change(api):
+    """The rules that the model in ``tests/fakes`` copies, on the real Home Keeper."""
+    _wait(lambda: _home_keeper_loaded(api), timeout=60)
+    car = _call(api, CK, "add_car", {"name": "Edit car", "odometer": 30000})["car"]
+    car_id = car["id"]
+    today = dt.date.today()
+    soon = (today + dt.timedelta(days=5)).isoformat()
+
+    def _task(name: str) -> dict:
+        return next((t for t in _ours(api, "tasks", car_id) if t["name"] == name), {})
+
+    def _services() -> list[dict]:
+        return _call(api, CK, "get_car", {"car_id": car_id})["services"]
+
+    def _add(name: str, **fields: Any) -> str:
+        data = {"car_id": car_id, "name": name, **fields}
+        return _call(api, CK, "add_item", data)["item"]["id"]
+
+    def _log(item_id: str, **fields: Any) -> str:
+        data = {"car_id": car_id, "items": [item_id], **fields}
+        return _call(api, CK, "log_service", data)["service"]["id"]
+
+    try:
+        (asset,) = _wait(lambda: _ours(api, "assets", car_id))
+        parts = [{"name": "Filter", "stock": 10}]
+        _call(api, HK, "update_asset", {"asset_id": asset["id"], "parts": parts})
+        part = _wait(lambda: _ours(api, "assets", car_id)[0].get("parts"))[0]["id"]
+        link = {"asset_id": asset["id"], "part_id": part, "quantity": 1}
+
+        def _stock() -> float:
+            (row,) = _ours(api, "assets", car_id)
+            return next(p["stock"] for p in row["parts"] if p["id"] == part)
+
+        # A date job gets its next reminder after its service.
+        plates = _add("Edit plates", kind="date", due_date=soon, interval_months=12)
+        _wait(lambda: str(_task("Edit plates").get("next_due"))[:10] == soon)
+        _log(plates)
+        later = str(today.year + 1)
+        _wait(lambda: str(_task("Edit plates").get("next_due"))[:4] >= later)
+
+        # An old service takes no part. A part that is gone does not stop the sync.
+        oil = _add(
+            "Edit oil", interval_distance=10000, interval_months=12, add_task=False
+        )
+        _log(oil)
+        gone = {**link, "part_id": "gone"}
+        change = {"item_id": oil, "add_task": True, "parts": [gone, link]}
+        _call(api, CK, "update_item", change)
+        _wait(lambda: (_task("Edit oil").get("source") or {}).get("parts"))
+        assert len(_task("Edit oil")["completions"]) == 1 and _stock() == 10
+        service = _log(oil, reading=30500, cost=20, shop="Garage")
+        _wait(lambda: _stock() == 9)
+
+        # A corrected service changes its completion.
+        day = (today - dt.timedelta(days=3)).isoformat()
+        fields = {"service_id": service, "date": day, "cost": 25, "reading": 30400}
+        _call(api, CK, "update_service", fields)
+
+        def _entry(cost: float) -> dict:
+            rows = _task("Edit oil").get("completions") or []
+            return next((c for c in rows if c.get("cost") == cost), {})
+
+        _wait(lambda: str(_entry(25).get("ts"))[:10] == day)
+        assert _entry(25)["reading"] == 30400 and _stock() == 9
+
+        # A completion that moves in Home Keeper is the same service.
+        _wait(lambda: not any("edit" in str(s["hk_completions"]) for s in _services()))
+        before = {s["id"] for s in _services()}
+        noon = f"{today - dt.timedelta(days=2)}T12:00:00-05:00"
+        move = {"old_ts": _entry(25)["ts"], "new_completed_at": noon}
+        _call(api, HK, "move_completion", {"task_id": _task("Edit oil")["id"], **move})
+        day = noon[:10]
+        _wait(lambda: [s for s in _services() if s["date"] == day])
+        (moved,) = [s for s in _services() if s["id"] == service]
+        assert moved["shop"] == "Garage" and moved["date"] == day
+        assert {s["id"] for s in _services()} == before
+
+        # Off and on keeps the task.
+        task_id = _task("Edit oil")["id"]
+        _call(api, CK, "update_item", {"item_id": oil, "enabled": False})
+        _wait(lambda: _task("Edit oil").get("enabled") is False)
+        _call(api, CK, "update_item", {"item_id": oil, "enabled": True})
+        _wait(lambda: _task("Edit oil").get("enabled") is True)
+        assert _task("Edit oil")["id"] == task_id
+    finally:
         _call(api, CK, "delete_car", {"car_id": car_id})
     _delete_released(api, car_id, asset["id"])

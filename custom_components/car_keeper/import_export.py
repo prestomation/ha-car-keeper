@@ -38,6 +38,7 @@ NOT_EXPORTED: dict[str, dict[str, str]] = {
     },
     "services": {
         "hk_completions": "The Home Keeper completions of 1 install.",
+        "reading_filled": "A mark of a reading that the user did not type.",
     },
 }
 

@@ -97,6 +97,10 @@
     "odometer_decreased": {
       "title": "Der Kilometerstand von {car} ist gesunken",
       "description": "Der Kilometerstandsensor von {car} hat 2-mal {value} {unit} gemeldet, unter dem letzten Stand von {current} {unit}. Car Keeper behält den letzten Stand. Wenn der Sensor falsch ist, korrigieren Sie den Sensor. Wenn das Auto ein neues Kombiinstrument hat, korrigieren Sie den Kilometerstand und legen Sie einen Versatz fest."
+    },
+    "odometer_gone": {
+      "title": "Der Kilometerstandsensor von {car} fehlt",
+      "description": "Der Sensor {entity} hat seit einigen Tagen keinen Stand. Der Kilometerstand von {car} ändert sich nicht, daher werden seine Arbeiten nicht nach Strecke fällig. Prüfen Sie, ob die Integration des Sensors funktioniert, oder wählen Sie einen anderen Sensor für das Auto."
     }
   },
   "services": {

@@ -1,30 +1,32 @@
 """A small fake of Home Keeper for the component tier of Car Keeper.
 
-Car Keeper calls the Home Keeper task services (``add_task``, ``update_task``,
-``delete_task``, ``complete_task``, ``delete_completion``, ``set_task_meter``,
-``set_task_consumable``, ``list_tasks``), the appliance services (``add_asset``,
-``update_asset``, ``update_managed_asset``, ``list_assets``, ``adjust_part_stock``)
-and ``register_companion``. It also imports ``panel_tabs``. This fake has the same
-service names, fields, replies and events as Home Keeper, and keeps the tasks and
-the appliances in memory. A completion has the ``ts`` of its ``completed_at``, as
-in Home Keeper.
+It has the services that Car Keeper calls, with the names, the fields, the replies and
+the events of Home Keeper, and it has ``panel_tabs``, which Car Keeper imports. The
+rules are in ``tests/fakes/home_keeper_model.py``: what it refuses, how it counts and
+what an edit of a completion does.
 
 The fake is used in place of the real Home Keeper because the real one has its
 own storage, frontend, entity platforms and the Babel requirement, and it
 reloads its entry on some task changes. That makes each test slower and less
 exact about which call Car Keeper made. The Docker tier runs Car Keeper with
 the real Home Keeper, so the contract is also checked against the real code.
+
+A test can break the fake: ``fake_data(hass)["fail"]`` holds the services that raise an
+error, and ``["hang"]`` the ones that never answer. ``["fail_ours"]`` holds the
+services that fail only for a call that the sync makes, which has no user.
 """
 
 from __future__ import annotations
 
-import datetime as dt
-import uuid
+import asyncio
+import copy
 from typing import Any
 
+from home_keeper_model import HomeKeeperModel, Refused
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 
 DOMAIN = "home_keeper"
 DATA = "home_keeper_fake"
@@ -32,193 +34,96 @@ DATA = "home_keeper_fake"
 
 def fake_data(hass: HomeAssistant) -> dict[str, Any]:
     """The records and the calls of the fake."""
-    return hass.data.setdefault(
-        DATA, {"tasks": {}, "assets": {}, "companions": {}, "calls": []}
-    )
+    if DATA not in hass.data:
 
+        def _read(entity_id: str, attribute: str | None) -> float | None:
+            state = hass.states.get(entity_id)
+            raw = state and (
+                state.attributes.get(attribute) if attribute else state.state
+            )
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                return None
 
-def _event_data(task: dict[str, Any], **extra: Any) -> dict[str, Any]:
-    return {
-        "task_id": task["id"],
-        "name": task["name"],
-        "device_id": task.get("device_id"),
-        "recurrence_type": task.get("recurrence_type"),
-        "source": task.get("source"),
-        "managed_by": task.get("managed_by"),
-        **extra,
-    }
+        def _fire(event: str, data: dict[str, Any]) -> None:
+            hass.bus.async_fire(f"{DOMAIN}_{event}", data)
 
-
-def _ts(value: Any) -> str:
-    if isinstance(value, dt.datetime):
-        when = value
-    elif value:
-        when = dt.datetime.fromisoformat(str(value))
-    else:
-        when = dt.datetime.now(dt.UTC)
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=dt.UTC)
-    return when.isoformat()
+        model = HomeKeeperModel(dt_util.now, read=_read, fire=_fire)
+        hass.data[DATA] = {
+            "model": model,
+            "tasks": model.tasks,
+            "assets": model.assets,
+            "companions": {},
+            "calls": [],
+            "fail": {},
+            "fail_ours": set(),
+            "hang": set(),
+        }
+    return hass.data[DATA]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the fake services."""
     data = fake_data(hass)
-    tasks: dict[str, dict[str, Any]] = data["tasks"]
-    assets: dict[str, dict[str, Any]] = data["assets"]
+    model: HomeKeeperModel = data["model"]
 
-    def _record(name: str, call: ServiceCall) -> None:
-        data["calls"].append((name, dict(call.data)))
+    handlers: dict[str, Any] = {
+        "add_task": lambda d: {"task_id": model.add_task(d)["id"]},
+        "update_task": lambda d: model.update_task(d.pop("task_id"), d),
+        "delete_task": lambda d: model.delete_task(**d),
+        "complete_task": lambda d: model.complete_task(**d),
+        "delete_completion": lambda d: model.delete_completion(**d),
+        "move_completion": lambda d: model.move_completion(**d),
+        "update_completion": lambda d: model.update_completion(**d),
+        "set_task_meter": lambda d: model.set_task_meter(**d),
+        "set_task_consumable": lambda d: model.set_task_consumable(**d),
+        "list_tasks": lambda d: {"tasks": model.listing()},
+        "add_asset": lambda d: model.add_asset(d) and None,
+        "update_asset": lambda d: model.update_asset(d.pop("asset_id"), d),
+        "update_managed_asset": lambda d: model.update_managed_asset(**d),
+        "list_assets": lambda d: {"assets": model.asset_listing()},
+        "adjust_part_stock": lambda d: {"stock": model.adjust_part_stock(**d)},
+        "register_companion": lambda d: data["companions"].update({d["domain"]: d}),
+    }
+    only = {"list_tasks", "list_assets"}
+    optional = {"add_task", "adjust_part_stock"}
 
-    def _task(task_id: str) -> dict[str, Any]:
-        if task_id not in tasks:
-            raise ServiceValidationError(f"unknown task: {task_id}")
-        return tasks[task_id]
+    async def _handle(call: ServiceCall) -> Any:
+        name = call.service
+        if name not in only:
+            data["calls"].append((name, copy.deepcopy(dict(call.data))))
+        if name in data["hang"]:
+            await asyncio.Event().wait()
+        if name in data["fail"]:
+            raise data["fail"][name]
+        if name in data["fail_ours"] and call.context.user_id is None:
+            # A refused undo says that the completion is not there. So it fails as a
+            # Home Keeper that is not loaded.
+            if name == "delete_completion":
+                raise HomeAssistantError(f"{name} fails")
+            raise ServiceValidationError(f"{name} fails")
+        # As in Home Keeper, the services stay when the entry is not loaded.
+        if name != "register_companion" and not (
+            hass.config_entries.async_loaded_entries(DOMAIN)
+        ):
+            raise HomeAssistantError("Home Keeper is not loaded")
+        try:
+            return handlers[name](copy.deepcopy(dict(call.data)))
+        except Refused as err:
+            raise ServiceValidationError(str(err)) from err
 
-    async def add_task(call: ServiceCall) -> dict[str, Any]:
-        _record("add_task", call)
-        task = {
-            **{k: v for k, v in call.data.items() if k != "last_completed"},
-            "id": uuid.uuid4().hex,
-            "source": dict(call.data.get("source") or {}),
-            "sensor": dict(call.data.get("sensor") or {}) or None,
-            "completions": [],
-            "next_due": None,
-        }
-        tasks[task["id"]] = task
-        hass.bus.async_fire("home_keeper_task_created", _event_data(task))
-        return {"task_id": task["id"]}
-
-    async def update_task(call: ServiceCall) -> None:
-        if data.get("down"):
-            raise ServiceValidationError("Home Keeper is not loaded")
-        _record("update_task", call)
-        task = _task(call.data["task_id"])
-        old_type, old_sensor = task["recurrence_type"], task.get("sensor") or {}
-        task.update({k: v for k, v in call.data.items() if k != "task_id"})
-        if task["recurrence_type"] != old_type:
-            # As in Home Keeper: a new type drops the binding and starts not due.
-            task["next_due"] = None
-            task["sensor"] = dict(call.data.get("sensor") or {}) or None
-        elif "sensor" in call.data:
-            # Home Keeper keeps the baseline while the binding reads the same value.
-            task["sensor"] = dict(call.data["sensor"])
-            same = all(
-                old_sensor.get(k) == task["sensor"].get(k)
-                for k in ("entity_id", "attribute")
-            )
-            if same and "baseline" in old_sensor:
-                task["sensor"].setdefault("baseline", old_sensor["baseline"])
-        hass.bus.async_fire("home_keeper_task_updated", _event_data(task))
-
-    async def delete_task(call: ServiceCall) -> None:
-        _record("delete_task", call)
-        task = tasks.pop(call.data["task_id"], None)
-        if task is not None:
-            hass.bus.async_fire("home_keeper_task_deleted", _event_data(task))
-
-    async def complete_task(call: ServiceCall) -> None:
-        _record("complete_task", call)
-        task = _task(call.data["task_id"])
-        ts = _ts(call.data.get("completed_at"))
-        entry = {"ts": ts}
-        for key in ("cost", "note", "who", "reading"):
-            if key in call.data:
-                entry[key] = call.data[key]
-        task["completions"].append(entry)
-        if "reading" in call.data and task.get("sensor"):
-            task["sensor"]["baseline"] = call.data["reading"]
-        extra = {k: v for k, v in entry.items() if k != "ts"}
-        hass.bus.async_fire(
-            "home_keeper_task_completed",
-            _event_data(task, completed_at=ts, origin=call.data.get("origin"), **extra),
+    for name in handlers:
+        hass.services.async_register(
+            DOMAIN,
+            name,
+            _handle,
+            supports_response=SupportsResponse.ONLY
+            if name in only
+            else SupportsResponse.OPTIONAL
+            if name in optional
+            else SupportsResponse.NONE,
         )
-
-    async def delete_completion(call: ServiceCall) -> None:
-        _record("delete_completion", call)
-        task = _task(call.data["task_id"])
-        task["completions"] = [
-            c for c in task["completions"] if c["ts"] != call.data["ts"]
-        ]
-        hass.bus.async_fire(
-            "home_keeper_task_uncompleted",
-            _event_data(task, ts=call.data["ts"], origin=call.data.get("origin")),
-        )
-
-    async def set_task_meter(call: ServiceCall) -> None:
-        _record("set_task_meter", call)
-        _task(call.data["task_id"])["sensor"]["baseline"] = call.data["baseline"]
-
-    async def set_task_consumable(call: ServiceCall) -> None:
-        _record("set_task_consumable", call)
-        task = _task(call.data["task_id"])
-        if call.data.get("parts"):
-            task["source"]["parts"] = list(call.data["parts"])
-        else:
-            task["source"].pop("parts", None)
-
-    async def list_tasks(call: ServiceCall) -> dict[str, Any]:
-        return {"tasks": [dict(t) for t in tasks.values()]}
-
-    async def add_asset(call: ServiceCall) -> None:
-        _record("add_asset", call)
-        asset = {**call.data, "id": uuid.uuid4().hex, "parts": []}
-        assets[asset["id"]] = asset
-
-    async def update_asset(call: ServiceCall) -> None:
-        _record("update_asset", call)
-        asset = assets[call.data["asset_id"]]
-        locked = (asset.get("managed_by") or {}).get("locked_fields") or []
-        for key, value in call.data.items():
-            if key != "asset_id" and key not in locked:
-                asset[key] = value
-
-    async def update_managed_asset(call: ServiceCall) -> None:
-        _record("update_managed_asset", call)
-        asset = assets[call.data["asset_id"]]
-        if "name" in call.data:
-            asset["name"] = call.data["name"]
-
-    async def list_assets(call: ServiceCall) -> dict[str, Any]:
-        return {"assets": [dict(a) for a in assets.values()]}
-
-    async def adjust_part_stock(call: ServiceCall) -> dict[str, Any]:
-        _record("adjust_part_stock", call)
-        asset = assets.get(call.data["asset_id"])
-        part = next(
-            (
-                p
-                for p in (asset or {}).get("parts", [])
-                if p["id"] == call.data["part_id"]
-            ),
-            None,
-        )
-        if part is None:
-            raise ServiceValidationError("unknown part")
-        part["stock"] = (part.get("stock") or 0) + call.data["delta"]
-        return {"stock": part["stock"]}
-
-    async def register_companion(call: ServiceCall) -> None:
-        _record("register_companion", call)
-        data["companions"][call.data["domain"]] = dict(call.data)
-
-    for name, handler, response in (
-        ("add_task", add_task, SupportsResponse.OPTIONAL),
-        ("update_task", update_task, SupportsResponse.NONE),
-        ("delete_task", delete_task, SupportsResponse.NONE),
-        ("complete_task", complete_task, SupportsResponse.NONE),
-        ("delete_completion", delete_completion, SupportsResponse.NONE),
-        ("set_task_meter", set_task_meter, SupportsResponse.NONE),
-        ("set_task_consumable", set_task_consumable, SupportsResponse.NONE),
-        ("list_tasks", list_tasks, SupportsResponse.ONLY),
-        ("add_asset", add_asset, SupportsResponse.NONE),
-        ("update_asset", update_asset, SupportsResponse.NONE),
-        ("update_managed_asset", update_managed_asset, SupportsResponse.NONE),
-        ("list_assets", list_assets, SupportsResponse.ONLY),
-        ("adjust_part_stock", adjust_part_stock, SupportsResponse.OPTIONAL),
-        ("register_companion", register_companion, SupportsResponse.NONE),
-    ):
-        hass.services.async_register(DOMAIN, name, handler, supports_response=response)
     return True
 
 

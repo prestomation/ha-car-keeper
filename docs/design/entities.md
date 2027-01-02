@@ -7,7 +7,7 @@ implements:
   - custom_components/car_keeper/binary_sensor.py
   - custom_components/car_keeper/todo.py
 related: [architecture, odometer-schedule, services-events]
-source_hash: 51a8ff668556
+source_hash: e6c01f3e3fe8
 ---
 
 # Entities

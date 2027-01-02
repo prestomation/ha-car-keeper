@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import datetime as dt
+from zoneinfo import ZoneInfo
+
 import ex.task_plan as tp
 
 ENTRY = "entry"
+#: +01:00, and +02:00 in the summer.
+TZ = ZoneInfo("Europe/Paris")
+#: The completion for the start of the job of :func:`_item`.
+SEED = {"ts": "2026-01-01T12:00:00+01:00", "reading": 1000.0}
 CAR = {
     "id": "c",
     "name": "Civic",
@@ -40,7 +47,7 @@ def _plan(items, tasks, services=None, **kw):
     state = {
         "cars": {"c": CAR},
         "items": {i["id"]: i for i in items},
-        "services": services or {},
+        "services": {k: {"id": k, **v} for k, v in (services or {}).items()},
     }
     args = {
         "entity_ids": {"c": "sensor.civic_odometer"},
@@ -49,7 +56,7 @@ def _plan(items, tasks, services=None, **kw):
         "shown": {},
         "overdue": set(),
         "entry_id": ENTRY,
-        "offset": "+02:00",
+        "tz": TZ,
         **kw,
     }
     return tp.plan_tasks(state, tasks, **args)
@@ -60,6 +67,10 @@ def _ours(task_id, item_id="i", **kw):
         "id": task_id,
         "managed_by": tp.managed_by(ENTRY),
         "source": {"car_keeper": {"item_id": item_id}},
+        "created": "2026-01-01T08:00:00+01:00",
+        "completions": [dict(SEED)],
+        "skips": [],
+        "next_due": None,
         **kw,
     }
 
@@ -156,6 +167,7 @@ def test_desired_task_kinds() -> None:
     assert _want(_item()) == {
         "name": "Oil",
         "device_id": "dev",
+        "enabled": True,
         "recurrence_type": "sensor",
         "sensor": {
             "entity_id": "sensor.o",
@@ -172,6 +184,7 @@ def test_desired_task_kinds() -> None:
     assert _want(_item(interval_distance=None)) == {
         "name": "Oil",
         "device_id": "dev",
+        "enabled": True,
         "recurrence_type": "floating",
         "interval": 12,
         "unit": "months",
@@ -181,6 +194,7 @@ def test_desired_task_kinds() -> None:
     assert _want(date, limit="2027-03-01") == {
         "name": "Oil",
         "device_id": "dev",
+        "enabled": True,
         "recurrence_type": "one-off",
         "due": "2027-03-01",
     }
@@ -190,12 +204,11 @@ def test_desired_task_kinds() -> None:
 
 def test_completed_at() -> None:
     same = {"date": "2026-03-01", "logged": "2026-03-01T08:30:00+01:00"}
-    assert tp.completed_at(same, "+02:00") == "2026-03-01T08:30:00+01:00"
+    assert tp.completed_at(same, TZ) == "2026-03-01T08:30:00+01:00"
     old = {"date": "2026-02-01", "logged": "2026-03-01T08:30:00+01:00"}
-    assert tp.completed_at(old, "+02:00") == "2026-02-01T12:00:00+02:00"
-    assert tp.completed_at({"date": "2026-02-01"}, "-05:00") == (
-        "2026-02-01T12:00:00-05:00"
-    )
+    assert tp.completed_at(old, TZ) == "2026-02-01T12:00:00+01:00"
+    # The offset is the one of the date of the service.
+    assert tp.completed_at({"date": "2026-07-01"}, TZ) == "2026-07-01T12:00:00+02:00"
 
 
 def test_a_new_job_gets_a_task() -> None:
@@ -209,7 +222,7 @@ def test_a_new_job_gets_a_task() -> None:
     }
     assert fields["managed_by"]["locked_fields"] == list(tp.TASK_LOCKED_FIELDS)
     floating = _plan([_item(interval_distance=None)], [])["adds"][0]["fields"]
-    assert floating["last_completed"] == "2026-01-01T12:00:00+02:00"
+    assert floating["last_completed"] == "2026-01-01T12:00:00+01:00"
     assert "sensor" not in floating
     no_reading = _item(start={"date": "2026-01-01", "reading": None})
     assert "baseline" not in _plan([no_reading], [])["adds"][0]["fields"]["sensor"]
@@ -236,9 +249,22 @@ def test_binds_forgets_and_deletes() -> None:
         _ours("t4", item_id=None),
     ]
     plan = _plan([_item(hk_task_id="t1")], [task, *others])
-    assert plan["deletes"] == [{"task_id": "t2"}, {"task_id": "t3"}, {"task_id": "t4"}]
-    off = _plan([_item(hk_task_id="t1", add_task=False)], [task])
-    assert off["deletes"] == [{"task_id": "t1"}]
+    assert plan["deletes"] == [{"task_id": "t2"}, {"task_id": "t4"}, {"task_id": "t3"}]
+    # The job knows its task, also when the list has another one first.
+    plan = _plan([_item(hk_task_id="t1")], [_ours("t3"), task])
+    assert plan["deletes"] == [{"task_id": "t3"}] and not plan["binds"]
+    for change in ({"add_task": False}, {"enabled": False}):
+        off = _plan([_item(hk_task_id="t1", **change)], [task])
+        stop = {"task_id": "t1", "fields": {"enabled": False}}
+        assert off["updates"] == [stop] and not off["deletes"]
+        task["enabled"] = False
+        assert not any(_plan([_item(hk_task_id="t1", **change)], [task]).values())
+        # A task that is gone is not a wish of the user: the job has none now.
+        gone = _plan([_item(hk_task_id="t1", **change)], [])
+        assert gone["unlinks"] == [{"item_id": "i"}] and not gone["forgets"]
+        on = _plan([_item(hk_task_id="t1")], [task])
+        assert on["updates"] == [{"task_id": "t1", "fields": {"enabled": True}}]
+        task["enabled"] = True
     orphan_car = _plan([_item(car_id="none")], [])
     assert not any(orphan_car.values())
 
@@ -303,12 +329,12 @@ def test_old_baseline() -> None:
     old = _old()
     old["sensor"]["baseline"] = 48280.32
     # 48280.32 km is 30000 mi. The odometer is at 50000 mi, and shows 80467.2 km.
-    assert tp.old_baseline(old, 50000.0, 80467.2) == 30000.0
-    assert tp.old_baseline(old, None, 80467.2) is None
-    assert tp.old_baseline(old, 50000.0, None) is None
-    assert tp.old_baseline(old, 0.0, 0.0) is None
-    assert tp.old_baseline(_linked(), 50000.0, 80467.2) is None
-    assert tp.old_baseline(_old(sensor=None), 50000.0, 80467.2) is None
+    assert tp.old_baseline(old, 50000.0, 80467.2, "mi") == 30000.0
+    assert tp.old_baseline(old, None, 80467.2, "mi") is None
+    assert tp.old_baseline(old, 50000.0, None, "mi") is None
+    assert tp.old_baseline(old, 0.0, 0.0, "mi") is None
+    assert tp.old_baseline(_linked(), 50000.0, 80467.2, "km") is None
+    assert tp.old_baseline(_old(sensor=None), 50000.0, 80467.2, "mi") is None
 
 
 def test_a_job_with_no_start_reading_keeps_its_baseline_and_its_due_date() -> None:
@@ -328,7 +354,7 @@ def test_a_job_with_no_start_reading_keeps_its_baseline_and_its_due_date() -> No
         shown={"c": 40000.0},
         overdue=set(),
         entry_id=ENTRY,
-        offset="+02:00",
+        tz=TZ,
     )
     (step,) = plan["updates"]
     assert set(step["fields"]) == {"sensor"}
@@ -390,55 +416,63 @@ def test_a_due_date_compares_by_the_date() -> None:
         due="2027-03-01T00:00:00-05:00",
     )
     limits = {"i": "2027-03-01"}
-    assert _plan([item], [task], date_limits=limits)["updates"] == []
-    moved = _plan([item], [task], date_limits={"i": "2028-03-01"})["updates"]
-    assert moved == [{"task_id": "t1", "fields": {"due": "2028-03-01"}}]
+    assert not any(_plan([item], [task], date_limits=limits).values())
+    moved = _plan([item], [task], date_limits={"i": "2028-03-01"})
+    assert moved["arms"] == [{"task_id": "t1", "fields": {"due": "2028-03-01"}}]
+    assert moved["updates"] == []
+
+
+def _floating(**kw):
+    """The second job, by time only, and its task."""
+    item = _item(id="j", name="Wipers", interval_distance=None, hk_task_id="t2")
+    fields = {
+        k: v
+        for k, v in _want(item).items()
+        if k in ("name", "device_id", "enabled", "recurrence_type", "interval", "unit")
+    }
+    return item, _ours("t2", item_id="j", **fields, **kw)
+
+
+def _seen(**kw):
+    keys = ("date", "reading", "items", "notes", "who", "cost")
+    service = _service(**kw)
+    return {k: service[k] for k in keys}
 
 
 def test_completions() -> None:
-    floating = _item(id="j", name="Wipers", interval_distance=None, hk_task_id="t2")
-    tasks = [
-        _linked(),
-        _ours(
-            "t2",
-            item_id="j",
-            name="Wipers",
-            device_id="dev",
-            recurrence_type="floating",
-            interval=12,
-            unit="months",
-        ),
-    ]
-    services = {"s": _service(who="person.ann", notes="Full service")}
-    plan = _plan([_item(hk_task_id="t1"), floating], tasks, services)
+    wipers, task = _floating()
+    values = {"who": "person.ann", "notes": "Full service"}
+    plan = _plan(
+        [_item(hk_task_id="t1"), wipers], [_linked(), task], {"s": _service(**values)}
+    )
+    shared = {
+        "completed_at": "2026-03-01T09:00:00+02:00",
+        "who": "person.ann",
+        "note": "Full service",
+    }
+    first = {
+        "service_id": "s",
+        "item_id": "i",
+        "task_id": "t1",
+        "seen": _seen(**values),
+    }
     assert plan["completes"] == [
         {
-            "service_id": "s",
-            "item_id": "i",
-            "fields": {
-                "task_id": "t1",
-                "completed_at": "2026-03-01T09:00:00+02:00",
-                "cost": 80.0,
-                "reading": 16000.0,
-                "who": "person.ann",
-                "note": "Full service",
-            },
+            **first,
+            "fields": {"task_id": "t1", "cost": 80.0, "reading": 16000.0, **shared},
         },
         {
-            "service_id": "s",
+            **first,
             "item_id": "j",
-            "fields": {
-                "task_id": "t2",
-                "completed_at": "2026-03-01T09:00:00+02:00",
-                "who": "person.ann",
-                "note": "Full service",
-            },
+            "task_id": "t2",
+            "fields": {"task_id": "t2", **shared},
         },
     ]
+    assert not any(steps for kind, steps in plan.items() if kind != "completes")
     done = {"i": {"task_id": "t1", "ts": "x"}}
     later = _plan(
-        [_item(hk_task_id="t1"), floating],
-        tasks,
+        [_item(hk_task_id="t1"), wipers],
+        [_linked(), task],
         {"s": _service(hk_completions=done, who="Ann", cost=None)},
     )
     assert [c["item_id"] for c in later["completes"]] == ["j"]
@@ -446,7 +480,7 @@ def test_completions() -> None:
     assert "cost" not in later["completes"][0]["fields"]
     stale = {"i": {"task_id": "t-old", "ts": "x"}}
     again = _plan(
-        [_item(hk_task_id="t1")], tasks[:1], {"s": _service(hk_completions=stale)}
+        [_item(hk_task_id="t1")], [_linked()], {"s": _service(hk_completions=stale)}
     )
     assert [c["item_id"] for c in again["completes"]] == ["i"]
 
@@ -454,7 +488,7 @@ def test_completions() -> None:
 def test_completions_run_in_date_order() -> None:
     services = {
         "b": _service(
-            date="2026-01-01", items=["i"], logged="2026-01-01T08:00:00+02:00"
+            date="2026-01-03", items=["i"], logged="2026-01-03T08:00:00+02:00"
         ),
         "a": _service(
             date="2026-02-01", items=["i"], logged="2026-02-01T08:00:00+02:00"
@@ -462,8 +496,12 @@ def test_completions_run_in_date_order() -> None:
     }
     plan = _plan([_item(hk_task_id="t1")], [_linked()], services)
     assert [c["service_id"] for c in plan["completes"]] == ["b", "a"]
+    # With no reading, the completion gets the one that the job counts from.
     no_reading = {"s": _service(items=["i"], reading=None)}
     plan = _plan([_item(hk_task_id="t1")], [_linked()], no_reading)
+    assert plan["completes"][0]["fields"]["reading"] == 1000.0
+    unknown = _item(hk_task_id="t1", start={"date": None, "reading": None})
+    plan = _plan([unknown], [_linked()], no_reading)
     assert "reading" not in plan["completes"][0]["fields"]
 
 
@@ -478,6 +516,7 @@ def test_service_from_completion() -> None:
             "who": "person.ann",
         },
         item,
+        TZ,
     ) == {
         "items": ["i"],
         "date": "2026-03-01",
@@ -486,7 +525,7 @@ def test_service_from_completion() -> None:
         "notes": "Done",
         "who": "person.ann",
     }
-    assert tp.service_from_completion({"reading": "x", "cost": None}, item) == {
+    assert tp.service_from_completion({"reading": "x", "cost": None}, item, TZ) == {
         "items": ["i"],
         "date": None,
     }
@@ -518,7 +557,14 @@ def test_a_completion_that_home_keeper_has_is_only_recorded() -> None:
         {
             "service_id": "s",
             "item_id": "i",
-            "completion": {"task_id": "t1", "ts": "2026-03-01T09:00:00+02:00"},
+            "task_id": "t1",
+            "seen": _seen(items=["i"]),
+            # The next plan compares the fields of the completion.
+            "completion": {
+                "task_id": "t1",
+                "ts": "2026-03-01T09:00:00+02:00",
+                "edit": True,
+            },
         }
     ]
 
@@ -565,7 +611,7 @@ def test_2_services_of_1_job_get_2_completion_times() -> None:
 
 
 def test_a_lost_completion_is_found_only_in_its_window() -> None:
-    start = tp.dt.datetime.fromisoformat("2026-03-01T09:00:00+02:00")
+    start = dt.datetime.fromisoformat("2026-03-01T09:00:00+02:00")
     hk = {
         tp.instant(ts): ts
         for ts in (
