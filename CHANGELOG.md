@@ -9,7 +9,7 @@ is the single source of truth (see `RELEASE.md`).
 
 ### Added
 
-- **[Undo after Done](https://prestomation.github.io/ha-car-keeper/docs/guide/views/cards).**
+- **[Undo after Done](https://prestomation.github.io/ha-car-keeper/docs/guide/cards).**
   The car card now shows **Undo** for 10 seconds after you tap **Done**. Every user can use it.
 
 ### Changed
