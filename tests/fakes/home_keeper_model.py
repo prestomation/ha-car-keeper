@@ -284,6 +284,14 @@ class HomeKeeperModel:
         task["next_due"] = self.when(until).isoformat()
         self._event("task_snoozed", task, origin=origin)
 
+    def set_due_today(self, task_id: str, origin: str | None = None) -> None:
+        """Make a task due now, with no change of its history."""
+        task = self._task(task_id)
+        if task["next_due"] is None:
+            raise Refused("the task is not due")
+        task["next_due"] = self.now().isoformat()
+        self._event("task_due_today_set", task, origin=origin)
+
     def set_task_consumable(self, task_id: str, parts: list[dict[str, Any]]) -> None:
         """Link parts to a task. A part that is not there refuses the whole list."""
         task = self._task(task_id)
@@ -297,6 +305,8 @@ class HomeKeeperModel:
                 raise Refused(f"asset {key[0]!r} has no part {key[1]!r}")
             if key in seen:
                 raise Refused("the part is in the list twice")
+            if link.get("quantity") is not None and link["quantity"] <= 0:
+                raise Refused("quantity must be greater than zero")
             seen.add(key)
         source = {k: v for k, v in task["source"].items() if k != "parts"}
         if parts:

@@ -441,6 +441,7 @@ def build_item(
         },
         "last_done": None,
         "hk_task_id": None,
+        "hk_due": None,
         "notified": None,
     }
 

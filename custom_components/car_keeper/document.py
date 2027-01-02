@@ -459,14 +459,17 @@ def update_service(
     held = service.get("hk_completions") or {}
     gone = [i for i in service["items"] if i not in new["items"]]
     new["hk_completions"] = {k: dict(v) for k, v in held.items() if k not in gone}
-    if history.completion_view(new) != history.completion_view(service):
-        mark_edited(new)
+    seen = history.completion_view(service)
+    if history.completion_view(new) != seen:
+        mark_edited(new, seen)
     for item_id, completion in (hk_completions or {}).items():
         mine = held.get(item_id) or {}
         # A change of the user that is not in Home Keeper yet still goes there. So does
         # the reading that goes when the date of a service changes.
         is_open = mine.get("edit") or ("reading" in changed and "reading" not in data)
         edit = {"edit": True} if is_open else {}
+        if "old_cost" in mine:
+            edit["old_cost"] = mine["old_cost"]
         new["hk_completions"][item_id] = {**completion, **edit}
     if origin != HOME_KEEPER_ORIGIN:
         _queue_undo(state, service, gone)
@@ -494,10 +497,14 @@ def delete_service(
 # ── The Home Keeper sync ─────────────────────────────────────────────────────
 
 
-def mark_edited(service: dict[str, Any]) -> None:
-    """Ask the sync to write the Home Keeper completions of *service* again."""
+def mark_edited(service: dict[str, Any], seen: Mapping[str, Any] | None = None) -> None:
+    """Ask the sync to write the Home Keeper completions of *service* again.
+
+    *seen* is the service before its change (``history.completion_view``).
+    """
+    now = history.completion_view(service)
     for completion in (service.get("hk_completions") or {}).values():
-        completion["edit"] = True
+        history.mark_edited(completion, seen or now, now)
 
 
 def _undo(state: dict[str, Any], completion: Mapping[str, Any]) -> None:
@@ -552,8 +559,9 @@ def set_completion(
         _undo(state, completion)
         return True
     out = dict(completion)
-    if seen is not None and seen != history.completion_view(service):
-        out["edit"] = True
+    now = history.completion_view(service)
+    if seen is not None and seen != now:
+        history.mark_edited(out, seen, now)
     service.setdefault("hk_completions", {})[item_id] = out
     return not completion.get("open")
 
@@ -576,6 +584,8 @@ def log_completion(
     done = {"task_id": str(data["task_id"]), "ts": str(data["completed_at"])}
     if item is None or task_plan.holder(state, done["task_id"], done["ts"]):
         return None
+    # An undo before the next pass makes the task due at once, so the date goes now.
+    item["hk_due"] = None
     return log_service(
         state,
         item["car_id"],
@@ -675,8 +685,9 @@ def import_plan(
         _queue_undo(state, old, gone)
         for item_id in gone:
             (service.get("hk_completions") or {}).pop(item_id, None)
-        if history.completion_view(old) != history.completion_view(service):
-            mark_edited(service)
+        seen = history.completion_view(old)
+        if seen != history.completion_view(service):
+            mark_edited(service, seen)
     counts = plan["report"]["counts"]
     return [(EVENT_DATA_IMPORTED, events.data_imported_event_data(counts, origin))]
 

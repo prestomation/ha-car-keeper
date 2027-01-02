@@ -18,7 +18,7 @@ This module is pure. It imports no Home Assistant code.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Generator, Iterator, Mapping
+from collections.abc import Callable, Collection, Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,12 +38,20 @@ Plan = Mapping[str, list[Step]]
 NEEDS = {"replays": "clears", "completes": "consumables", "defers": "updates"}
 #: A task with a failed step of these goes in ``stuck`` for the next plans of the pass.
 REPLAY_STEPS = ("clears", "replays")
+#: The time that the new completions of a task wait for its part links. After it, they
+#: take the links that the task has, because a service that never comes is worse than a
+#: wrong stock. A ``clears`` step has no limit: Home Keeper refuses no empty list.
+LINKS_WAIT = dt.timedelta(hours=1)
 
 
 class StepLog:
     """The failed steps of 1 pass, and the steps that wait for them."""
 
-    def __init__(self) -> None:
+    def __init__(self, free: Collection[str] = ()) -> None:
+        #: The tasks whose completions do not wait for the part links (:func:`free`).
+        self.free = free
+        #: The tasks that did not take their part links in this pass.
+        self.unlinked: set[str] = set()
         #: The text of each failed step, with its error. It waits for the next pass.
         self.failed: dict[str, str] = {}
         #: The tasks with a failed step of :data:`REPLAY_STEPS`.
@@ -63,7 +71,10 @@ class StepLog:
             for step in steps:
                 name = text(kind, step)
                 task_id = str(step.get("task_id"))
-                if name in self.failed or (NEEDS.get(kind), task_id) in self._broken:
+                waits = (NEEDS.get(kind), task_id) in self._broken and not (
+                    kind == "completes" and task_id in self.free
+                )
+                if name in self.failed or waits:
                     self._broken.add((kind, task_id))
                 else:
                     yield kind, step, name
@@ -79,6 +90,23 @@ class StepLog:
         self._broken.add((kind, task_id))
         if kind in REPLAY_STEPS:
             self.stuck.add(task_id)
+        if kind == "consumables":
+            self.unlinked.add(task_id)
+
+
+def since(
+    before: Mapping[str, dt.datetime], log: StepLog, now: dt.datetime
+) -> dict[str, dt.datetime]:
+    """The tasks with no part links after the pass of *log*, and when that began.
+
+    *before* is the reply for the pass before it, and *now* the time of this pass.
+    """
+    return {task_id: before.get(task_id, now) for task_id in log.unlinked}
+
+
+def free(waits: Mapping[str, dt.datetime], now: dt.datetime) -> set[str]:
+    """The tasks of :func:`since` that had no part links for :data:`LINKS_WAIT`."""
+    return {task_id for task_id, start in waits.items() if now - start >= LINKS_WAIT}
 
 
 # ── The calls of a step ──────────────────────────────────────────────────────
@@ -145,8 +173,16 @@ def task_actions(kind: str, step: Step) -> Actions:
             yield _keep("items", step["item_id"], hk_task_id=step["task_id"])
         case "updates" | "arms":
             yield Call("update_task", {"task_id": step["task_id"], **step["fields"]})
+        case "marks":
+            yield _keep("items", step["item_id"], hk_due=None)
         case "defers":
-            yield Call("snooze_task", {**step, "origin": ORIGIN})
+            # A lost reply leaves no mark, so the next pass sends the date again.
+            yield _keep("items", step["item_id"], hk_due=None)
+            yield Call(
+                "snooze_task",
+                {"task_id": step["task_id"], "until": step["until"], "origin": ORIGIN},
+            )
+            yield _keep("items", step["item_id"], hk_due=step["mark"])
         case "records":
             yield _hold(step, step["completion"])
         case "edits":
@@ -191,6 +227,8 @@ def _edit(step: Step) -> Actions:
     if step["move_to"]:
         # The service knows the 2 times, also when a reply does not come.
         new = {"task_id": task_id, "ts": step["move_to"], "edit": True, "was": ts}
+        if step.get("old_cost") is not None:
+            new["old_cost"] = step["old_cost"]
         yield _hold(step, new)
         yield Call(
             "move_completion",

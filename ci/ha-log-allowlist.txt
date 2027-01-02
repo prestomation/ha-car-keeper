@@ -7,4 +7,4 @@
 
 # tests/integration/test_hk_sync.py links a part that does not exist. The warning is the
 # correct result, and no other test makes a job with this name.
-The job Edit oil has a part that is gone in Home Keeper: gone\.
+The task of the job Edit oil does not have the part gone: it is gone in Home Keeper\.

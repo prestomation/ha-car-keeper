@@ -6,6 +6,7 @@ tests name the exact call for each step.
 
 from __future__ import annotations
 
+import datetime as dt
 from zoneinfo import ZoneInfo
 
 import ex.sync_steps as steps
@@ -66,6 +67,33 @@ def test_a_task_is_stuck_after_a_failed_replay() -> None:
     plan = {k: [{"task_id": k}] for k in ("clears", "replays", "completes")}
     _run(log, plan, "clears clears", "replays replays", "completes completes")
     assert log.stuck == {"clears", "replays"}
+
+
+def test_completions_wait_for_the_part_links_for_1_hour() -> None:
+    now = dt.datetime(2026, 3, 1, 9, tzinfo=TZ)
+    plan = {k: [{"task_id": "t"}] for k in ("consumables", "completes")}
+
+    def one_pass(waits, minutes, *bad):
+        at = now + dt.timedelta(minutes=minutes)
+        log = steps.StepLog(steps.free(waits, at))
+        ran = _run(log, plan, *bad)
+        return ran, steps.since(waits, log, at)
+
+    ran, waits = one_pass({}, 0, "consumables t")
+    assert ran == ["consumables t"] and waits == {"t": now}
+    ran, waits = one_pass(waits, 59, "consumables t")
+    assert ran == ["consumables t"] and waits == {"t": now}
+    ran, waits = one_pass(waits, 60, "consumables t")
+    assert ran == ["consumables t", "completes t"] and waits == {"t": now}
+    # The links work again, so the next failure starts a new hour.
+    ran, waits = one_pass(waits, 61)
+    assert ran == ["consumables t", "completes t"] and waits == {}
+
+
+def test_an_old_completion_waits_for_the_empty_links_with_no_limit() -> None:
+    plan = {k: [{"task_id": "t"}] for k in ("clears", "replays")}
+    log = steps.StepLog({"t"})
+    assert _run(log, plan, "clears t") == ["clears t"] and not log.unlinked
 
 
 # ── The calls ────────────────────────────────────────────────────────────────
@@ -155,9 +183,9 @@ def test_a_new_task_is_linked_with_the_id_of_the_reply() -> None:
             for kind in ("updates", "arms")
         ),
         (
-            "defers",
-            {"task_id": "t", "until": TS},
-            ("snooze_task", {"task_id": "t", "until": TS, **ORIGIN}),
+            "marks",
+            {"item_id": "i"},
+            ("set_bookkeeping", "items", "i", {"hk_due": None}),
         ),
         (
             "unseeds",
@@ -192,6 +220,7 @@ def test_each_kind_of_step_has_an_action() -> None:
         "move_to": None,
         "baseline": 1,
         "until": TS,
+        "mark": {},
     }
     for kind in tp.TASK_STEPS:
         assert _actions(kind, step, reply={"task_id": "t"}), kind
@@ -212,6 +241,16 @@ def test_a_service_knows_its_completion_before_the_call(kind) -> None:
     assert _actions(kind, step) == [("complete_task", {**fields, **ORIGIN})]
 
 
+def test_a_due_date_is_marked_after_its_call() -> None:
+    mark = {"task_id": "t", "date": "2026-03-01"}
+    step = {"item_id": "i", "task_id": "t", "until": TS, "mark": mark}
+    assert _actions("defers", step) == [
+        ("set_bookkeeping", "items", "i", {"hk_due": None}),
+        ("snooze_task", {"task_id": "t", "until": TS, **ORIGIN}),
+        ("set_bookkeeping", "items", "i", {"hk_due": mark}),
+    ]
+
+
 def test_a_record_writes_the_completion() -> None:
     done = {"task_id": "t", "ts": TS, "edit": True}
     assert _actions("records", {**IDS, "completion": done}) == [_held(ts=TS, edit=True)]
@@ -225,6 +264,10 @@ def test_an_edit_writes_each_new_time_to_the_service() -> None:
         ("update_completion", {"task_id": "t", "ts": NEW, "cost": 5}),
         _held(ts=NEW),
     ]
+    # The next pass knows the cost that a failed update leaves in Home Keeper.
+    first = _actions("edits", {**step, "old_cost": 80.0})[0]
+    assert first == _held(ts=NEW, edit=True, was=TS, old_cost=80.0)
+    assert _actions("edits", {**step, "old_cost": None}) == _actions("edits", step)
     same = {**step, "move_to": None}
     assert _actions("edits", same) == [
         ("update_completion", {"task_id": "t", "ts": TS, "cost": 5}),

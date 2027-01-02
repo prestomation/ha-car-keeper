@@ -85,6 +85,15 @@ STARTERS = st.lists(
 PARTS = st.sampled_from([[], [("filter", 1)], [("oil", 2), ("filter", 1)]])
 
 
+def _marked(done: dict, old: dict, new: dict) -> dict:
+    """The completion *done* after its service went from *old* to *new*."""
+    if all(old[k] == new[k] for k in history.COMPLETION_FIELDS):
+        return done
+    if old["cost"] in (None, new["cost"]):
+        return {**done, "edit": True}
+    return {"old_cost": old["cost"], **done, "edit": True}
+
+
 class DocumentMachine(RuleBasedStateMachine):
     @initialize()
     def start(self) -> None:
@@ -502,7 +511,11 @@ class DocumentMachine(RuleBasedStateMachine):
         if is_gone:
             assert self.state["sync"]["undo"][-1] == completion
         else:
-            assert service["hk_completions"][item_id] == {**completion, "edit": True}
+            assert service["hk_completions"][item_id] == {
+                **completion,
+                "edit": True,
+                "old_cost": -1,
+            }
 
     @precondition(lambda self: self.state["services"])
     @rule(
@@ -550,10 +563,9 @@ class DocumentMachine(RuleBasedStateMachine):
             assert new == old
             return
         self._event(fired, "service_updated")
-        is_new = any(old[k] != new[k] for k in history.COMPLETION_FIELDS)
         for item_id, done in new["hk_completions"].items():
             had = old["hk_completions"][item_id]
-            assert done == ({**had, "edit": True} if is_new else had)
+            assert done == _marked(had, old, new)
         self.used[service_id] = new["parts_used"]
         self._remember(old["car_id"])
 
@@ -625,11 +637,10 @@ class DocumentMachine(RuleBasedStateMachine):
         )
         is_cleared = old["reading"] is not None and new["reading"] is None
         assert done.get("edit", False) == (has_lost or is_cleared)
-        is_new = any(old[k] != new[k] for k in history.COMPLETION_FIELDS)
         for other, entry in new["hk_completions"].items():
             if other != item_id:
                 had = old["hk_completions"][other]
-                assert entry == ({**had, "edit": True} if is_new else had)
+                assert entry == _marked(had, old, new)
         self._remember(old["car_id"])
 
     # ── Import ───────────────────────────────────────────────────────────────
@@ -677,13 +688,12 @@ class DocumentMachine(RuleBasedStateMachine):
                     self.free += new["parts_used"]
                 self.used[service_id] = new["parts_used"]
                 continue
-            is_new = any(old[k] != new[k] for k in history.COMPLETION_FIELDS)
             for item_id, done in old["hk_completions"].items():
                 if item_id not in new["items"]:
                     undone.append({"task_id": done["task_id"], "ts": done["ts"]})
                 else:
                     now = new["hk_completions"][item_id]
-                    assert now == ({**done, "edit": True} if is_new else done)
+                    assert now == _marked(done, old, new)
         assert self.state["sync"]["stock"] == waiting["stock"]
         assert self.state["sync"]["undo"] == waiting["undo"] + undone
         for car_id in self.state["cars"]:
@@ -920,6 +930,40 @@ def test_a_completion_of_no_job_and_a_change_of_no_service() -> None:
     assert document.log_completion(state, "i", again, **row, **common) is None
     assert document.change_completion(state, "s", "j", data, **common) is None
     assert state["services"]["s"]["items"] == ["i"]
+
+
+def test_a_service_from_home_keeper_drops_the_old_due_date() -> None:
+    """An undo of it makes the task due at once, so the sync must send the date."""
+    state = _state()
+    state["items"]["i"]["hk_due"] = {"task_id": "t", "date": "2026-10-09"}
+    data = {"task_id": "t", "completed_at": "2026-10-05T09:00:00+02:00"}
+    common = {"tz": TZ, "today": "2026-10-05"}
+    assert document.log_completion(state, "i", data, service_id="s", now="n", **common)
+    assert state["items"]["i"]["hk_due"] is None
+
+
+def test_a_completion_knows_the_cost_that_home_keeper_has() -> None:
+    """Until the sync sends the new one, also after more changes on each side."""
+    state = _state()
+    common = {"today": "2026-10-05"}
+    done = {"task_id": "t", "ts": "2026-10-05T09:00:00+02:00"}
+    document.log_service(
+        state,
+        "c",
+        {"items": ["i"], "cost": 10.0},
+        service_id="s",
+        now="n",
+        hk_completions={"i": done},
+        **common,
+    )
+    for cost in (20.0, 30.0):
+        document.update_service(state, "s", {"cost": cost}, **common)
+        held = state["services"]["s"]["hk_completions"]["i"]
+        assert held == {**done, "edit": True, "old_cost": 10.0}
+    data = {"task_id": "t", "completed_at": done["ts"], "note": "Own", "cost": 10.0}
+    document.change_completion(state, "s", "i", data, tz=TZ, **common)
+    held = state["services"]["s"]["hk_completions"]["i"]
+    assert held["edit"] is True and held["old_cost"] == 10.0
 
 
 def test_a_change_of_the_unit_keeps_a_new_due_date() -> None:

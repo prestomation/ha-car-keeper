@@ -142,7 +142,7 @@ def _check_stock(tp: Any, state: dict[str, Any], hk: HomeKeeperModel) -> None:
     for item in state["items"].values():
         task = hk.tasks.get(str(item["hk_task_id"]))
         if task is not None:
-            want = [p for p in item["parts"] if hk.part(p["asset_id"], p["part_id"])]
+            want = tp.task_parts(item, tp.part_keys(list(hk.assets.values())))
             have = task["source"].get("parts") or []
             assert tp._key(have) == tp._key(want), "the part links"
     for service in state["services"].values():
